@@ -1,14 +1,14 @@
-# Galactic Rush V12: builds the game and publishes it to GitHub Pages on every push to main.
-#   /       the V12 game (multiplayer and player accounts through the V12 server)
+# Galactic Rush V13: builds the game and publishes it to GitHub Pages on every push to main.
+#   /       the V13 game (Battle Royale, multiplayer and player accounts through the same server as V12)
+#   /v12/   the V12 game, exactly as published before V13 (dist/site-v12); it keeps its own saves
 #   /v11/   the V11 game, exactly as published (dist/site-v11), with its own server address; it keeps its own saves
-# The servers are separate services and are NOT deployed by this workflow (see README: Deployment). Before V12 is
-# merged into main, set these repository variables (Settings -> Secrets and variables -> Actions -> Variables); they
-# are public values, not secrets:
-#   GR_MP_SERVER_V12        the V12 server's address, e.g. wss://galactic-rush-v12.onrender.com
+# The server is a separate service and is NOT deployed by this workflow (see README: Deployment); V13 needs no server
+# change. The server address and the Firebase project come from these repository variables (Settings -> Secrets and
+# variables -> Actions -> Variables; public values, not secrets) or, when they are not set, from config.js:
+#   GR_MP_SERVER_V12        the server's address, e.g. wss://galactic-rush.onrender.com
 #   GR_FIREBASE_API_KEY     the Firebase project's Web API key
 #   GR_FIREBASE_PROJECT_ID  the Firebase project's id
-# Or put them into config.js, as this repository does (the variables, when set, take precedence). Without either the
-# build stops and the published site stays as it was.
+# Without either the build stops and the published site stays as it was.
 name: Deploy to GitHub Pages
 on:
   push:
@@ -31,7 +31,7 @@ jobs:
           node-version: 22
       - name: Server dependencies (for the server and account tests)
         run: npm install --prefix server --omit=dev --no-audit --no-fund
-      - name: Unit tests (game, career, courses, collisions)
+      - name: Unit tests (game, career, courses, collisions, Battle Royale)
         run: npm test
       - name: Multiplayer and account tests
         run: npm run test:mp && npm run test:accounts
@@ -41,8 +41,11 @@ jobs:
           GR_FIREBASE_API_KEY: ${{ vars.GR_FIREBASE_API_KEY }}
           GR_FIREBASE_PROJECT_ID: ${{ vars.GR_FIREBASE_PROJECT_ID }}
         run: node build.mjs --require-online
-      - name: Keep the V11 game at /v11/
-        run: mkdir -p dist/site/v11 && cp dist/site-v11/index.html dist/site-v11/config.js dist/site/v11/
+      - name: Keep the V12 game at /v12/ and the V11 game at /v11/
+        run: |
+          mkdir -p dist/site/v12 dist/site/v11
+          cp dist/site-v12/index.html dist/site-v12/config.js dist/site/v12/
+          cp dist/site-v11/index.html dist/site-v11/config.js dist/site/v11/
       - uses: actions/configure-pages@v5
       - uses: actions/upload-pages-artifact@v5
         with:

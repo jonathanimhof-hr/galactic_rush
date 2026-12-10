@@ -44,7 +44,7 @@ export class BattleRound {
       ship.pos.copy(sp.p); ship.prevPos.copy(sp.p); ship.quat.copy(sp.quat); ship.prevQuat.copy(sp.quat); ship.throttle = 0;
       const r = { id, name: cfg.name, isPlayer: !!cfg.isPlayer, shipId: cfg.shipId, paint: cfg.paint, livery: cfg.livery, ship, ctrl: { ...NOCTRL }, wrecked: false, spawn: sp,
         shieldCharges: this.rules.shieldCharges, heat: 0, overheat: 0, fireCd: 0, sinceShot: 9, stunImmune: 0, lastHitBy: null, lastHitT: -99, safe: new Vec3().copy(sp.p),
-        kills: 0, dealt: 0, taken: 0, shots: 0, hits: 0, crashes: 0, survived: 0, place: 0, outBy: null, outCause: null, outAt: null, zoneT: 0, edge: 0, hull0: def.hull,
+        kills: 0, dealt: 0, taken: 0, shots: 0, hits: 0, crashes: 0, survived: 0, place: 0, outBy: null, outCause: null, outAt: null, zoneT: 0, edge: 1e9, hull0: def.hull,
         soft: !!cfg.isPlayer && this.H ? this.H : null };
       if (!cfg.isPlayer || o.autopilot) r.ai = new CombatAI(this, r, cfg.level, (this.seed * 2654435761 + id * 40503 + 17) >>> 0);
       return r;

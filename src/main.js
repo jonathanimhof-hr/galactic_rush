@@ -1,5 +1,7 @@
 // GALACTIC RUSH — game controller: loading, settings and presets, scenes, flow, camera, bench.
 // V7 adds the career: race rewards, championship runs, upgrades and paint jobs (src/progress, src/garage.js).
+// V13: V13's own save keys, set up before anything reads a save (keep this the first import)
+import { installSaveKeys } from './savekeys.js';
 import { Vec3, Quat, clamp, wrapDelta, makeRng } from './math.js';
 import { SHIPS, AI_ROSTER, DIFFICULTY, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, SIM_DT, shipById } from './config.js';
 import { getTrack, TRACK_DEFS } from './sim/tracks.js';

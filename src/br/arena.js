@@ -1,0 +1,273 @@
+// GALACTIC RUSH V13 — Battle Royale arenas. An arena is a free 3D volume built on a course's world. Its definition is
+// data (ARENAS below: the course, the volume, the traffic, the pickups, the spawns); getArena() turns a definition into
+// everything the simulation needs, as a pure function (no renderer, no DOM, no clock): the collision world, the moving
+// traffic as functions of the round's clock, the pickups, the spawn points and the navigation grid for the AI.
+// Neon Spire: the collision of the city comes from cityLayout() and cityModule(), the same layout function and the same
+// unit geometry the renderer draws the buildings from, so every building, highway deck and pillar collides where it is
+// drawn. The megastructure tunnels, pad rings, girders and lane posts are built here once (structures) and are both
+// drawn (src/br/view.js) and collided with from this one geometry.
+import { Vec3, Quat, makeRng, clamp } from '../math.js';
+import { getTrack } from '../sim/tracks.js';
+import { cityLayout, cityModule, ARCH } from '../render/courses/citygen.js';
+import { Geo, QX, QY, QZ, DET } from '../render/geo.js';
+import { World, meshFromGeo } from './collide.js';
+import { NavGrid } from './nav.js';
+
+export const SHIP_R = 2.2; // the ships' collision radius, as in the race (sim/race.js)
+
+// Half of the depth of the relief the renderer can grow on a facade (citygen.js: RELIEF, REVR), by the shader's detail
+// id: the collision surface then lies within 0.8 m of what is drawn, with the relief (higher presets) and without it.
+const FACADE_SKIN = { 5: 0.25, 6: 0.75, 7: 0.31, 8: 0.4, 9: 0.28, 20: 0.25, 22: 0.31, 23: 0.7 };
+const MODULE_SKIN = { cooling: () => 0.8 }; // the cooling tower's ribs, cornice and base columns (up to 1.6 m)
+
+export const ARENAS = {
+  spire: {
+    id: 'spire', name: 'Neon Spire', sub: 'Mega City', track: 'spire', theme: 'city', ground: -460,
+    // the volume: centred on the course's extent, 2000 m x 2000 m, from 80 m above the streets up into the skyline
+    centre: [-440, 430], half: 1000, floor: -380, ceil: 300,
+    // air traffic: lanes over the street grid at these altitudes (the city's lanes inside the volume); every lane is
+    // checked against the buildings when the arena is built, and only free lanes are kept
+    traffic: { seed: 4107, lanes: 16, alt: [-350, -280, -190, -100, 140, 230], reach: 1500 },
+    pickups: { seed: 9151, energy: 14, shield: 5, spacing: 230, clearance: 14 },
+    spawns: { radius: 700, heights: [-150, 60, -40, 170, -220, 110], clearance: 30 },
+    zone: { finalRadius: 150, margin: 180 },
+  },
+};
+
+const UP = new Vec3(0, 1, 0);
+const frame = (t, i) => new Quat().fromBasis(new Vec3().copy(t.bin[t.wrapIdx(i)]).scale(-1), t.nrm[t.wrapIdx(i)], t.tan[t.wrapIdx(i)]); // as the course builders orient things (common.js: fq)
+
+// ---------- structures: megastructure tunnels, portal frames, pad rings, girders, lane posts ----------
+// Each structure: { key, kind, solid, geo (Geo.build()), c: [x, y, z], r } - solid ones collide, the others are light.
+function ribbonQuads(g, t, a, b, col, i0, i1) { // a strip between the cross-section points a(i) and b(i), from sample i0 to i1
+  let prev = null; const e1 = new Vec3();
+  for (let k = i0; ; k += 2) { const kk = Math.min(k, i1), i = t.wrapIdx(kk), [ax, ay] = a(i), [bx, by] = b(i), pa = t.pointAt(i, ax, ay), pb = t.pointAt(i, bx, by);
+    const n = new Vec3().crossVectors(e1.subVectors(pb, pa), t.tan[i]).normalize(), ia = g.vw(pa, n, col), ib = g.vw(pb, n, col);
+    if (prev) g.quad(prev[0], prev[1], ib, ia); prev = [ia, ib]; if (kk >= i1) break; }
+}
+function tunnelRuns(t) { // [first, last] sample of every tunnel (the course does not start inside one)
+  const runs = []; let a = -1;
+  for (let i = 0; i < t.N; i++) { if (t.tunnel[i] && a < 0) a = i; if (!t.tunnel[i] && a >= 0) { runs.push([a, i - 1]); a = -1; } }
+  if (a >= 0) runs.push([a, t.N - 1]);
+  return runs;
+}
+const NEON = [[1, 0.2, 0.7], [0.2, 0.9, 1], [1, 0.72, 0.2], [0.55, 1, 0.3], [0.7, 0.35, 1], [1, 0.35, 0.25]];
+function buildStructures(t) {
+  const out = [], add = (key, kind, solid, g, extra = {}) => { if (!g.count) return; const b = g.bounds(); out.push({ key, kind, solid, geo: g.build(), c: [b.c.x, b.c.y, b.c.z], r: b.r, ...extra }); };
+  const WALL = [0.21, 0.21, 0.23, 0], TOP = [0.2, 0.2, 0.24, 0], SIDE = [0.16, 0.16, 0.18, 0], CAP = [0.17, 0.17, 0.19, 0], LIT = [1, 0.6, 0.2, 1];
+  let ringK = 0;
+  tunnelRuns(t).forEach(([a, b], ri) => {
+    // megastructure: the tunnel's four walls on the course's corridor, the shell around it (top, sides and, new in the
+    // arena, the underside and the two end walls around the portals, so the structure is a closed solid with a tunnel)
+    for (let c = a; c < b; c += 12) { const e = Math.min(b, c + 12), g = new Geo();
+      g.mat(0.6, 0.42, 1, DET.struct);
+      ribbonQuads(g, t, i => [-t.w[i], -t.h[i]], i => [t.w[i], -t.h[i]], WALL, c, e); ribbonQuads(g, t, i => [t.w[i], t.h[i]], i => [-t.w[i], t.h[i]], WALL, c, e);
+      ribbonQuads(g, t, i => [-t.w[i], t.h[i]], i => [-t.w[i], -t.h[i]], WALL, c, e); ribbonQuads(g, t, i => [t.w[i], -t.h[i]], i => [t.w[i], t.h[i]], WALL, c, e);
+      g.mat(0.6, 0.5, 1, DET.struct); ribbonQuads(g, t, i => [-t.w[i] - 60, t.h[i] + 70], i => [t.w[i] + 60, t.h[i] + 70], TOP, c, e);
+      ribbonQuads(g, t, i => [t.w[i] + 60, -t.h[i] - 90], i => [-t.w[i] - 60, -t.h[i] - 90], TOP, c, e);
+      g.mat(0.3, 0.4, 1, DET.facade); ribbonQuads(g, t, i => [-t.w[i] - 60, -t.h[i] - 90], i => [-t.w[i] - 60, t.h[i] + 70], SIDE, c, e); ribbonQuads(g, t, i => [t.w[i] + 60, t.h[i] + 70], i => [t.w[i] + 60, -t.h[i] - 90], SIDE, c, e);
+      add(`mega${ri}.${c}`, 'mega', true, g); }
+    for (const [i, s] of [[a, -1], [b, 1]]) { // end wall: the ring between the portal opening and the shell, facing out of the tunnel
+      const g = new Geo().mat(0.5, 0.55, 1, DET.struct), w = t.w[i], h = t.h[i], n = new Vec3().copy(t.tan[i]).scale(s), P = (x, y) => t.pointAt(i, x, y);
+      const quad = (p0, p1, p2, p3) => { const ids = [p0, p1, p2, p3].map(p => g.vw(P(p[0], p[1]), n, CAP)); if (s > 0) g.quad(ids[0], ids[1], ids[2], ids[3]); else g.quad(ids[3], ids[2], ids[1], ids[0]); };
+      const X = w + 60, Y0 = -h - 90, Y1 = h + 70;
+      quad([-X, Y0], [X, Y0], [X, -h], [-X, -h]); quad([-X, h], [X, h], [X, Y1], [-X, Y1]); quad([-X, -h], [-w, -h], [-w, h], [-X, h]); quad([w, -h], [X, -h], [X, h], [w, h]);
+      add(`cap${ri}.${i}`, 'mega', true, g);
+      // portal frame and its light strips (as in the race)
+      const q = frame(t, i), f = new Geo(), l = new Geo().mat(0, 0.4, 5, 0);
+      for (const [x, y, sx, sy] of [[0, h + 9, 2 * w + 36, 18], [0, -h - 9, 2 * w + 36, 18], [w + 9, 0, 18, 2 * h], [-w - 9, 0, 18, 2 * h]]) { const p = P(x, y); f.mat(0.7, 0.4, 1, DET.struct).at(p.x, p.y, p.z, q).bbox(sx, sy, 8, 1.5, [0.3, 0.3, 0.34, 0]); }
+      for (const [x, y, sx, sy] of [[0, h + 0.4, 2 * w, 0.6], [0, -h - 0.4, 2 * w, 0.6]]) { const p = P(x, y); l.at(p.x, p.y, p.z, q).box(sx, sy, 8.4, LIT); }
+      add(`frame${ri}.${i}`, 'frame', true, f); add(`framelit${ri}.${i}`, 'lit', true, l); }
+    // neon rings on the tunnel walls (light strips, 0.45 m proud of the wall: drawn, not collided with)
+    for (let i = a; i <= b; i++) { if (i % 7 !== 0) continue; const q = frame(t, i), w = t.w[i] - 0.25, h = t.h[i] - 0.25, rg = new Geo().mat(0, 0.4, 1, 0), col = [...NEON[(ringK % 2) ? 1 : 0], 1];
+      for (const [x, y, sx, sy] of [[0, h, 2 * w, 0.4], [0, -h, 2 * w, 0.4], [w, 0, 0.4, 2 * h], [-w, 0, 0.4, 2 * h]]) { const p = t.pointAt(i, x, y); rg.at(p.x, p.y, p.z, q).box(sx, sy, 0.9, col); }
+      add(`ring${i}`, 'ring', false, rg, { s: i * t.D, k: ringK++ }); }
+  });
+  // boost pads: the ring and its lamps are solid; the energy film and the chevrons before it are light
+  t.pads.forEach((p, k) => { const q = frame(t, p.i), c = t.pointAt(p.i, p.x, p.y), ring = new Geo(), lit = new Geo().mat(0, 0.4, 5, 0), en = new Geo().mat(0, 1, 1, 0);
+    ring.mat(0.85, 0.35, 0, DET.hull).at(c.x, c.y, c.z, q).torus(p.r + 0.7, 0.55, 48, 8, [0.12, 0.12, 0.13, 0]);
+    for (let j = 0; j < 12; j++) { const a = (j + 0.5) / 12 * Math.PI * 2, pp = new Vec3(Math.cos(a) * (p.r + 0.7), Math.sin(a) * (p.r + 0.7), 0).applyQuat(q).add(c); lit.at(pp.x, pp.y, pp.z, q.clone().multiply(QZ(a * 180 / Math.PI))).box(0.25, 1.4, 1.25, [1, 0.62, 0.15, 1]); }
+    en.at(c.x, c.y, c.z, q).torus(p.r - 0.1, 0.12, 48, 4, [1, 0.7, 0.25, 1]);
+    for (let j = 0; j < 3; j++) { const cc = t.pointAt(p.i - 3 - j * 3, p.x, p.y), hq = frame(t, p.i - 3 - j * 3);
+      en.at(cc.x, cc.y, cc.z, hq).plate([[0, 1.6], [0, 0.6], [2.8, -1.4], [2.8, -0.4]], 0.05, [1, 0.8, 0.3, 1]).plate([[0, 1.6], [-2.8, -0.4], [-2.8, -1.4], [0, 0.6]], 0.05, [1, 0.8, 0.3, 1]); }
+    add(`pad${k}`, 'pad', true, ring); add(`padlit${k}`, 'lit', true, lit); add(`paden${k}`, 'energy', false, en); });
+  // girders across the tunnel (the course's vertical beams): striped column, collars, end blocks, warning lamps
+  t.obstacles.forEach((ob, k) => { if (ob.type !== 'vbeam' && ob.type !== 'hbeam') return;
+    const q = frame(t, ob.i), r = ob.r, hb = ob.type === 'hbeam', span = hb ? t.w[ob.i] + 4 : t.h[ob.i] + 4, qq = q.clone().multiply(hb ? QY(90) : QX(90)), c = t.pointAt(ob.i, hb ? 0 : ob.x, hb ? ob.y : 0), segs = Math.round(span / 3);
+    const g = new Geo(), lit = new Geo().mat(0, 0.4, 4, 0), HZ = [[0.95, 0.68, 0.08, 0], [0.07, 0.07, 0.08, 0]];
+    for (let j = -segs; j < segs; j++) { const p = new Vec3(0, 0, (j + 0.5) * span / segs).applyQuat(qq).add(c); g.mat(0.5, 0.5, 1, DET.hull).at(p.x, p.y, p.z, qq).cyl(r * 0.98, r * 0.98, span / segs, 20, HZ[(j + 100) % 2], false); }
+    for (let j = -segs; j <= segs; j += 2) { const p = new Vec3(0, 0, j * span / segs).applyQuat(qq).add(c); g.mat(0.8, 0.4, 0, 0).at(p.x, p.y, p.z, qq).torus(r * 0.98, r * 0.05, 24, 6, [0.3, 0.3, 0.32, 0]); }
+    for (const s of [-1, 1]) { const p = new Vec3(0, 0, s * (span - 1)).applyQuat(qq).add(c); g.mat(0.6, 0.5, 1, DET.struct).at(p.x, p.y, p.z, qq).bbox(r * 3.2, r * 3.2, 3, 0.4, [0.22, 0.23, 0.25, 0]);
+      const lp = new Vec3(0, r * 1.7, s * (span - 2.5)).applyQuat(qq).add(c); lit.at(lp.x, lp.y, lp.z).box(0.6, 0.6, 0.6, [1, 0.25, 0.1, 1]); }
+    add(`girder${k}`, 'girder', true, g); add(`girderlit${k}`, 'lit', true, lit); });
+  // signal posts beside the traffic lanes that cross the course
+  t.traffic.forEach((lane, k) => { const q = frame(t, lane.i), g = new Geo().mat(0, 0.4, 4, 0);
+    for (const s of [-1, 1]) for (let j = 1; j <= 6; j++) { const p = t.pointAt(lane.i, s * (t.w[lane.i] + j * 7), lane.y + 5.5); g.at(p.x, p.y, p.z, q).box(1.2, 0.5, 0.5, [1, 0.75, 0.2, 1]); }
+    add(`posts${k}`, 'lit', true, g); });
+  return out;
+}
+
+// ---------- traffic ----------
+// Vehicles of the air lanes: [half width, lowest point, highest point, rear, front] about the vehicle's origin, heading
+// along +z of the model (city.js: vehicle()). The collision box encloses the drawn model (within 0.4 m).
+export const VEHICLES = [
+  { name: 'car', hx: 1.9, y0: -0.55, y1: 0.75, z0: -2.75, z1: 2.75 }, { name: 'van', hx: 1.3, y0: -1.45, y1: 1.15, z0: -3.15, z1: 3.15 },
+  { name: 'bus', hx: 1.52, y0: -1.5, y1: 1.5, z0: -7.25, z1: 7.25 }, { name: 'hauler', hx: 2.5, y0: -1.45, y1: 2.0, z0: -6.9, z1: 7.3 }];
+
+class Arena {
+  constructor(def) {
+    this.def = def; this.id = def.id; this.name = def.name; this.sub = def.sub;
+    const t = this.track = getTrack(def.track), H = def.half, [cx, cz] = def.centre;
+    this.bounds = { cx, cz, half: H, minX: cx - H, maxX: cx + H, minZ: cz - H, maxZ: cz + H, y0: def.floor, y1: def.ceil };
+    // the city: the same layout function the renderer starts from, with the same seed (city.js: buildCity)
+    const lay = this.layout = cityLayout(t, makeRng(t.def.seed * 17 + 3), def.ground), M = 150; // colliders reach 150 m past the field
+    const world = this.world = new World({ minX: cx - H - M, maxX: cx + H + M, minZ: cz - H - M, maxZ: cz + H + M, cell: 50 });
+    const meshes = this.meshes = new Map(), meshOf = k => { if (!meshes.has(k)) { const sk = MODULE_SKIN[k]; meshes.set(k, meshFromGeo(cityModule(k, false).build(), sk || (det => FACADE_SKIN[Math.round(det)] || 0))); } return meshes.get(k); };
+    this.buildings = [];
+    for (const e of lay.L) { if (e[9] >= 2) continue; const [k, x, y, z, w, h, d, yaw] = e, m = meshOf(k), reach = Math.hypot(w, d) * Math.max(Math.abs(m.min[0]), m.max[0], Math.abs(m.min[2]), m.max[2]) + 2;
+      if (x + reach < cx - H - M || x - reach > cx + H + M || z + reach < cz - H - M || z - reach > cz + H + M) continue;
+      const I = world.add(m, x, y, z, yaw, w, h, d, { kind: ARCH[k] ? 'building' : k, k, e }); if (I) this.buildings.push(I); }
+    this.structures = buildStructures(t);
+    for (const s of this.structures) if (s.solid) world.add(meshFromGeo(s.geo), 0, 0, 0, 0, 1, 1, 1, { kind: s.kind, k: s.key });
+    // the course's own traffic lanes (pods of 4.2 m radius crossing the corridor, as in the race)
+    this.podLanes = t.traffic.map((lane, k) => ({ lane, k, o: t.pointAt(lane.i, 0, lane.y), dir: new Vec3().copy(t.bin[lane.i]), span: t.w[lane.i] + 70, r: lane.r }));
+    this.lanes = this.airLanes(def.traffic);
+    this.pads = t.pads.map(p => ({ p: t.pointAt(p.i, p.x, p.y), n: new Vec3().copy(t.tan[p.i]), r: p.r }));
+    this.nav = new NavGrid(this);
+    this.cells = this.placeCells(def.pickups);
+    this.spawns = this.placeSpawns(def.spawns);
+  }
+  inField(x, y, z, pad = 0) { const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
+  // true when a sphere of radius r at p touches no static geometry
+  free(x, y, z, r) { return !this.world.contact(x, y, z, r, TMP); }
+
+  // --- the course's pods: position of pod k of a lane at round time `time` (race.js: track.trafficCarX) ---
+  podPos(L, k, time, out) { const per = 2 * L.span, u = (((time * L.lane.speed + k * L.lane.spacing + L.lane.phase) % per) + per) % per; return out.copy(L.o).addScaled(L.dir, (u - L.span) * L.lane.dir); }
+
+  // --- air lanes: straight lanes over the street grid, each with its own altitude, speed and vehicle type ---
+  airLanes(cfg) {
+    const rng = makeRng(cfg.seed), b = this.bounds, lay = this.layout, out = [], R = cfg.reach;
+    for (let tries = 0; tries < 400 && out.length < cfg.lanes; tries++) {
+      const ax = tries % 2, alt = cfg.alt[Math.floor(rng() * cfg.alt.length)] + rng.range(0, 14), type = rng() < 0.2 ? 3 : rng() < 0.3 ? 2 : rng() < 0.45 ? 1 : 0, V = VEHICLES[type];
+      const g0 = ax ? lay.x0 : lay.z0, lo = ax ? b.minX : b.minZ, line = g0 + 66 * Math.round((lo + 60 + rng() * (2 * b.half - 120) - g0) / 66);
+      const sp = rng.range(35, 95) * (rng() < 0.5 ? 1 : -1), n = 5 + Math.floor(rng() * 5), ph = rng() * 3000;
+      if (out.some(L => (L.ax === ax ? L.line === line && Math.abs(L.y - alt) < 8 : Math.abs(L.y - alt) < 6))) continue; // no two lanes through the same air
+      // free all the way across the field and the collision margin: sweep the vehicle's box (as a sphere per metre and a half)
+      const c0 = (ax ? b.cz : b.cx) - b.half - 140, c1 = (ax ? b.cz : b.cx) + b.half + 140, rad = Math.max(V.hx, (V.y1 - V.y0) / 2) + 2.5; let ok = true;
+      for (let a = c0; a <= c1 && ok; a += 1.5) { const x = ax ? line : a, z = ax ? a : line, y = alt + (V.y0 + V.y1) / 2; if (!this.free(x, y, z, rad) || this.nearPods(x, y, z, 14)) ok = false; }
+      if (!ok) continue;
+      out.push({ ax, line, y: alt, sp, n, ph, type, len: 2 * R, o: (ax ? b.cz : b.cx) - R, V });
+    }
+    return out;
+  }
+  // position of vehicle k of an air lane at round time `time`: out = [x, y, z], returns the heading sign along the lane
+  vehiclePos(L, k, time, out) { const u = ((time * L.sp + k * L.len / L.n + L.ph) % L.len + L.len) % L.len, a = L.o + u; out[0] = L.ax ? L.line : a; out[1] = L.y; out[2] = L.ax ? a : L.line; return L.sp > 0 ? 1 : -1; }
+
+  // The deepest contact of a sphere with the moving traffic at round time `time` (pods as spheres, vehicles as boxes).
+  // out: { pen, nx, ny, nz, px, py, pz, kind }
+  trafficContact(px, py, pz, r, time, out) {
+    let best = 0;
+    for (const L of this.podLanes) { // quick reject: distance to the lane's line
+      const ox = px - L.o.x, oy = py - L.o.y, oz = pz - L.o.z, al = ox * L.dir.x + oy * L.dir.y + oz * L.dir.z; if (Math.abs(al) > L.span + r + L.r) continue;
+      const qx = ox - L.dir.x * al, qy = oy - L.dir.y * al, qz = oz - L.dir.z * al; if (qx * qx + qy * qy + qz * qz > (r + L.r) * (r + L.r)) continue;
+      for (let k = 0; k < L.lane.n; k++) { this.podPos(L, k, time, V3); const dx = px - V3.x, dy = py - V3.y, dz = pz - V3.z, d = Math.hypot(dx, dy, dz), pen = r + L.r - d;
+        if (pen > best && d > 1e-6) { best = pen; out.nx = dx / d; out.ny = dy / d; out.nz = dz / d; out.px = V3.x + out.nx * L.r; out.py = V3.y + out.ny * L.r; out.pz = V3.z + out.nz * L.r; out.kind = 'pod'; } } }
+    for (const L of this.lanes) { const V = L.V, across = L.ax ? px - L.line : pz - L.line; if (Math.abs(across) > V.hx + r || py < L.y + V.y0 - r || py > L.y + V.y1 + r) continue;
+      const along = L.ax ? pz : px, sg = L.sp > 0 ? 1 : -1, z0 = sg > 0 ? V.z0 : -V.z1, z1 = sg > 0 ? V.z1 : -V.z0, gap = L.len / L.n;
+      // the vehicles nearest to the sphere along the lane (their positions repeat every gap)
+      const u0 = ((time * L.sp + L.ph) % L.len + L.len) % L.len, rel = (((along - L.o - u0) % gap) + gap) % gap; // distance past the vehicle behind
+      for (const off of [rel, rel - gap]) { if (off < z0 - r || off > z1 + r) continue; const c = along - off; // this vehicle's origin along the lane
+        const ex = Math.max(-V.hx - across, 0, across - V.hx), ey = Math.max(L.y + V.y0 - py, 0, py - L.y - V.y1), ez = Math.max(c + z0 - along, 0, along - c - z1), d = Math.hypot(ex, ey, ez);
+        if (d >= r) continue;
+        let nx, ny, nz, pen;
+        if (d > 1e-6) { pen = r - d; const sa = across > 0 ? 1 : -1, sy = py > L.y + (V.y0 + V.y1) / 2 ? 1 : -1, sz = along > c + (z0 + z1) / 2 ? 1 : -1; nx = ex * sa / d; ny = ey * sy / d; nz = ez * sz / d; }
+        else { // centre inside the box: out through the nearest face
+          const fa = [V.hx - Math.abs(across), Math.min(py - L.y - V.y0, L.y + V.y1 - py), Math.min(along - c - z0, c + z1 - along)], m = fa[0] <= fa[1] && fa[0] <= fa[2] ? 0 : fa[1] <= fa[2] ? 1 : 2;
+          nx = m === 0 ? (across > 0 ? 1 : -1) : 0; ny = m === 1 ? (py - L.y - V.y0 < L.y + V.y1 - py ? -1 : 1) : 0; nz = m === 2 ? (along - c - z0 < c + z1 - along ? -1 : 1) : 0; pen = r + fa[m]; }
+        if (pen > best) { best = pen; if (L.ax) { out.nx = nx; out.ny = ny; out.nz = nz; } else { out.nx = nz; out.ny = ny; out.nz = nx; } out.px = px - out.nx * (r - pen); out.py = py - out.ny * (r - pen); out.pz = pz - out.nz * (r - pen); out.kind = 'vehicle'; out.vel = L.sp; out.ax = L.ax; } } }
+    out.pen = best; return best > 0;
+  }
+  // The first hit of the segment o + d·[0, tMax] with the traffic at round time `time` (ion bolts). Returns the distance or -1.
+  trafficRay(ox, oy, oz, dx, dy, dz, tMax, time) {
+    let best = -1;
+    for (const L of this.podLanes) for (let k = 0; k < L.lane.n; k++) { this.podPos(L, k, time, V3); const mx = V3.x - ox, my = V3.y - oy, mz = V3.z - oz, b = mx * dx + my * dy + mz * dz, c = mx * mx + my * my + mz * mz - L.r * L.r;
+      if (c > 0 && b < 0) continue; const disc = b * b - c; if (disc < 0) continue; const tt = Math.max(0, b - Math.sqrt(disc)); if (tt <= tMax && (best < 0 || tt < best)) best = tt; }
+    for (const L of this.lanes) { const V = L.V, sg = L.sp > 0 ? 1 : -1, z0 = sg > 0 ? V.z0 : -V.z1, z1 = sg > 0 ? V.z1 : -V.z0;
+      // segment against the lane's tube first (across and height), then against each vehicle in reach
+      const oa = L.ax ? ox - L.line : oz - L.line, da = L.ax ? dx : dz, ol = L.ax ? oz : ox, dl = L.ax ? dz : dx;
+      let t0 = 0, t1 = tMax, a, bb;
+      if (da !== 0) { a = (-V.hx - oa) / da; bb = (V.hx - oa) / da; if (a > bb) { const w = a; a = bb; bb = w; } if (a > t0) t0 = a; if (bb < t1) t1 = bb; } else if (Math.abs(oa) > V.hx) continue;
+      if (dy !== 0) { a = (L.y + V.y0 - oy) / dy; bb = (L.y + V.y1 - oy) / dy; if (a > bb) { const w = a; a = bb; bb = w; } if (a > t0) t0 = a; if (bb < t1) t1 = bb; } else if (oy < L.y + V.y0 || oy > L.y + V.y1) continue;
+      if (t0 > t1) continue;
+      for (let k = 0; k < L.n; k++) { this.vehiclePos(L, k, time, A3); const c = L.ax ? A3[2] : A3[0]; let u0 = t0, u1 = t1;
+        if (dl !== 0) { a = (c + z0 - ol) / dl; bb = (c + z1 - ol) / dl; if (a > bb) { const w = a; a = bb; bb = w; } if (a > u0) u0 = a; if (bb < u1) u1 = bb; } else if (ol < c + z0 || ol > c + z1) continue;
+        if (u0 <= u1 && (best < 0 || u0 < best)) best = u0; } }
+    return best;
+  }
+
+  // --- room to fly (the AI's feelers) ---
+  // How far a ship can fly from p along the unit direction d before it would touch something solid, up to len: a tube
+  // of radius r around the line (the ship and a margin), tested with spheres every `step` metres against the collision
+  // world. Stretches through navigation cells that hold nothing solid are skipped (nothing is nearer than 3 m there).
+  tube(px, py, pz, dx, dy, dz, len, r = 2.9, step = 4) {
+    const nav = this.nav, W = this.world, R = Math.hypot(r, step / 2); let t = Math.min(len, R * 0.9);
+    while (t < len) { const x = px + dx * t, y = py + dy * t, z = pz + dz * t, run = nav.freeRun(x, y, z, dx, dy, dz, len - t);
+      if (run > 0) { t += run + 0.05; continue; }
+      if (W.contact(x, y, z, R, TMP)) return Math.max(0, t - step);
+      t += step; }
+    return len;
+  }
+  // The same for the moving traffic: how far along the line before the ship, flying it at `speed`, would meet a pod or a
+  // vehicle where that will be by then (-1: none within len). r: the room kept around the ship's path.
+  trafficAhead(px, py, pz, dx, dy, dz, len, speed, time, r = 5) {
+    let best = -1; const v = Math.max(speed, 15), tauMax = len / v;
+    for (const L of this.podLanes) { // quick reject: the lane's line against the path's start, by distance
+      const ox = L.o.x - px, oy = L.o.y - py, oz = L.o.z - pz; if (ox * ox + oy * oy + oz * oz > (len + L.span + 40) * (len + L.span + 40)) continue;
+      const sp = L.lane.speed * L.lane.dir, wx = dx * v - L.dir.x * sp, wy = dy * v - L.dir.y * sp, wz = dz * v - L.dir.z * sp, a = wx * wx + wy * wy + wz * wz, RR = (r + L.r) * (r + L.r); if (a < 1e-9) continue;
+      for (let k = 0; k < L.lane.n; k++) { this.podPos(L, k, time, V3); const mx = V3.x - px, my = V3.y - py, mz = V3.z - pz, b = mx * wx + my * wy + mz * wz, c = mx * mx + my * my + mz * mz - RR;
+        if (c <= 0) return 0; if (b <= 0) continue; const disc = b * b - a * c; if (disc < 0) continue; const tau = (b - Math.sqrt(disc)) / a; if (tau <= tauMax && (best < 0 || tau * v < best)) best = tau * v; } }
+    for (const L of this.lanes) { const V = L.V, hx = V.hx + r, y0 = L.y + V.y0 - r, y1 = L.y + V.y1 + r;
+      const oa = L.ax ? px - L.line : pz - L.line, da = L.ax ? dx : dz, ol = L.ax ? pz : px, dl = L.ax ? dz : dx;
+      let t0 = 0, t1 = len, a, bb; // where the path is inside the lane's tube (across and height)
+      if (da !== 0) { a = (-hx - oa) / da; bb = (hx - oa) / da; if (a > bb) { const w = a; a = bb; bb = w; } if (a > t0) t0 = a; if (bb < t1) t1 = bb; } else if (Math.abs(oa) > hx) continue;
+      if (dy !== 0) { a = (y0 - py) / dy; bb = (y1 - py) / dy; if (a > bb) { const w = a; a = bb; bb = w; } if (a > t0) t0 = a; if (bb < t1) t1 = bb; } else if (py < y0 || py > y1) continue;
+      if (t0 > t1 || (best >= 0 && t0 >= best)) continue;
+      // the path's place along the lane, relative to the train of vehicles, when it enters and when it leaves the tube
+      const gap = L.len / L.n, ext = Math.max(-V.z0, V.z1) + r + 4, u0 = (time + t0 / v) * L.sp + L.ph, u1 = (time + t1 / v) * L.sp + L.ph, s0 = ol + dl * t0 - L.o - u0, s1 = ol + dl * t1 - L.o - u1;
+      if (Math.floor((Math.max(s0, s1) + ext) / gap) >= Math.ceil((Math.min(s0, s1) - ext) / gap)) best = t0; }
+    return best;
+  }
+
+  // --- pickups: the course's energy cells where they are, plus cells spread over the field ---
+  placeCells(cfg) {
+    const t = this.track, rng = makeRng(cfg.seed), b = this.bounds, out = t.cells.map(c => ({ p: t.pointAt(c.i, c.x, c.y), kind: c.ion ? 'ion' : 'energy', course: true }));
+    const far = (p, d) => out.every(c => c.p.dist(p) > d);
+    for (const [kind, want] of [['shield', cfg.shield], ['energy', cfg.energy]]) { let got = 0;
+      for (let tries = 0; tries < 4000 && got < want; tries++) { const p = new Vec3(rng.range(b.minX + 120, b.maxX - 120), rng.range(b.y0 + 50, b.y1 - 50), rng.range(b.minZ + 120, b.maxZ - 120));
+        if (!far(p, cfg.spacing) || !this.free(p.x, p.y, p.z, cfg.clearance) || !this.nav.reachable(p.x, p.y, p.z) || this.nearLane(p, 30)) continue;
+        out.push({ p, kind, course: false }); got++; } }
+    return out;
+  }
+  nearPods(x, y, z, d) { for (const L of this.podLanes) { const ox = x - L.o.x, oy = y - L.o.y, oz = z - L.o.z, al = clamp(ox * L.dir.x + oy * L.dir.y + oz * L.dir.z, -L.span, L.span); if (Math.hypot(ox - L.dir.x * al, oy - L.dir.y * al, oz - L.dir.z * al) < d) return true; } return false; }
+  nearLane(p, d) { for (const L of this.lanes) { const across = L.ax ? p.x - L.line : p.z - L.line; if (Math.abs(across) < d && Math.abs(p.y - L.y) < d) return true; } return this.nearPods(p.x, p.y, p.z, d); }
+
+  // --- spawns: six points on a hexagon around the centre at different heights, clear of everything, looking at the centre ---
+  placeSpawns(cfg) {
+    const b = this.bounds, out = [];
+    for (let k = 0; k < 6; k++) { const a0 = k / 6 * Math.PI * 2 + 0.3; let found = null;
+      search: for (let ring = 0; ring < 40 && !found; ring++) for (const da of [0, 1, -1, 2, -2, 3, -3]) for (const dy of [0, 30, -30, 60, -60]) {
+        const a = a0 + da * 0.06 * (1 + ring * 0.2), rad = cfg.radius + (ring % 5 - 2) * 25, y = clamp(cfg.heights[k] + dy + Math.floor(ring / 5) * 20, b.y0 + 60, b.y1 - 60), x = b.cx + Math.cos(a) * rad, z = b.cz + Math.sin(a) * rad;
+        if (!this.inField(x, y, z, 80) || !this.free(x, y, z, cfg.clearance) || !this.nav.reachable(x, y, z) || this.nearLane({ x, y, z }, 40)) continue;
+        // a clear first stretch toward the centre
+        const dx = b.cx - x, dz = b.cz - z, l = Math.hypot(dx, dz); if (this.world.raycast(x, y, z, dx / l, 0, dz / l, 120) >= 0) continue;
+        found = { p: new Vec3(x, y, z), yaw: Math.atan2(dx, dz) }; break search; }
+      if (!found) throw new Error(`arena ${this.id}: no free spawn point ${k}`);
+      found.quat = new Quat().setAxisAngle(0, 1, 0, found.yaw); out.push(found); }
+    return out;
+  }
+}
+const TMP = {}, V3 = new Vec3(), A3 = [0, 0, 0];
+
+const cache = new Map();
+export function getArena(id = 'spire') { if (!cache.has(id)) { const def = ARENAS[id]; if (!def) throw new Error('unknown arena ' + id); cache.set(id, new Arena(def)); } return cache.get(id); }
+export { UP };

@@ -95,10 +95,10 @@ export class ArenaView {
   bolts(round, fx, cam, accentOf, H) {
     const px = 2 * Math.tan((cam.fov || 70) * Math.PI / 360) / Math.max(200, H); // metres per pixel at 1 m
     for (const p of round.projectiles) { const d = p.pos.dist(cam.pos), m = d * px, col = accentOf(p.owner), sp = p.vel.len() || 1;
-      const core = Math.max(0.35, m * 3.5), glow = Math.max(2.2, m * 9), len = Math.min(70, 26 + d * 0.04), tw = Math.max(0.55, m * 2.6);
+      const core = Math.max(0.5, m * 6), glow = Math.max(3, m * 16), len = Math.min(80, 30 + d * 0.05), tw = Math.max(0.7, m * 4); // at least 6, 16 and 4 pixels
       fx.bbAdd.add(p.pos.x - p.vel.x / sp * len * 0.5, p.pos.y - p.vel.y / sp * len * 0.5, p.pos.z - p.vel.z / sp * len * 0.5, tw, col[0] * 2.6, col[1] * 2.6, col[2] * 2.6, 0.9, p.vel.x, p.vel.y, p.vel.z, len);
       fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, core, 5, 5, 5, 1, p.vel.x, p.vel.y, p.vel.z, Math.max(4, core * 6));
-      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow, col[0] * 2.2, col[1] * 2.2, col[2] * 2.2, 0.75);
+      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8); fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow * 2.2, col[0] * 0.9, col[1] * 0.9, col[2] * 0.9, 0.45, 0, 0, 0, -1);
       if (Math.random() < 0.6) fx.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 0.45, 0.5, 0.05, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8, true, 2); }
   }
 

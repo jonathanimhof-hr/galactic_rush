@@ -22,8 +22,8 @@ export class BRHud {
   }
   show(on) { this.cv.hidden = !on; if (!on) { this.feed.length = 0; this.dmg.length = 0; } }
   kill(text, mine) { this.feed.push({ text, t: 6, mine }); if (this.feed.length > 5) this.feed.shift(); }
-  hitMarker(kill) { this.hitT = 0.35; this.hitKill = kill; }
-  damage(angle) { this.dmg.push({ a: angle, t: 1.2 }); if (this.dmg.length > 6) this.dmg.shift(); this.flashT = 0.45; }
+  hitMarker(kill) { this.hitT = 0.5; this.hitKill = kill; }
+  damage(angle) { this.dmg.push({ a: angle, t: 1.4 }); if (this.dmg.length > 6) this.dmg.shift(); this.flashT = 0.6; }
   // the arena's map background: field, building outlines (once)
   base(arena, S) {
     if (this.mapBase && this.mapBase.width === S) return this.mapBase;
@@ -51,8 +51,8 @@ export class BRHud {
     this.hitT -= dt; this.flashT -= dt; for (const d of this.dmg) d.t -= dt; this.dmg = this.dmg.filter(d => d.t > 0); for (const f of this.feed) f.t -= dt; this.feed = this.feed.filter(f => f.t > 0);
 
     // --- the screen edge when hit ---
-    if (this.flashT > 0 && !o.reduced) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(1, `rgba(255,40,40,${0.5 * this.flashT / 0.45})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
-    for (const d of this.dmg) { const k = d.t / 1.2, r = Math.min(W, H) * 0.3; x.save(); x.translate(W / 2, H / 2); x.rotate(d.a); x.fillStyle = `rgba(255,82,72,${0.85 * k})`;
+    if (this.flashT > 0 && !o.reduced) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(1, `rgba(255,40,40,${0.55 * Math.min(1, this.flashT / 0.45)})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    for (const d of this.dmg) { const k = Math.min(1, d.t / 1.2), r = Math.min(W, H) * 0.3; x.save(); x.translate(W / 2, H / 2); x.rotate(d.a); x.fillStyle = `rgba(255,82,72,${0.85 * k})`;
       x.beginPath(); x.moveTo(-30 * s, -r); x.lineTo(30 * s, -r); x.lineTo(0, -r - 22 * s); x.closePath(); x.fill(); x.restore(); }
 
     // --- opponents: names and hull bars in sight, arrows to those off screen ---
@@ -78,8 +78,9 @@ export class BRHud {
         x.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(p.x + sx * b, p.y + sy * (b - k)); x.lineTo(p.x + sx * b, p.y + sy * b); x.lineTo(p.x + sx * (b - k), p.y + sy * b); } x.stroke();
         label('LOCK', p.x - 13 * s, p.y + b + 13 * s, C.ion, 9); } }
       if (o.lead) { const p = o.project(o.lead); if (!p.behind) { x.strokeStyle = C.signal; x.lineWidth = 1.5; x.beginPath(); x.arc(p.x, p.y, 6 * s, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.moveTo(p.x - 10 * s, p.y); x.lineTo(p.x - 7 * s, p.y); x.moveTo(p.x + 7 * s, p.y); x.lineTo(p.x + 10 * s, p.y); x.stroke(); } }
-      if (this.hitT > 0) { const k = this.hitT / 0.35, r0 = 9 * s, r1 = (17 + (1 - k) * 4) * s; x.strokeStyle = this.hitKill ? C.alert : '#ffffff'; x.globalAlpha = k; x.lineWidth = 2.4;
-        x.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(cx + a * r0, cy + b * r0); x.lineTo(cx + a * r1, cy + b * r1); } x.stroke(); x.globalAlpha = 1; }
+      if (this.hitT > 0) { const k = Math.min(1, this.hitT / 0.35), r0 = 11 * s, r1 = (24 + (1 - k) * 5) * s; x.globalAlpha = k; x.lineCap = 'round';
+        for (const [w, col] of [[6, 'rgba(0,0,0,0.6)'], [3, this.hitKill ? C.alert : '#ffffff']]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(cx + a * r0, cy + b * r0); x.lineTo(cx + a * r1, cy + b * r1); } x.stroke(); }
+        x.lineCap = 'butt'; x.globalAlpha = 1; }
     }
 
     // --- top left: ships left, kills ---

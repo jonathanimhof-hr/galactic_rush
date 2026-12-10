@@ -28,11 +28,12 @@ const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.m
 const PLACE = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const WUP = new Vec3(0, 1, 0), F = new Vec3(), U = new Vec3(), R = new Vec3(), T = new Vec3(), T2 = new Vec3(), UPB = new Vec3();
 
-const STYLE = `.brhelp{position:absolute;left:50%;top:58%;transform:translateX(-50%);pointer-events:none;background:var(--plate);border:1px solid var(--line);padding:12px 18px;display:grid;gap:6px;min-width:min(460px,92vw);font:600 12px var(--f-num);letter-spacing:.1em;color:var(--dim)}
-.brhelp .key{display:flex;justify-content:space-between;gap:18px}.brhelp .key kbd{color:var(--ink)}.brhelp .big{font:400 18px var(--f-display);color:var(--good);letter-spacing:.04em;text-align:center;margin-bottom:4px}
+const STYLE = `.brhelp{position:absolute;left:max(18px,env(safe-area-inset-left));top:calc(96px * var(--hud));pointer-events:none;background:var(--plate);border:1px solid var(--line);padding:10px 14px;display:grid;gap:4px;width:min(330px,60vw);font:600 11px var(--f-num);letter-spacing:.08em;color:var(--dim)}
+.brhelp .key{display:flex;justify-content:space-between;gap:18px}.brhelp .key kbd{color:var(--ink)}.brhelp .big{font:400 15px var(--f-display);color:var(--good);letter-spacing:.04em;text-align:center;margin-bottom:4px}
 .brspec{position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:auto;background:var(--plate-2);border:1px solid var(--line);padding:12px 18px;display:grid;gap:8px;justify-items:center;min-width:min(520px,92vw)}
 .brspec b{font:400 18px var(--f-display);letter-spacing:.04em}.brspec span{font:600 11.5px var(--f-num);letter-spacing:.12em;color:var(--dim);text-align:center}.brspec .row{gap:8px}
-.brmaps .card[disabled]{opacity:.45;cursor:not-allowed}.brstats{display:flex;gap:22px;flex-wrap:wrap;font:600 11px var(--f-num);letter-spacing:.16em;color:var(--dim)}.brstats b{color:var(--ink);font-size:14px;margin-left:6px}`;
+.brmaps .card[disabled]{opacity:.45;cursor:not-allowed}.brstats{display:flex;gap:22px;flex-wrap:wrap;font:600 11px var(--f-num);letter-spacing:.16em;color:var(--dim)}.brstats b{color:var(--ink);font-size:14px;margin-left:6px}
+.brres td{white-space:nowrap}`;
 
 export function loadBRStats() { try { const s = JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); return { rounds: 0, wins: 0, best: 0, kills: 0, levels: {}, ...(s && typeof s === 'object' ? s : {}) }; } catch (e) { return { rounds: 0, wins: 0, best: 0, kills: 0, levels: {} }; } }
 function saveBRStats(s) { try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
@@ -315,7 +316,7 @@ export class BattleRoyale {
     g.ui.show(`<div class="col" style="width:min(860px,100%)">
       <h3>Battle Royale · ${esc(rd.arena.name)} · ${DIFFICULTY[this.sel.diff].label} rivals · ${mmss(rd.endTime ?? rd.time)}</h3>
       <h2>${head}</h2><p class="lede">${me && me.place === 1 ? `Last ship flying, with ${me.kills} kill${me.kills === 1 ? '' : 's'}.` : `${esc(win.name)} won the round.`}</p>
-      <div class="tablewrap panel"><table class="res"><tr><th>PLACE</th><th>PILOT</th><th>SHIP</th><th>KILLS</th><th>DAMAGE DEALT</th><th>TAKEN</th><th>HITS / SHOTS</th><th>SURVIVED</th><th>OUT</th></tr>
+      <div class="tablewrap panel"><table class="res brres"><tr><th>PLACE</th><th>PILOT</th><th>SHIP</th><th>KILLS</th><th>DAMAGE DEALT</th><th>TAKEN</th><th>HITS / SHOTS</th><th>SURVIVED</th><th>OUT</th></tr>
       ${rows.map(r => `<tr class="${r.isPlayer ? 'me' : ''}"><td class="p">${r.place}</td><td>${esc(r.isPlayer ? 'YOU' : r.name)}</td><td>${esc(rd.racers[r.id].ship.def.name)}</td><td class="n"><b>${r.kills}</b></td><td class="n">${r.dealt}</td><td class="n">${r.taken}</td>
         <td class="n">${r.hits} / ${r.shots}${r.shots ? ` · ${Math.round(r.accuracy * 100)} %` : ''}</td><td class="n">${mmss(r.survived)}</td><td>${r.place === 1 ? 'Winner' : r.outBy ? `by ${esc(r.outBy)}` : r.outCause === 'zone' ? 'zone' : 'crashed'}</td></tr>`).join('')}</table></div>
       <div class="brstats"><span>ROUNDS<b>${S.rounds}</b></span><span>WINS<b>${S.wins}</b></span><span>BEST PLACE<b>${S.best ? PLACE(S.best) : '--'}</b></span><span>KILLS<b>${S.kills}</b></span></div>

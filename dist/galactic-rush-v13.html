@@ -341,7 +341,7 @@ const __m__src_savekeys_js = (() => {
 // other's data. The saves of V1-V11 ('galactic-rush.v1', 'galactic-rush.profile') are only ever read, as before.
 // This module must be the first one main.js imports. Without a browser storage (Node, tests) it does nothing.
 const RENAME = [['galactic-rush.profile.v12', 'galactic-rush.profile.v13'], ['galactic-rush.v12', 'galactic-rush.v13'], ['galactic-rush.mp', 'galactic-rush.v13.mp']];
-const SAVE_KEY = 'galactic-rush.v13', COPIED_KEY = 'galactic-rush.v13.copied-v12';
+const SAVE_KEY = 'galactic-rush.v13', COPIED_KEY = 'galactic-rush.v13.v12-copied';
 // the key V13 really stores a key under
 function v13Key(k) { if (typeof k !== 'string') return k; for (const [from, to] of RENAME) if (k === from || k.startsWith(from + '.')) return to + k.slice(from.length); return k; }
 
@@ -9497,10 +9497,11 @@ function buildStructures(t) {
 
 // ---------- traffic ----------
 // Vehicles of the air lanes: [half width, lowest point, highest point, rear, front] about the vehicle's origin, heading
-// along +z of the model (city.js: vehicle()). The collision box encloses the drawn model (within 0.4 m).
+// along +z of the model (city.js: vehicle()). The collision box is the drawn model's bounding box, 1 cm larger
+// (measured: tests/v13-collision-audit.mjs).
 const VEHICLES = [
-  { name: 'car', hx: 1.9, y0: -0.55, y1: 0.75, z0: -2.75, z1: 2.75 }, { name: 'van', hx: 1.3, y0: -1.45, y1: 1.15, z0: -3.15, z1: 3.15 },
-  { name: 'bus', hx: 1.52, y0: -1.5, y1: 1.5, z0: -7.25, z1: 7.25 }, { name: 'hauler', hx: 2.5, y0: -1.45, y1: 2.0, z0: -6.9, z1: 7.3 }];
+  { name: 'car', hx: 1.88, y0: -0.51, y1: 0.68, z0: -2.755, z1: 2.755 }, { name: 'van', hx: 1.205, y0: -1.427, y1: 1.055, z0: -3.185, z1: 3.185 },
+  { name: 'bus', hx: 1.53, y0: -1.3, y1: 1.3, z0: -7.235, z1: 7.235 }, { name: 'hauler', hx: 2.51, y0: -1.369, y1: 1.969, z0: -7.235, z1: 7.235 }];
 
 class Arena {
   constructor(def) {
@@ -9681,7 +9682,7 @@ const { Vec3, clamp, makeRng } = __m__src_math_js;
 const { shipAxes } = __m__src_sim_flight_js;
 // How the pilots fight is the same at every level (STYLE); the levels differ only in how well they fly and shoot, so each
 // level is a better version of the one below (measured: tests/v13-ai-rounds.mjs, README V13)
-const STYLE = { see: 700, aggro: 0.64, hold: 200, range: 380, window: 3.0, weave: 2.6, move: 0.45, wary: 0.00, fight: 0.00, burst: 3, pause: 1.9, cruise: 0.76, room: 1.18, heat: 0.92, coverHull: 0.30 };
+const STYLE = { see: 450, hold: 200, range: 380, window: 3.0, weave: 3.4, move: 0.45, wary: 0.00, fight: 0.00, burst: 3, pause: 2.2, cruise: 0.76, room: 1.18, heat: 0.92 };
 const LEVELS = {
   // How well a pilot flies and shoots:
   //   react: s before it acts on something new · aim: how far off its aim wanders (rad; beyond the cannon's 0.35 rad
@@ -9698,12 +9699,12 @@ const LEVELS = {
   //   to face it · fight: share of its travel speed it keeps while it fires (0: it stops to shoot)
   //   cruise: share of top speed it travels at · room: factor on the room it keeps ahead for its speed
   //   heat: heat level it stops firing at (1 = runs into the overheat)
-  rookie: { react: 0.75, aim: 0.240, lead: 0.40, track: 0.00, cone: 0.100, shield: 0.08, dodge: 0.08, dodgeDist: 80, cover: 0.05, ...STYLE },
-  pro:    { react: 0.50, aim: 0.170, lead: 0.65, track: 0.30, cone: 0.080, shield: 0.30, dodge: 0.30, dodgeDist: 140, cover: 0.25, ...STYLE },
-  ace:    { react: 0.37, aim: 0.125, lead: 0.80, track: 0.60, cone: 0.070, shield: 0.48, dodge: 0.46, dodgeDist: 180, cover: 0.40, ...STYLE },
-  elite:  { react: 0.28, aim: 0.095, lead: 0.90, track: 0.80, cone: 0.060, shield: 0.62, dodge: 0.60, dodgeDist: 210, cover: 0.55, ...STYLE },
-  master: { react: 0.20, aim: 0.065, lead: 0.97, track: 0.95, cone: 0.050, shield: 0.80, dodge: 0.80, dodgeDist: 240, cover: 0.70, ...STYLE },
-  legend: { react: 0.15, aim: 0.045, lead: 1.00, track: 1.00, cone: 0.045, shield: 0.92, dodge: 0.92, dodgeDist: 260, cover: 0.85, ...STYLE },
+  rookie: { react: 0.75, aim: 0.180, lead: 0.30, track: 0.00, cone: 0.100, shield: 0.08, dodge: 0.08, dodgeDist: 80, cover: 0.05, coverHull: 0.20, aggro: 0.45, ...STYLE },
+  pro:    { react: 0.50, aim: 0.130, lead: 0.65, track: 0.30, cone: 0.080, shield: 0.30, dodge: 0.30, dodgeDist: 140, cover: 0.25, coverHull: 0.26, aggro: 0.55, ...STYLE },
+  ace:    { react: 0.37, aim: 0.095, lead: 0.85, track: 0.65, cone: 0.070, shield: 0.48, dodge: 0.46, dodgeDist: 180, cover: 0.40, coverHull: 0.32, aggro: 0.64, ...STYLE },
+  elite:  { react: 0.28, aim: 0.075, lead: 0.90, track: 0.80, cone: 0.060, shield: 0.62, dodge: 0.60, dodgeDist: 210, cover: 0.55, coverHull: 0.38, aggro: 0.70, ...STYLE },
+  master: { react: 0.20, aim: 0.050, lead: 0.97, track: 0.95, cone: 0.050, shield: 0.80, dodge: 0.80, dodgeDist: 240, cover: 0.70, coverHull: 0.44, aggro: 0.76, ...STYLE },
+  legend: { react: 0.13, aim: 0.032, lead: 1.00, track: 1.00, cone: 0.040, shield: 0.92, dodge: 0.92, dodgeDist: 260, cover: 0.85, coverHull: 0.50, aggro: 0.82, ...STYLE },
 };
 const LEVEL_ORDER = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 
@@ -9951,13 +9952,13 @@ const RULES = {
   countdown: 3.6, spawnProtect: 3,
   // the ion cannon: the race's bolt (speed, homing, 10 hull), unlimited ammunition, heat instead of charges
   fireRate: 0.6, boltSpeed: 520, boltLife: 1.6, boltDamage: 10, boltRadius: 4.5, homing: 3.2, lockCone: 0.35, lockRange: 450,
-  heatPerShot: 0.14, coolFiring: 0.045, coolIdle: 0.3, coolDelay: 0.9, overheat: 2.5, // about 8 shots in a row, then 2.5 s of cooling
+  heatPerShot: 0.155, coolFiring: 0.045, coolIdle: 0.3, coolDelay: 0.9, overheat: 2.5, // about 8 shots in a row, then 2.5 s of cooling
   stun: 0.35, stunImmune: 1.5, hitSlow: 0.86,
   shieldTime: 3, shieldCharges: 2,
   cellRespawn: 7, shieldCellRespawn: 20, cellBoost: 0.3, cellRadius: 5.5, padTime: 1.3,
   killWindow: 5,
   // the field's edge: a soft push back in, never damage
-  edgeWarn: 70, edgePush: 9, edgeDamp: 4, edgeHard: 50,
+  edgeWarn: 70, edgePull: 1.5, edgeDamp: 4, edgeHard: 50, boltEdge: 60,
   // the zone: a vertical cylinder that shrinks in stages; outside it, hull damage per second that rises with every stage
   zone: { start: 60, every: 45, shrink: 20, radii: [1500, 1000, 680, 440, 270, 150], dps: [0, 2, 4, 7, 11, 16], collapseAfter: 50, collapse: 40, collapseDps: 22 },
 };
@@ -9972,18 +9973,19 @@ class BattleRound {
   constructor(o) {
     this.arena = o.arena; this.rules = o.rules || RULES; this.seed = (o.seed >>> 0) || 1; this.rng = makeRng(this.seed);
     this.H = HANDLING[o.handling] || null; this.sens = o.sens || 1; this.handling = this.H ? o.handling : 'classic';
-    this.events = []; this.projectiles = []; this.time = 0; this.tick = 0; this.state = 'countdown'; this.countdown = o.countdown ?? this.rules.countdown; this.lastCount = 4;
+    this.events = []; this.projectiles = []; this.time = 0; this.tick = 0; this.countdown = o.countdown ?? this.rules.countdown; this.state = this.countdown > 0 ? 'countdown' : 'fighting'; this.lastCount = 4;
     const spawns = this.arena.spawns, order = spawns.map((s, k) => k); for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(this.rng() * (k + 1)), w = order[k]; order[k] = order[j]; order[j] = w; } // who starts where: by the seed
     this.racers = o.pilots.map((cfg, id) => {
       const def = scaleDef(cfg.def || shipById(cfg.shipId), this.H), ship = createShipState(def), sp = spawns[order[id % order.length]];
       ship.pos.copy(sp.p); ship.prevPos.copy(sp.p); ship.quat.copy(sp.quat); ship.prevQuat.copy(sp.quat); ship.throttle = 0;
       const r = { id, name: cfg.name, isPlayer: !!cfg.isPlayer, shipId: cfg.shipId, paint: cfg.paint, livery: cfg.livery, ship, ctrl: { ...NOCTRL }, wrecked: false, spawn: sp,
         shieldCharges: this.rules.shieldCharges, heat: 0, overheat: 0, fireCd: 0, sinceShot: 9, stunImmune: 0, lastHitBy: null, lastHitT: -99, safe: new Vec3().copy(sp.p),
-        kills: 0, dealt: 0, taken: 0, shots: 0, hits: 0, crashes: 0, survived: 0, place: 0, outBy: null, outCause: null, outAt: null, zoneT: 0, edge: 0, hull0: def.hull,
+        kills: 0, dealt: 0, taken: 0, shots: 0, hits: 0, crashes: 0, survived: 0, place: 0, outBy: null, outCause: null, outAt: null, zoneT: 0, edge: 1e9, hull0: def.hull,
         soft: !!cfg.isPlayer && this.H ? this.H : null };
       if (!cfg.isPlayer || o.autopilot) r.ai = new CombatAI(this, r, cfg.level, (this.seed * 2654435761 + id * 40503 + 17) >>> 0);
       return r;
     });
+    if (this.state === 'fighting') for (const r of this.racers) r.ship.invuln = this.rules.spawnProtect; // no countdown (tests): the spawn protection from the start
     const bb = this.arena.bounds; this.lo = [bb.minX, bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ];
     this.player = this.racers.find(r => r.isPlayer) || null; this.alive = this.racers.length; this.winner = null; this.order = []; // order: eliminated pilots, first out first
     this.cells = this.arena.cells.map((c, k) => ({ k, p: c.p, kind: c.kind, active: true, timer: 0 }));
@@ -9991,7 +9993,8 @@ class BattleRound {
     const b = this.arena.bounds, Z = this.rules.zone, zr = Z.radii[Z.radii.length - 1], m = (this.arena.def.zone && this.arena.def.zone.margin) || 180; let zx = b.cx, zz = b.cz;
     for (let tries = 0; tries < 60; tries++) { const x = b.cx + this.rng.range(-(b.half - m - zr), b.half - m - zr), z = b.cz + this.rng.range(-(b.half - m - zr), b.half - m - zr); let free = 0;
       for (let k = 0; k < 24; k++) { const a = k * 2.399963, rr = zr * Math.sqrt((k + 0.5) / 24) * 0.9, y = b.y0 + 60 + ((k * 7) % 24) / 24 * (b.y1 - b.y0 - 120); if (this.arena.nav.reachable(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr)) free++; }
-      if (free >= 14 || tries === 59) { zx = x; zz = z; break; } }
+      const mid = (b.y0 + b.y1) / 2, centre = this.arena.nav.reachable(x, mid, z) && this.arena.nav.reachable(x, mid + 100, z); // the centre itself in free air, not in a building
+      if ((free >= 14 && centre) || tries === 59) { zx = x; zz = z; break; } }
     this.zone = { fx: zx, fz: zz, x: b.cx, z: b.cz, r: Z.radii[0], stage: 0, shrinking: false, next: Z.start, dps: 0, tx: b.cx, tz: b.cz, tr: Z.radii[0] };
   }
   emit(type, r, data) { this.events.push({ type, r, ...data }); }
@@ -10096,7 +10099,10 @@ class BattleRound {
         P.splice(k, 1); continue;
       }
       if (what === 'solid') { this.emit('boltEnd', null, { pos: p.pos.clone(), solid: true, by: p.owner }); P.splice(k, 1); continue; }
-      if (p.life <= 0 || !this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -120)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
+      // a bolt's life ends after 1.6 s, and the field's energy edge absorbs it 60 m outside (beyond any ship; every building
+      // nearer than that is hit first: the colliders reach 150 m out)
+      if (p.life <= 0) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
+      else if (!this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -RU.boltEdge)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); }
     }
   }
 
@@ -10159,13 +10165,15 @@ class BattleRound {
     if (touched && W.contact(s.pos.x, s.pos.y, s.pos.z, rad, C) && C.pen > 0.5) { s.pos.copy(r.safe); s.vel.scale(-0.2); }
     else if (!touched) r.safe.copy(s.pos);
   }
-  // the edge of the field: a soft push back in, stronger the deeper a ship is outside; no damage
+  // the edge of the field: a soft pull back in, stronger the deeper a ship is outside (its way out is braked, and it is
+  // drawn back by a share of its depth every second); never further out than edgeHard; no damage
   edge(r, dt) {
     const s = r.ship, RU = this.rules, lo = this.lo, hi = this.hi; let warn = 1e9, out = 0;
     for (let a = 0; a < 3; a++) { const ax = AXES[a], p = s.pos[ax]; warn = Math.min(warn, p - lo[a], hi[a] - p);
       const d = p < lo[a] ? lo[a] - p : p > hi[a] ? p - hi[a] : 0; if (d <= 0) continue;
       const sg = p < lo[a] ? 1 : -1; if (d > out) out = d;
-      let v = s.vel[ax] + sg * RU.edgePush * d * dt; if (v * sg < 0) v *= Math.max(0, 1 - RU.edgeDamp * dt); // pushed back in, and its way out is braked
+      let v = s.vel[ax]; if (v * sg < 0) v *= Math.max(0, 1 - RU.edgeDamp * dt);
+      s.pos[ax] += sg * Math.min(d + 3, (d + 3) * RU.edgePull * dt); // drawn back to 3 m inside
       if (d > RU.edgeHard) { s.pos[ax] = p < lo[a] ? lo[a] - RU.edgeHard : hi[a] + RU.edgeHard; if (v * sg < 0) v = 0; }
       s.vel[ax] = v; }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)
@@ -10851,10 +10859,10 @@ class ArenaView {
   bolts(round, fx, cam, accentOf, H) {
     const px = 2 * Math.tan((cam.fov || 70) * Math.PI / 360) / Math.max(200, H); // metres per pixel at 1 m
     for (const p of round.projectiles) { const d = p.pos.dist(cam.pos), m = d * px, col = accentOf(p.owner), sp = p.vel.len() || 1;
-      const core = Math.max(0.35, m * 3.5), glow = Math.max(2.2, m * 9), len = Math.min(70, 26 + d * 0.04), tw = Math.max(0.55, m * 2.6);
+      const core = Math.max(0.5, m * 6), glow = Math.max(3, m * 16), len = Math.min(80, 30 + d * 0.05), tw = Math.max(0.7, m * 4); // at least 6, 16 and 4 pixels
       fx.bbAdd.add(p.pos.x - p.vel.x / sp * len * 0.5, p.pos.y - p.vel.y / sp * len * 0.5, p.pos.z - p.vel.z / sp * len * 0.5, tw, col[0] * 2.6, col[1] * 2.6, col[2] * 2.6, 0.9, p.vel.x, p.vel.y, p.vel.z, len);
       fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, core, 5, 5, 5, 1, p.vel.x, p.vel.y, p.vel.z, Math.max(4, core * 6));
-      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow, col[0] * 2.2, col[1] * 2.2, col[2] * 2.2, 0.75);
+      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8); fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow * 2.2, col[0] * 0.9, col[1] * 0.9, col[2] * 0.9, 0.45, 0, 0, 0, -1);
       if (Math.random() < 0.6) fx.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 0.45, 0.5, 0.05, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8, true, 2); }
   }
 
@@ -10921,8 +10929,8 @@ class BRHud {
   }
   show(on) { this.cv.hidden = !on; if (!on) { this.feed.length = 0; this.dmg.length = 0; } }
   kill(text, mine) { this.feed.push({ text, t: 6, mine }); if (this.feed.length > 5) this.feed.shift(); }
-  hitMarker(kill) { this.hitT = 0.35; this.hitKill = kill; }
-  damage(angle) { this.dmg.push({ a: angle, t: 1.2 }); if (this.dmg.length > 6) this.dmg.shift(); this.flashT = 0.45; }
+  hitMarker(kill) { this.hitT = 0.5; this.hitKill = kill; }
+  damage(angle) { this.dmg.push({ a: angle, t: 1.4 }); if (this.dmg.length > 6) this.dmg.shift(); this.flashT = 0.6; }
   // the arena's map background: field, building outlines (once)
   base(arena, S) {
     if (this.mapBase && this.mapBase.width === S) return this.mapBase;
@@ -10950,8 +10958,8 @@ class BRHud {
     this.hitT -= dt; this.flashT -= dt; for (const d of this.dmg) d.t -= dt; this.dmg = this.dmg.filter(d => d.t > 0); for (const f of this.feed) f.t -= dt; this.feed = this.feed.filter(f => f.t > 0);
 
     // --- the screen edge when hit ---
-    if (this.flashT > 0 && !o.reduced) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(1, `rgba(255,40,40,${0.5 * this.flashT / 0.45})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
-    for (const d of this.dmg) { const k = d.t / 1.2, r = Math.min(W, H) * 0.3; x.save(); x.translate(W / 2, H / 2); x.rotate(d.a); x.fillStyle = `rgba(255,82,72,${0.85 * k})`;
+    if (this.flashT > 0 && !o.reduced) { const g = x.createRadialGradient(W / 2, H / 2, Math.min(W, H) * 0.35, W / 2, H / 2, Math.max(W, H) * 0.75); g.addColorStop(0, 'rgba(255,40,40,0)'); g.addColorStop(1, `rgba(255,40,40,${0.55 * Math.min(1, this.flashT / 0.45)})`); x.fillStyle = g; x.fillRect(0, 0, W, H); }
+    for (const d of this.dmg) { const k = Math.min(1, d.t / 1.2), r = Math.min(W, H) * 0.3; x.save(); x.translate(W / 2, H / 2); x.rotate(d.a); x.fillStyle = `rgba(255,82,72,${0.85 * k})`;
       x.beginPath(); x.moveTo(-30 * s, -r); x.lineTo(30 * s, -r); x.lineTo(0, -r - 22 * s); x.closePath(); x.fill(); x.restore(); }
 
     // --- opponents: names and hull bars in sight, arrows to those off screen ---
@@ -10977,8 +10985,9 @@ class BRHud {
         x.beginPath(); for (const [sx, sy] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(p.x + sx * b, p.y + sy * (b - k)); x.lineTo(p.x + sx * b, p.y + sy * b); x.lineTo(p.x + sx * (b - k), p.y + sy * b); } x.stroke();
         label('LOCK', p.x - 13 * s, p.y + b + 13 * s, C.ion, 9); } }
       if (o.lead) { const p = o.project(o.lead); if (!p.behind) { x.strokeStyle = C.signal; x.lineWidth = 1.5; x.beginPath(); x.arc(p.x, p.y, 6 * s, 0, Math.PI * 2); x.stroke(); x.beginPath(); x.moveTo(p.x - 10 * s, p.y); x.lineTo(p.x - 7 * s, p.y); x.moveTo(p.x + 7 * s, p.y); x.lineTo(p.x + 10 * s, p.y); x.stroke(); } }
-      if (this.hitT > 0) { const k = this.hitT / 0.35, r0 = 9 * s, r1 = (17 + (1 - k) * 4) * s; x.strokeStyle = this.hitKill ? C.alert : '#ffffff'; x.globalAlpha = k; x.lineWidth = 2.4;
-        x.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(cx + a * r0, cy + b * r0); x.lineTo(cx + a * r1, cy + b * r1); } x.stroke(); x.globalAlpha = 1; }
+      if (this.hitT > 0) { const k = Math.min(1, this.hitT / 0.35), r0 = 11 * s, r1 = (24 + (1 - k) * 5) * s; x.globalAlpha = k; x.lineCap = 'round';
+        for (const [w, col] of [[6, 'rgba(0,0,0,0.6)'], [3, this.hitKill ? C.alert : '#ffffff']]) { x.strokeStyle = col; x.lineWidth = w; x.beginPath(); for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) { x.moveTo(cx + a * r0, cy + b * r0); x.lineTo(cx + a * r1, cy + b * r1); } x.stroke(); }
+        x.lineCap = 'butt'; x.globalAlpha = 1; }
     }
 
     // --- top left: ships left, kills ---
@@ -11024,7 +11033,7 @@ class BRHud {
       if (me.edge < rd.rules.edgeWarn) warn.push([me.edge < 0 ? 'ARENA EDGE · TURN BACK' : 'ARENA EDGE AHEAD', me.edge < 0 ? C.alert : C.signal]);
       if (o.incoming) warn.push(['INCOMING ION BOLT', C.ion]);
       if (sh.hull < me.hull0 * 0.25) warn.push(['HULL CRITICAL', C.alert]); }
-    x.textAlign = 'center'; warn.forEach(([t, col], k) => { const blink = Math.floor(rd.time * 3) % 2 === 0 || col !== C.alert; x.font = `600 ${15 * s}px ${NUM}`; x.fillStyle = blink ? col : 'rgba(255,82,72,0.5)'; x.fillText(t, W / 2, H * 0.68 + k * 22 * s); }); x.textAlign = 'left';
+    x.textAlign = 'center'; warn.forEach(([t, col], k) => { const blink = Math.floor(rd.time * 3) % 2 === 0 || col !== C.alert; x.font = `600 ${15 * s}px ${NUM}`; x.fillStyle = blink ? col : 'rgba(255,82,72,0.5)'; x.fillText(t, W / 2, H * 0.3 + k * 22 * s); }); x.textAlign = 'left';
   }
 }
 
@@ -11060,11 +11069,12 @@ const mmss = s => `${Math.floor(Math.max(0, s) / 60)}:${String(Math.floor(Math.m
 const PLACE = n => n + (n === 1 ? 'st' : n === 2 ? 'nd' : n === 3 ? 'rd' : 'th');
 const WUP = new Vec3(0, 1, 0), F = new Vec3(), U = new Vec3(), R = new Vec3(), T = new Vec3(), T2 = new Vec3(), UPB = new Vec3();
 
-const STYLE = `.brhelp{position:absolute;left:50%;top:58%;transform:translateX(-50%);pointer-events:none;background:var(--plate);border:1px solid var(--line);padding:12px 18px;display:grid;gap:6px;min-width:min(460px,92vw);font:600 12px var(--f-num);letter-spacing:.1em;color:var(--dim)}
-.brhelp .key{display:flex;justify-content:space-between;gap:18px}.brhelp .key kbd{color:var(--ink)}.brhelp .big{font:400 18px var(--f-display);color:var(--good);letter-spacing:.04em;text-align:center;margin-bottom:4px}
+const STYLE = `.brhelp{position:absolute;left:max(18px,env(safe-area-inset-left));top:calc(96px * var(--hud));pointer-events:none;background:var(--plate);border:1px solid var(--line);padding:10px 14px;display:grid;gap:4px;width:min(330px,60vw);font:600 11px var(--f-num);letter-spacing:.08em;color:var(--dim)}
+.brhelp .key{display:flex;justify-content:space-between;gap:18px}.brhelp .key kbd{color:var(--ink)}.brhelp .big{font:400 15px var(--f-display);color:var(--good);letter-spacing:.04em;text-align:center;margin-bottom:4px}
 .brspec{position:absolute;left:50%;bottom:max(24px,env(safe-area-inset-bottom));transform:translateX(-50%);pointer-events:auto;background:var(--plate-2);border:1px solid var(--line);padding:12px 18px;display:grid;gap:8px;justify-items:center;min-width:min(520px,92vw)}
 .brspec b{font:400 18px var(--f-display);letter-spacing:.04em}.brspec span{font:600 11.5px var(--f-num);letter-spacing:.12em;color:var(--dim);text-align:center}.brspec .row{gap:8px}
-.brmaps .card[disabled]{opacity:.45;cursor:not-allowed}.brstats{display:flex;gap:22px;flex-wrap:wrap;font:600 11px var(--f-num);letter-spacing:.16em;color:var(--dim)}.brstats b{color:var(--ink);font-size:14px;margin-left:6px}`;
+.brmaps .card[disabled]{opacity:.45;cursor:not-allowed}.brstats{display:flex;gap:22px;flex-wrap:wrap;font:600 11px var(--f-num);letter-spacing:.16em;color:var(--dim)}.brstats b{color:var(--ink);font-size:14px;margin-left:6px}
+.brres td{white-space:nowrap}`;
 
 function loadBRStats() { try { const s = JSON.parse(localStorage.getItem(STATS_KEY) || '{}'); return { rounds: 0, wins: 0, best: 0, kills: 0, levels: {}, ...(s && typeof s === 'object' ? s : {}) }; } catch (e) { return { rounds: 0, wins: 0, best: 0, kills: 0, levels: {} }; } }
 function saveBRStats(s) { try { localStorage.setItem(STATS_KEY, JSON.stringify(s)); return true; } catch (e) { return false; } }
@@ -11214,6 +11224,9 @@ class BattleRoyale {
       this.events(rd, false);
       if (this.scene !== sc) return null;
     }
+    // the countdown's GO and the control help go once the round is under way (also when the clock was moved on by a test)
+    if (rd.state !== 'countdown' && rd.time > 0.7 && g.ui.countEl.textContent) g.ui.count('');
+    if (rd.time > 4.5 && g.state === 'brPlay' && g.ui.root.querySelector('.brhelp')) g.ui.root.innerHTML = '';
     if (this.endT > 0 && (this.endT -= raw) <= 0) this.showResults();
     if (this.endT === 0) this.showResults();
     const alpha = clamp(this.acc / SIM_DT, 0, 1), focus = this.focus && !this.focus.wrecked ? this.focus : (rd.winner || me), cockpit = this.camMode === 'cockpit' && !this.spectating && g.state === 'brPlay' && me && !me.wrecked;
@@ -11282,7 +11295,7 @@ class BattleRoyale {
       if (silent) continue;
       switch (e.type) {
         case 'count': ui.count(e.n); A.play('count'); break;
-        case 'go': ui.count('GO'); A.play('go'); rumble(0.3, 0.5, 200); setTimeout(() => ui.count(''), 700); setTimeout(() => { if (g.state === 'brPlay' && !this.spectating && g.ui.root.querySelector('.brhelp')) g.ui.root.innerHTML = ''; }, 4500); break;
+        case 'go': ui.count('GO'); A.play('go'); rumble(0.3, 0.5, 200); break;
         case 'zone': if (e.stage === 1) ui.banner('The zone is closing', 'amber', 2.2); else if (e.stage > 5) ui.banner('The zone collapses', 'warn', 2.4); else ui.banner(`Zone stage ${e.stage}`, 'amber', 1.8); A.play('warn'); break;
         case 'hit': { const k = Math.min(1, e.power / 90); if (e.power > 10 || mine) fx.sparks(e.pos, e.power, e.r.ship.vel.clone().scale(0.6));
           if (mine) { rig.addTrauma(0.15 + k * 0.55); if (e.power > 45) rig.kick(k); A.play(e.power > 22 ? 'hit' : 'scrape', k); rumble(k, 0.3 + k * 0.5, 120 + k * 200); }
@@ -11301,7 +11314,7 @@ class BattleRoyale {
           else if (e.by === me) { this.hud.hitMarker(false); this.sfx(2400, 3300); } // the hit marker's own sound
           else if (this.near(e.pos) > 0.3) A.play('ionHit', 0.4 * this.near(e.pos), e.pos); break; }
         case 'shieldBlock': fx.burst(e.pos, 22, 25, 0.4, 0.35, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 7, 0.3, [0.6, 1.6, 2.8, 0.9]); if (e.by === me) ui.message('Blocked by a shield', '', 0.8); break;
-        case 'boltEnd': if (e.solid) { fx.burst(e.pos, 14, 22, 0.35, 0.3, this.accentOf(e.by).map(c => c * 2.4), { streak: 0.02 }); fx.sparks(e.pos, 30); this.flash(e.pos, this.accentOf(e.by).map(c => c * 2.5), 24, 0.18); } else fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
+        case 'boltEnd': if (e.edge) { fx.ring(e.pos, 0.5, 9, 0.35, [0.5, 1.4, 2.6, 0.8]); fx.burst(e.pos, 12, 16, 0.4, 0.25, [0.6, 1.5, 2.6]); } else if (e.solid) { fx.burst(e.pos, 14, 22, 0.35, 0.3, this.accentOf(e.by).map(c => c * 2.4), { streak: 0.02 }); fx.sparks(e.pos, 30); this.flash(e.pos, this.accentOf(e.by).map(c => c * 2.5), 24, 0.18); } else fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } else if (this.near(e.r.ship.pos) > 0.3) A.play('shield'); break;
         case 'overheat': if (mine) { ui.message('Cannon overheated', 'warn', 1.4); A.play('warn'); } break;
         case 'cooled': if (mine) ui.message('Cannon ready', 'good', 0.8); break;
@@ -11344,7 +11357,7 @@ class BattleRoyale {
     g.ui.show(`<div class="col" style="width:min(860px,100%)">
       <h3>Battle Royale · ${esc(rd.arena.name)} · ${DIFFICULTY[this.sel.diff].label} rivals · ${mmss(rd.endTime ?? rd.time)}</h3>
       <h2>${head}</h2><p class="lede">${me && me.place === 1 ? `Last ship flying, with ${me.kills} kill${me.kills === 1 ? '' : 's'}.` : `${esc(win.name)} won the round.`}</p>
-      <div class="tablewrap panel"><table class="res"><tr><th>PLACE</th><th>PILOT</th><th>SHIP</th><th>KILLS</th><th>DAMAGE DEALT</th><th>TAKEN</th><th>HITS / SHOTS</th><th>SURVIVED</th><th>OUT</th></tr>
+      <div class="tablewrap panel"><table class="res brres"><tr><th>PLACE</th><th>PILOT</th><th>SHIP</th><th>KILLS</th><th>DAMAGE DEALT</th><th>TAKEN</th><th>HITS / SHOTS</th><th>SURVIVED</th><th>OUT</th></tr>
       ${rows.map(r => `<tr class="${r.isPlayer ? 'me' : ''}"><td class="p">${r.place}</td><td>${esc(r.isPlayer ? 'YOU' : r.name)}</td><td>${esc(rd.racers[r.id].ship.def.name)}</td><td class="n"><b>${r.kills}</b></td><td class="n">${r.dealt}</td><td class="n">${r.taken}</td>
         <td class="n">${r.hits} / ${r.shots}${r.shots ? ` · ${Math.round(r.accuracy * 100)} %` : ''}</td><td class="n">${mmss(r.survived)}</td><td>${r.place === 1 ? 'Winner' : r.outBy ? `by ${esc(r.outBy)}` : r.outCause === 'zone' ? 'zone' : 'crashed'}</td></tr>`).join('')}</table></div>
       <div class="brstats"><span>ROUNDS<b>${S.rounds}</b></span><span>WINS<b>${S.wins}</b></span><span>BEST PLACE<b>${S.best ? PLACE(S.best) : '--'}</b></span><span>KILLS<b>${S.kills}</b></span></div>

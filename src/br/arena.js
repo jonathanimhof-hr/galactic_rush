@@ -109,10 +109,11 @@ function buildStructures(t) {
 
 // ---------- traffic ----------
 // Vehicles of the air lanes: [half width, lowest point, highest point, rear, front] about the vehicle's origin, heading
-// along +z of the model (city.js: vehicle()). The collision box encloses the drawn model (within 0.4 m).
+// along +z of the model (city.js: vehicle()). The collision box is the drawn model's bounding box, 1 cm larger
+// (measured: tests/v13-collision-audit.mjs).
 export const VEHICLES = [
-  { name: 'car', hx: 1.9, y0: -0.55, y1: 0.75, z0: -2.75, z1: 2.75 }, { name: 'van', hx: 1.3, y0: -1.45, y1: 1.15, z0: -3.15, z1: 3.15 },
-  { name: 'bus', hx: 1.52, y0: -1.5, y1: 1.5, z0: -7.25, z1: 7.25 }, { name: 'hauler', hx: 2.5, y0: -1.45, y1: 2.0, z0: -6.9, z1: 7.3 }];
+  { name: 'car', hx: 1.88, y0: -0.51, y1: 0.68, z0: -2.755, z1: 2.755 }, { name: 'van', hx: 1.205, y0: -1.427, y1: 1.055, z0: -3.185, z1: 3.185 },
+  { name: 'bus', hx: 1.53, y0: -1.3, y1: 1.3, z0: -7.235, z1: 7.235 }, { name: 'hauler', hx: 2.51, y0: -1.369, y1: 1.969, z0: -7.235, z1: 7.235 }];
 
 class Arena {
   constructor(def) {

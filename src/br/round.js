@@ -16,13 +16,13 @@ export const RULES = {
   countdown: 3.6, spawnProtect: 3,
   // the ion cannon: the race's bolt (speed, homing, 10 hull), unlimited ammunition, heat instead of charges
   fireRate: 0.6, boltSpeed: 520, boltLife: 1.6, boltDamage: 10, boltRadius: 4.5, homing: 3.2, lockCone: 0.35, lockRange: 450,
-  heatPerShot: 0.14, coolFiring: 0.045, coolIdle: 0.3, coolDelay: 0.9, overheat: 2.5, // about 8 shots in a row, then 2.5 s of cooling
+  heatPerShot: 0.155, coolFiring: 0.045, coolIdle: 0.3, coolDelay: 0.9, overheat: 2.5, // about 8 shots in a row, then 2.5 s of cooling
   stun: 0.35, stunImmune: 1.5, hitSlow: 0.86,
   shieldTime: 3, shieldCharges: 2,
   cellRespawn: 7, shieldCellRespawn: 20, cellBoost: 0.3, cellRadius: 5.5, padTime: 1.3,
   killWindow: 5,
   // the field's edge: a soft push back in, never damage
-  edgeWarn: 70, edgePush: 9, edgeDamp: 4, edgeHard: 50,
+  edgeWarn: 70, edgePull: 1.5, edgeDamp: 4, edgeHard: 50, boltEdge: 60,
   // the zone: a vertical cylinder that shrinks in stages; outside it, hull damage per second that rises with every stage
   zone: { start: 60, every: 45, shrink: 20, radii: [1500, 1000, 680, 440, 270, 150], dps: [0, 2, 4, 7, 11, 16], collapseAfter: 50, collapse: 40, collapseDps: 22 },
 };
@@ -37,7 +37,7 @@ export class BattleRound {
   constructor(o) {
     this.arena = o.arena; this.rules = o.rules || RULES; this.seed = (o.seed >>> 0) || 1; this.rng = makeRng(this.seed);
     this.H = HANDLING[o.handling] || null; this.sens = o.sens || 1; this.handling = this.H ? o.handling : 'classic';
-    this.events = []; this.projectiles = []; this.time = 0; this.tick = 0; this.state = 'countdown'; this.countdown = o.countdown ?? this.rules.countdown; this.lastCount = 4;
+    this.events = []; this.projectiles = []; this.time = 0; this.tick = 0; this.countdown = o.countdown ?? this.rules.countdown; this.state = this.countdown > 0 ? 'countdown' : 'fighting'; this.lastCount = 4;
     const spawns = this.arena.spawns, order = spawns.map((s, k) => k); for (let k = order.length - 1; k > 0; k--) { const j = Math.floor(this.rng() * (k + 1)), w = order[k]; order[k] = order[j]; order[j] = w; } // who starts where: by the seed
     this.racers = o.pilots.map((cfg, id) => {
       const def = scaleDef(cfg.def || shipById(cfg.shipId), this.H), ship = createShipState(def), sp = spawns[order[id % order.length]];
@@ -49,6 +49,7 @@ export class BattleRound {
       if (!cfg.isPlayer || o.autopilot) r.ai = new CombatAI(this, r, cfg.level, (this.seed * 2654435761 + id * 40503 + 17) >>> 0);
       return r;
     });
+    if (this.state === 'fighting') for (const r of this.racers) r.ship.invuln = this.rules.spawnProtect; // no countdown (tests): the spawn protection from the start
     const bb = this.arena.bounds; this.lo = [bb.minX, bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ];
     this.player = this.racers.find(r => r.isPlayer) || null; this.alive = this.racers.length; this.winner = null; this.order = []; // order: eliminated pilots, first out first
     this.cells = this.arena.cells.map((c, k) => ({ k, p: c.p, kind: c.kind, active: true, timer: 0 }));
@@ -56,7 +57,8 @@ export class BattleRound {
     const b = this.arena.bounds, Z = this.rules.zone, zr = Z.radii[Z.radii.length - 1], m = (this.arena.def.zone && this.arena.def.zone.margin) || 180; let zx = b.cx, zz = b.cz;
     for (let tries = 0; tries < 60; tries++) { const x = b.cx + this.rng.range(-(b.half - m - zr), b.half - m - zr), z = b.cz + this.rng.range(-(b.half - m - zr), b.half - m - zr); let free = 0;
       for (let k = 0; k < 24; k++) { const a = k * 2.399963, rr = zr * Math.sqrt((k + 0.5) / 24) * 0.9, y = b.y0 + 60 + ((k * 7) % 24) / 24 * (b.y1 - b.y0 - 120); if (this.arena.nav.reachable(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr)) free++; }
-      if (free >= 14 || tries === 59) { zx = x; zz = z; break; } }
+      const mid = (b.y0 + b.y1) / 2, centre = this.arena.nav.reachable(x, mid, z) && this.arena.nav.reachable(x, mid + 100, z); // the centre itself in free air, not in a building
+      if ((free >= 14 && centre) || tries === 59) { zx = x; zz = z; break; } }
     this.zone = { fx: zx, fz: zz, x: b.cx, z: b.cz, r: Z.radii[0], stage: 0, shrinking: false, next: Z.start, dps: 0, tx: b.cx, tz: b.cz, tr: Z.radii[0] };
   }
   emit(type, r, data) { this.events.push({ type, r, ...data }); }
@@ -161,7 +163,10 @@ export class BattleRound {
         P.splice(k, 1); continue;
       }
       if (what === 'solid') { this.emit('boltEnd', null, { pos: p.pos.clone(), solid: true, by: p.owner }); P.splice(k, 1); continue; }
-      if (p.life <= 0 || !this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -120)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
+      // a bolt's life ends after 1.6 s, and the field's energy edge absorbs it 60 m outside (beyond any ship; every building
+      // nearer than that is hit first: the colliders reach 150 m out)
+      if (p.life <= 0) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
+      else if (!this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -RU.boltEdge)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); }
     }
   }
 
@@ -224,13 +229,15 @@ export class BattleRound {
     if (touched && W.contact(s.pos.x, s.pos.y, s.pos.z, rad, C) && C.pen > 0.5) { s.pos.copy(r.safe); s.vel.scale(-0.2); }
     else if (!touched) r.safe.copy(s.pos);
   }
-  // the edge of the field: a soft push back in, stronger the deeper a ship is outside; no damage
+  // the edge of the field: a soft pull back in, stronger the deeper a ship is outside (its way out is braked, and it is
+  // drawn back by a share of its depth every second); never further out than edgeHard; no damage
   edge(r, dt) {
     const s = r.ship, RU = this.rules, lo = this.lo, hi = this.hi; let warn = 1e9, out = 0;
     for (let a = 0; a < 3; a++) { const ax = AXES[a], p = s.pos[ax]; warn = Math.min(warn, p - lo[a], hi[a] - p);
       const d = p < lo[a] ? lo[a] - p : p > hi[a] ? p - hi[a] : 0; if (d <= 0) continue;
       const sg = p < lo[a] ? 1 : -1; if (d > out) out = d;
-      let v = s.vel[ax] + sg * RU.edgePush * d * dt; if (v * sg < 0) v *= Math.max(0, 1 - RU.edgeDamp * dt); // pushed back in, and its way out is braked
+      let v = s.vel[ax]; if (v * sg < 0) v *= Math.max(0, 1 - RU.edgeDamp * dt);
+      s.pos[ax] += sg * Math.min(d + 3, (d + 3) * RU.edgePull * dt); // drawn back to 3 m inside
       if (d > RU.edgeHard) { s.pos[ax] = p < lo[a] ? lo[a] - RU.edgeHard : hi[a] + RU.edgeHard; if (v * sg < 0) v = 0; }
       s.vel[ax] = v; }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)

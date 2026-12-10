@@ -18,7 +18,7 @@ import { shipAxes } from '../sim/flight.js';
 
 // How the pilots fight is the same at every level (STYLE); the levels differ only in how well they fly and shoot, so each
 // level is a better version of the one below (measured: tests/v13-ai-rounds.mjs, README V13)
-const STYLE = { see: 700, aggro: 0.64, hold: 200, range: 380, window: 3.0, weave: 2.6, move: 0.45, wary: 0.00, fight: 0.00, burst: 3, pause: 1.9, cruise: 0.76, room: 1.18, heat: 0.92, coverHull: 0.30 };
+const STYLE = { see: 700, aggro: 0.64, hold: 200, range: 380, window: 3.0, weave: 2.6, move: 0.45, wary: 0.00, fight: 0.00, burst: 3, pause: 1.9, cruise: 0.76, room: 1.18, heat: 0.92 };
 export const LEVELS = {
   // How well a pilot flies and shoots:
   //   react: s before it acts on something new · aim: how far off its aim wanders (rad; beyond the cannon's 0.35 rad
@@ -35,12 +35,12 @@ export const LEVELS = {
   //   to face it · fight: share of its travel speed it keeps while it fires (0: it stops to shoot)
   //   cruise: share of top speed it travels at · room: factor on the room it keeps ahead for its speed
   //   heat: heat level it stops firing at (1 = runs into the overheat)
-  rookie: { react: 0.75, aim: 0.180, lead: 0.30, track: 0.00, cone: 0.100, shield: 0.08, dodge: 0.08, dodgeDist: 80, cover: 0.05, ...STYLE },
-  pro:    { react: 0.50, aim: 0.130, lead: 0.65, track: 0.30, cone: 0.080, shield: 0.30, dodge: 0.30, dodgeDist: 140, cover: 0.25, ...STYLE },
-  ace:    { react: 0.37, aim: 0.100, lead: 0.80, track: 0.60, cone: 0.070, shield: 0.48, dodge: 0.46, dodgeDist: 180, cover: 0.40, ...STYLE },
-  elite:  { react: 0.28, aim: 0.075, lead: 0.90, track: 0.80, cone: 0.060, shield: 0.62, dodge: 0.60, dodgeDist: 210, cover: 0.55, ...STYLE },
-  master: { react: 0.20, aim: 0.055, lead: 0.97, track: 0.95, cone: 0.050, shield: 0.80, dodge: 0.80, dodgeDist: 240, cover: 0.70, ...STYLE },
-  legend: { react: 0.15, aim: 0.040, lead: 1.00, track: 1.00, cone: 0.045, shield: 0.92, dodge: 0.92, dodgeDist: 260, cover: 0.85, ...STYLE },
+  rookie: { react: 0.75, aim: 0.180, lead: 0.30, track: 0.00, cone: 0.100, shield: 0.08, dodge: 0.08, dodgeDist: 80, cover: 0.05, coverHull: 0.20, ...STYLE },
+  pro:    { react: 0.50, aim: 0.130, lead: 0.65, track: 0.30, cone: 0.080, shield: 0.30, dodge: 0.30, dodgeDist: 140, cover: 0.25, coverHull: 0.26, ...STYLE },
+  ace:    { react: 0.37, aim: 0.100, lead: 0.80, track: 0.60, cone: 0.070, shield: 0.48, dodge: 0.46, dodgeDist: 180, cover: 0.40, coverHull: 0.32, ...STYLE },
+  elite:  { react: 0.28, aim: 0.075, lead: 0.90, track: 0.80, cone: 0.060, shield: 0.62, dodge: 0.60, dodgeDist: 210, cover: 0.55, coverHull: 0.38, ...STYLE },
+  master: { react: 0.20, aim: 0.050, lead: 0.97, track: 0.95, cone: 0.050, shield: 0.80, dodge: 0.80, dodgeDist: 240, cover: 0.70, coverHull: 0.44, ...STYLE },
+  legend: { react: 0.15, aim: 0.040, lead: 1.00, track: 1.00, cone: 0.045, shield: 0.92, dodge: 0.92, dodgeDist: 260, cover: 0.85, coverHull: 0.50, ...STYLE },
 };
 export const LEVEL_ORDER = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 

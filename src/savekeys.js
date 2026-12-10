@@ -10,7 +10,7 @@
 // other's data. The saves of V1-V11 ('galactic-rush.v1', 'galactic-rush.profile') are only ever read, as before.
 // This module must be the first one main.js imports. Without a browser storage (Node, tests) it does nothing.
 const RENAME = [['galactic-rush.profile.v12', 'galactic-rush.profile.v13'], ['galactic-rush.v12', 'galactic-rush.v13'], ['galactic-rush.mp', 'galactic-rush.v13.mp']];
-export const SAVE_KEY = 'galactic-rush.v13', COPIED_KEY = 'galactic-rush.v13.copied-v12';
+export const SAVE_KEY = 'galactic-rush.v13', COPIED_KEY = 'galactic-rush.v13.v12-copied';
 // the key V13 really stores a key under
 export function v13Key(k) { if (typeof k !== 'string') return k; for (const [from, to] of RENAME) if (k === from || k.startsWith(from + '.')) return to + k.slice(from.length); return k; }
 

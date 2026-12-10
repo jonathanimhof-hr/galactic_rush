@@ -272,7 +272,7 @@ export class BattleRoyale {
           else if (e.by === me) { this.hud.hitMarker(false); this.sfx(2400, 3300); } // the hit marker's own sound
           else if (this.near(e.pos) > 0.3) A.play('ionHit', 0.4 * this.near(e.pos), e.pos); break; }
         case 'shieldBlock': fx.burst(e.pos, 22, 25, 0.4, 0.35, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 7, 0.3, [0.6, 1.6, 2.8, 0.9]); if (e.by === me) ui.message('Blocked by a shield', '', 0.8); break;
-        case 'boltEnd': if (e.solid) { fx.burst(e.pos, 14, 22, 0.35, 0.3, this.accentOf(e.by).map(c => c * 2.4), { streak: 0.02 }); fx.sparks(e.pos, 30); this.flash(e.pos, this.accentOf(e.by).map(c => c * 2.5), 24, 0.18); } else fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
+        case 'boltEnd': if (e.edge) { fx.ring(e.pos, 0.5, 9, 0.35, [0.5, 1.4, 2.6, 0.8]); fx.burst(e.pos, 12, 16, 0.4, 0.25, [0.6, 1.5, 2.6]); } else if (e.solid) { fx.burst(e.pos, 14, 22, 0.35, 0.3, this.accentOf(e.by).map(c => c * 2.4), { streak: 0.02 }); fx.sparks(e.pos, 30); this.flash(e.pos, this.accentOf(e.by).map(c => c * 2.5), 24, 0.18); } else fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } else if (this.near(e.r.ship.pos) > 0.3) A.play('shield'); break;
         case 'overheat': if (mine) { ui.message('Cannon overheated', 'warn', 1.4); A.play('warn'); } break;
         case 'cooled': if (mine) ui.message('Cannon ready', 'good', 0.8); break;

@@ -1,5 +1,7 @@
 // GALACTIC RUSH — game controller: loading, settings and presets, scenes, flow, camera, bench.
 // V7 adds the career: race rewards, championship runs, upgrades and paint jobs (src/progress, src/garage.js).
+// V13: V13's own save keys, set up before anything reads a save (keep this the first import)
+import { installSaveKeys } from './savekeys.js';
 import { Vec3, Quat, clamp, wrapDelta, makeRng } from './math.js';
 import { SHIPS, AI_ROSTER, DIFFICULTY, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, SIM_DT, shipById } from './config.js';
 import { getTrack, TRACK_DEFS } from './sim/tracks.js';
@@ -34,6 +36,8 @@ import { effectiveDef } from './progress/upgrades.js';
 import { Garage } from './garage.js';
 import { champHubHTML, careerHTML } from './ui-garage.js';
 import { Multiplayer } from './mp/controller.js';
+// V13: the Battle Royale mode (src/br)
+import { BattleRoyale } from './br/game.js';
 
 const COURSES_V12 = new Set(['pelagos', 'nexus']); // courses whose layout V12 changed (new obstacles)
 const $ = s => document.querySelector(s);
@@ -64,6 +68,7 @@ class Game {
     this.garage = new Garage(this); this.benchMode = params.has('bench');
     this.racefx = new RaceFX(this);
     this.mp = new Multiplayer(this); // V8
+    this.br = new BattleRoyale(this); // V13
     this.account = new Account(this, { config: accountConfig(window, location, mpServer().url) }); this.account.boot().catch(e => console.warn('account:', e)); // V12
     this.opts = { mode: params.get('mode') || 'quick', track: params.get('track') || 'foundry', laps: +(params.get('laps') || 3), diff: params.get('diff') || 'pro', ship: params.has('ship') ? +params.get('ship') : Math.max(0, SHIPS.findIndex(s => s.id === this.progress.profile.selectedShip)) };
     this.timeScale = +(params.get('ts') || 1); this.autotest = params.has('autotest'); this.camMode = this.settings.cam;
@@ -84,6 +89,7 @@ class Game {
     this.loadProgress(1, 'Ready'); $('#loading').classList.add('done'); this.ready = true;
     this.ff = secs => { const n = Math.round(secs / SIM_DT), sc = this.scene; if (this.state === 'intro') this.endIntro(); for (let k = 0; k < n; k++) { sc.race.step(SIM_DT, null); if (k % 60 === 0) this.racefx.events(sc.race, true); } this.racefx.events(sc.race, true); this.rig.snap = true; return sc.race.time; };
     if (params.has('bench')) this.runBench();
+    else if (params.has('skipmenu') && params.get('mode') === 'br') { this.br.sel.diff = params.get('diff') || 'pro'; this.brSeed = +params.get('seed') || 0; this.br.start(); } // V13: straight into a Battle Royale round (tests)
     else if (params.has('skipmenu')) { this.opts.mode = params.get('mode') || 'quick'; this.startRace(); }
     else if (params.get('view') === 'hangar') { this.toShipSelect(); }
     else { this.startAttract(); this.state = 'title'; this.ui.title(this.touch); }
@@ -219,7 +225,7 @@ class Game {
     else { this.state = 'intro'; this.introT = 0; this.hud.show(false); this.ui.preRace(track.name, o.mode === 'champ' ? `Championship · round ${this.champ.round + 1} of ${this.champ.tracks.length}` : o.mode === 'trial' ? 'Time trial' : 'Quick race'); }
   }
   endIntro() { this.state = 'race'; this.ui.hide(); this.hud.show(true); this.rig.snap = this.autotest; }
-  toMenu() { this.champ = null; this.champDone = null; this.state = 'title'; this.input.capture = false; this.ui.clearMessages(); this.startAttract(); this.ui.title(this.touch); }
+  toMenu() { if (this.br) this.br.leaveRound(); this.champ = null; this.champDone = null; this.state = 'title'; this.input.capture = false; this.ui.clearMessages(); this.startAttract(); this.ui.title(this.touch); }
 
   // ---------- menu actions ----------
   action(act, arg) {
@@ -230,7 +236,9 @@ class Game {
         if (arg === 'champ' && !this.progress.champUnlocked(o.diff)) o.diff = this.topDiff();
         this.toShipSelect(); break;
       case 'ship': this.garage.switchShip(+arg); break;
-      case 'shipOk': if (o.mode === 'champ' && !o.champTracks) o.champTracks = []; // V10: the player picks the championship's six courses next
+      case 'br': this.br.act(arg); break; // V13: the Battle Royale screens and round
+      case 'shipOk': if (o.mode === 'br') { this.garage.leave(() => this.br.act('ship')); break; } // V13: the garage ship flies the Battle Royale
+        if (o.mode === 'champ' && !o.champTracks) o.champTracks = []; // V10: the player picks the championship's six courses next
         this.garage.leave(() => { this.state = 'track'; this.startAttract(o.mode === 'champ' ? o.champTracks[0] || CHAMPIONSHIP[0] : o.track); this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.audio.music('menu'); }); break;
       case 'g': this.garage.act(arg); break;
       case 'garage': this.champ = null; this.champDone = null; this.garage.open(false); break;
@@ -252,6 +260,8 @@ class Game {
       case 'mp': this.mp.act(arg); break; // V8: online screens
       case 'acct': if (arg && arg.startsWith('open')) { this.state = 'account'; } this.account.act(arg); break; // V12: account screens
       case 'back':
+        if (String(arg).startsWith('br')) { this.br.act('back:' + arg); break; } // V13
+        if (this.state === 'ship' && o.mode === 'br') { this.garage.leave(() => this.br.act('open')); break; }
         if (arg === 'mp') this.mp.act('back'); // V8: leaving the online screens closes the server connection
         else if (arg === 'pause') { this.ui.pause(); this.state = 'paused'; }
         else if (arg === 'results') this.showResults();
@@ -319,6 +329,7 @@ class Game {
     this.fx.begin();
     let items, lights = [], overlay = null, env, shadowCenter, hex = null, r = null;
     if (this.scene.kind === 'course') r = this.updateCourse(raw);
+    else if (this.scene.kind === 'br') r = this.br.update(raw); // V13
     if (r) ({ items, lights, overlay, env, shadowCenter, hex } = r);
     else { const H = this.hangar, hc = H.camera(this.t); this.rig.set(hc.pos, hc.at, null, hc.fov); items = H.items.concat(H.update(raw, this.t, this.fx, this.rig.cam)); lights = H.lights; env = H.env; shadowCenter = new Vec3(0, 1.8, 0); this.gfx.post.radial = 0; this.gfx.post.ca = 0; }
     { const po = this.gfx.post, want = this.state === 'intro' || this.state === 'finishing' || this.state === 'title' ? 0.105 : 0; po.bars += (want - po.bars) * Math.min(1, raw * 2.5); } // cinematic letterbox
@@ -330,6 +341,7 @@ class Game {
     if (this.shotCam && this.shotShadow) shadowCenter = new Vec3(...this.shotCam.at); // test hook: sun shadows around what a test view looks at
     this.gfx.render({ items, overlay, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, env, lights, shadowCenter, hex }, this.rig.cam, raw);
     if (this.scene.kind === 'course' && !this.scene.attract && (this.state === 'race' || this.state === 'finishing')) this.racefx.hud(raw);
+    else if (this.scene.kind === 'br') this.br.drawHud(raw); // V13
     this.input.endFrame();
   }
   updateCourse(raw) {
@@ -391,6 +403,7 @@ class Game {
   handleInput() {
     const I = this.input, st = this.state, padBack = I.padHit(1), padA = I.padHit(0), padStart = I.padHit(9);
     if ((st === 'race' || st === 'finishing') && this.scene.mp) { this.mp.raceKeys(I, padStart); return; } // V8: an online race cannot be paused
+    if ((st === 'brPlay' || st === 'brPaused') && this.br.keys(I, padStart, padBack, padA)) return; // V13
     if (st === 'race') {
       if (I.hit('Escape') || I.hit('KeyP') || padStart) { this.state = 'paused'; this.ui.pause(); this.input.capture = false; this.audio.engine(0, 0, false, false); this.audio.duck(0.5, 0.2); }
       if (I.hit('KeyC') || I.padHit(15)) { const m = ['chase', 'far', 'cockpit']; this.camMode = m[(m.indexOf(this.camMode) + 1) % 3]; this.rig.snap = true; }

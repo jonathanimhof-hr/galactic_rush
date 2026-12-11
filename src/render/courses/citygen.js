@@ -162,8 +162,13 @@ function revRelief(g, hero, rv) {
   }
 }
 
-export function buildCityBlocks(gfx, t, rng, GROUND) {
-  const N = t.N, items = [], m = mat4.create(), qr = new Quat(), L = [], lowQ = gfx.cfg && gfx.cfg.msaa === 0;
+// V13: the city's layout as a pure function of the course and the random sequence (no renderer): every placement
+// [archetype, x, y, z, w, h, d, yaw, tint, f] in L, plus the street grid, the highways and the helpers the rest of the
+// city uses. buildCityBlocks() starts from it, with the same random sequence as before, so the race draws exactly the
+// V12 city; the Battle Royale arena (src/br/arena.js) builds its collision from the same placements and the same unit
+// geometry (cityModule), so every building collides where it is drawn.
+export function cityLayout(t, rng, GROUND) {
+  const N = t.N, L = [];
   const put = (k, x, y, z, w, h, d, yaw = 0, tint = [1, 1, 1], f = 0) => L.push([k, x, y, z, w, h, d, yaw, tint, f]); // f: 0 city, 1 hero, 2 skyline, 3 gallery
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9; for (const p of t.pos) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
   const cx = (minX + maxX) / 2, cz = (minZ + maxZ) / 2, pick = a => a[Math.floor(rng() * a.length)], lerp = (a, b) => a + (b - a) * rng();
@@ -213,6 +218,20 @@ export function buildCityBlocks(gfx, t, rng, GROUND) {
     for (let k = 0; k < n; k++) { const a = o + k * 66 + 33, x = hw.ax ? hw.line : a, z = hw.ax ? a : hw.line;
       if (inCorridor(x, hw.y, z, 25)) continue; hw.segs.push([a - 33, a + 33]);
       put('hwy', x, hw.y, z, 18, 3, 66, hw.ax ? 0 : Math.PI / 2); if (k % 2 === 0 && !inCorridor(x, hw.y - 80, z, 10)) put('pillar', x, GROUND, z, 7, hw.y - GROUND - 1.5, 7); } }
+  return { L, put, pick, lerp, nearest, inCorridor, signSpots, stacks, beacons, fp, hwys, marks, x0, z0, NX, NZ, minX, maxX, minZ, maxZ, cx, cz };
+}
+
+// every module's unit geometry (V13: at module scope, so the arena's collision uses the very same geometry; cityModule)
+const MOD = { ...Object.fromEntries(Object.entries(ARCH).map(([k, a]) => [k, L => { const g = new Geo(); if (!L) { g.rec = []; g.rev = []; } a.b(g, L); return g; }])),
+  deck: () => new Geo().mat(0.5, 0.6, 1, DET.struct).at(0, 0, 0).box(1, 1, 1, [0.13, 0.13, 0.15, 0]).mat(0, 0.4, 3, 0).at(0, 0.52, 0.497).box(1, 0.06, 0.012, [1, 0.7, 0.35, 1]).at(0, 0.52, -0.497).box(1, 0.06, 0.012, [1, 0.7, 0.35, 1]),
+  hwy: () => new Geo().mat(0.4, 0.7, 1, DET.struct).at(0, 0, 0).box(1, 1, 1, [0.16, 0.16, 0.17, 0]).mat(0.6, 0.5, 1, 0).at(0.47, 0.9, 0).box(0.04, 0.8, 1, [0.25, 0.25, 0.27, 0]).at(-0.47, 0.9, 0).box(0.04, 0.8, 1, [0.25, 0.25, 0.27, 0])
+    .mat(0, 0.4, 2.5, 0).at(0, 0.505, 0).box(0.02, 0.01, 0.6, [1, 0.85, 0.5, 1]).at(0.44, 1.32, 0).box(0.02, 0.02, 1, [1, 0.55, 0.25, 1]).at(-0.44, 1.32, 0).box(0.02, 0.02, 1, [1, 0.55, 0.25, 1]),
+  pillar: () => new Geo().mat(0.3, 0.7, 1, DET.struct).at(0, 0.5, 0, QX(-90)).cyl(0.5, 0.5, 1, 10, [0.3, 0.29, 0.28, 0]).at(0, 0.985, 0).box(2.2, 0.03, 1.4, [0.25, 0.25, 0.26, 0]) };
+export const cityModule = (k, lite = false) => MOD[k](lite);
+
+export function buildCityBlocks(gfx, t, rng, GROUND) {
+  const items = [], m = mat4.create(), qr = new Quat(), lowQ = gfx.cfg && gfx.cfg.msaa === 0;
+  const lay = cityLayout(t, rng, GROUND), { L, put, pick, lerp, nearest, signSpots, stacks, beacons, fp, hwys, x0, z0, minX, maxX, minZ, maxZ, cx, cz } = lay;
   // far skyline: big recognisable silhouettes out to the haze, then arcologies
   const R0 = Math.max(maxX - minX, maxZ - minZ) / 2 + 1100;
   // V5: heights follow a slow profile around the horizon (downtown peaks and low gaps) and every other tower is
@@ -226,15 +245,10 @@ export function buildCityBlocks(gfx, t, rng, GROUND) {
   if (typeof location !== 'undefined' && /[?&]gallery/.test(location.search)) { const names = Object.keys(ARCH).filter(n => n !== 'arco'), gz = cz - R0 - 6500; // beyond the skyline and arcologies, so the sheet shows only the buildings
     names.forEach((nm, k) => { const A = ARCH[nm]; put(nm, x0 + k * 150, GROUND, gz, (A.s[0] + A.s[1]) / 2, (A.s[4] + A.s[5]) / 2, (A.s[2] + A.s[3]) / 2, 0, [1, 1, 1], 3); }); gallery = { x0, z: gz, n: names.length, step: 150 }; }
   // build each module once at two levels of detail; every placement becomes an instance in a culled, LOD-bucketed set
-  const MOD = { ...Object.fromEntries(Object.entries(ARCH).map(([k, a]) => [k, L => { const g = new Geo(); if (!L) { g.rec = []; g.rev = []; } a.b(g, L); return g; }])),
-    deck: () => new Geo().mat(0.5, 0.6, 1, DET.struct).at(0, 0, 0).box(1, 1, 1, [0.13, 0.13, 0.15, 0]).mat(0, 0.4, 3, 0).at(0, 0.52, 0.497).box(1, 0.06, 0.012, [1, 0.7, 0.35, 1]).at(0, 0.52, -0.497).box(1, 0.06, 0.012, [1, 0.7, 0.35, 1]),
-    hwy: () => new Geo().mat(0.4, 0.7, 1, DET.struct).at(0, 0, 0).box(1, 1, 1, [0.16, 0.16, 0.17, 0]).mat(0.6, 0.5, 1, 0).at(0.47, 0.9, 0).box(0.04, 0.8, 1, [0.25, 0.25, 0.27, 0]).at(-0.47, 0.9, 0).box(0.04, 0.8, 1, [0.25, 0.25, 0.27, 0])
-      .mat(0, 0.4, 2.5, 0).at(0, 0.505, 0).box(0.02, 0.01, 0.6, [1, 0.85, 0.5, 1]).at(0.44, 1.32, 0).box(0.02, 0.02, 1, [1, 0.55, 0.25, 1]).at(-0.44, 1.32, 0).box(0.02, 0.02, 1, [1, 0.55, 0.25, 1]),
-    pillar: () => new Geo().mat(0.3, 0.7, 1, DET.struct).at(0, 0.5, 0, QX(-90)).cyl(0.5, 0.5, 1, 10, [0.3, 0.29, 0.28, 0]).at(0, 0.985, 0).box(2.2, 0.03, 1.4, [0.25, 0.25, 0.26, 0]) };
   const byK = new Map(); for (const e of L) { if (!byK.has(e[0])) byK.set(e[0], []); byK.get(e[0]).push(e); }
-  const sets = [], occl = [], heroes = [], facades = {}, revs = {}, cw = new Vec3(), RIM = [0.04, 0.045, 0.05];
+  const sets = [], occl = [], heroes = [], facades = {}, revs = {}, bbs = {}, cw = new Vec3(), RIM = [0.04, 0.045, 0.05];
   for (const [k, list] of byK) {
-    const gF = MOD[k](false), bb = gF.bounds(), A = ARCH[k]; facades[k] = (gF.rec || []).filter(b => b[1] - b[0] > 0.2 && b[3] - b[2] > 0.08 && b[5] - b[4] > 0.2); revs[k] = gF.rev || [];
+    const gF = MOD[k](false), bb = gF.bounds(), A = ARCH[k]; bbs[k] = bb; facades[k] = (gF.rec || []).filter(b => b[1] - b[0] > 0.2 && b[3] - b[2] > 0.08 && b[5] - b[4] > 0.2); revs[k] = gF.rev || [];
     const levels = [{ mesh: gfx.mesh(gF.build(), list.length), px: A ? 90 : 0 }]; if (A) levels.push({ mesh: gfx.mesh(MOD[k](true).build(), list.length), px: 0 });
     const S = new InstanceSet(gfx, levels, list.length, { rim: RIM, prog: 'pbrCity' }); S.key = k; sets.push(S); // facade + structure shader variant
     for (const [, x, y, z, w, h, d, yaw, tint, f] of list) {
@@ -256,8 +270,18 @@ export function buildCityBlocks(gfx, t, rng, GROUND) {
     }
     items.push(...S.items);
   }
+  // V13: the hero record of any placement (facade volumes in world space and curved surfaces, as above) for relief in an
+  // altitude band of the caller's choice: the Battle Royale arena grows relief on whichever building the camera is near
+  const heroOf = (e, band) => { const [k, x, y, z, w, h, d, yaw, tint] = e, bb = bbs[k]; if (!bb || !((facades[k] || []).length || (revs[k] || []).length)) return null;
+    const q = new Quat().setAxisAngle(0, 1, 0, yaw), W = (ux, uy, uz) => new Vec3(ux * w, uy * h, uz * d).applyQuat(q).add(v3(x, y, z));
+    let lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9];
+    for (let c = 0; c < 8; c++) { const p = W(c & 1 ? bb.max.x : bb.min.x, c & 2 ? bb.max.y : bb.min.y, c & 4 ? bb.max.z : bb.min.z); lo = [Math.min(lo[0], p.x), Math.min(lo[1], p.y), Math.min(lo[2], p.z)]; hi = [Math.max(hi[0], p.x), Math.max(hi[1], p.y), Math.max(hi[2], p.z)]; }
+    const boxes = facades[k].map(([a0, a1, b0, b1, c0, c1, det]) => { const p = W(a0, b0, c0), r = W(a1, b1, c1); return [Math.min(p.x, r.x), Math.max(p.x, r.x), Math.min(p.y, r.y), Math.max(p.y, r.y), Math.min(p.z, r.z), Math.max(p.z, r.z), det]; })
+      .filter(b => b[1] - b[0] > 12 && b[5] - b[4] > 12 && b[3] - b[2] > 20);
+    if (!boxes.length && !revs[k].length) return null;
+    return { k, boxes, revs: revs[k], xf: { x, y, z, w, h, d, yaw }, tint, band, lo, hi, c: v3((lo[0] + hi[0]) / 2, (lo[1] + hi[1]) / 2, (lo[2] + hi[2]) / 2), r: Math.hypot(hi[0] - lo[0], hi[1] - lo[1], hi[2] - lo[2]) / 2 }; };
   const foot = (x, y, z) => { const ix = Math.floor(x / 66), iz = Math.floor(z / 66);
     for (let a = -1; a <= 1; a++) for (let b = -1; b <= 1; b++) { const l = fp.get((ix + a) + ',' + (iz + b)); if (l) for (const f of l) if (y < f.top && Math.abs(x - f.x) < f.hw && Math.abs(z - f.z) < f.hd) return true; }
     return false; };
-  return { items, sets, occl, heroes, signSpots, stacks, beacons, foot, hwys, gallery, grid: { x0, z0 }, archetypes: Object.keys(ARCH).length, bounds: { minX, maxX, minZ, maxZ, cx, cz } };
+  return { items, sets, occl, heroes, signSpots, stacks, beacons, foot, hwys, gallery, grid: { x0, z0 }, archetypes: Object.keys(ARCH).length, bounds: { minX, maxX, minZ, maxZ, cx, cz }, lay, heroOf };
 }

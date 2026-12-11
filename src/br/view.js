@@ -1,0 +1,140 @@
+// GALACTIC RUSH V13 — Battle Royale: what the arena looks like. The city is the Neon Spire course's own (the same
+// instanced buildings, ground, streets, holo boards, sky and skyline, drawn by the same renderer), without the race's
+// corridor. On top of it, from the arena's own data (src/br/arena.js), everything the simulation collides with: the
+// closed megastructures with their portals, the pad rings, girders and lane posts, the course's traffic pods, the air
+// lanes' vehicles; then the pickups, the field's energy edge, the zone's wall, the ion bolts, and the relief layer that
+// gives whichever building the camera is near its real facade depth (the race grows it only along the course).
+import { Vec3, Quat, mat4, clamp } from '../math.js';
+import { Geo, QX, QY } from '../render/geo.js';
+import { heroRelief } from '../render/courses/citygen.js';
+import { fq } from '../render/courses/common.js';
+import { buildCrystal } from '../render/props.js';
+import { shipAxes } from '../sim/flight.js';
+
+const tv = new Vec3(), tq = new Quat(), mc = mat4.create(), F = new Vec3(), U = new Vec3(), R = new Vec3();
+export const CELL_COL = { energy: [0.3, 0.95, 1], ion: [1, 0.3, 1], shield: [0.45, 1, 0.55] };
+
+export class ArenaView {
+  constructor(gfx, course, arena) {
+    this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds;
+    this.base = parts.keep;
+    // the arena's structures, drawn from the very geometry they collide with
+    this.structs = arena.structures.map(s => { const bs = { x: s.c[0], y: s.c[1], z: s.c[2], r: s.r }, mesh = gfx.mesh(s.geo);
+      if (s.kind === 'ring') return { s, it: { mesh, prog: 'unlit', intensity: 2, color: [1, 1, 1, 1], visible: true, bs, maxDist: 900 } };
+      if (s.kind === 'energy') return { s, it: { mesh, prog: 'unlit', blend: 'add', intensity: 2.2, opacity: 1, color: [1, 1, 1, 1], visible: true, layer: 2, bs } };
+      if (s.kind === 'mega' || s.kind === 'frame' || s.kind === 'lit') return { s, it: { mesh, visible: true, cast: s.kind !== 'lit', prog: 'pbrCity', bs } };
+      return { s, it: { mesh, visible: true, cast: true, bs } }; });
+    // the course's pods on their lanes
+    this.pods = []; for (const L of arena.podLanes) for (let k = 0; k < L.lane.n; k++) this.pods.push({ L, k, it: { mesh: parts.podMesh[(L.k + k) % parts.podMesh.length], pos: new Vec3(), quat: fq(arena.track, L.lane.i).multiply(QY(L.lane.dir > 0 ? -90 : 90)), scale: 1, cast: true, br: 4.5, visible: true } });
+    // the air lanes' vehicles: one instanced mesh per type, room for every vehicle of that type
+    const per = [0, 0, 0, 0]; for (const L of arena.lanes) per[L.type] += L.n;
+    this.veh = [0, 1, 2, 3].map(T => ({ mesh: gfx.mesh(parts.vehicle(T), Math.max(1, per[T])), visible: true }));
+    // pickups: the race's crystal; shield cells carry a ring
+    const crystal = gfx.mesh(buildCrystal()), ring = gfx.mesh(new Geo().mat(0, 0.4, 1, 0).torus(2.6, 0.12, 40, 4, [1, 1, 1, 1]).build());
+    this.cellIt = arena.cells.map((c, k) => ({ k, c, it: { mesh: crystal, pos: c.p.clone(), quat: new Quat(), scale: 1.25, color: [...CELL_COL[c.kind], 1], visible: true, br: 1.8 },
+      ring: c.kind === 'shield' ? { mesh: ring, prog: 'unlit', blend: 'add', pos: c.p.clone(), quat: new Quat(), scale: 1, intensity: 2.4, color: [...CELL_COL.shield, 1], visible: true, br: 3 } : null }));
+    // the field's edge: a grid of light on its six faces, faint from afar and bright up close
+    const grid = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7;
+      if (ax === 'y') { for (let x = b.minX; x <= b.maxX + 0.1; x += S) g.at(x, at, b.cz).box(t, t, 2 * b.half, C); for (let z = b.minZ; z <= b.maxZ + 0.1; z += S) g.at(b.cx, at, z).box(2 * b.half, t, t, C); }
+      else { const H = b.y1 - b.y0, yc = (b.y0 + b.y1) / 2;
+        for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
+        for (let y = b.y0; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); } }
+      return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
+    this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
+    // the zone: a glowing cylinder (unit radius and height, scaled to the zone each frame) with bright bands and ribs
+    const zg = new Geo().mat(0, 0.4, 1, 0);
+    zg.at(0, 0.5, 0, QX(-90)).cyl(1, 1, 1, 128, [0.35, 0.12, 0.06, 1], false);
+    for (let k = 0; k <= 12; k++) zg.at(0, k / 12, 0, QX(-90)).cyl(1.002, 1.002, 0.004, 128, [1, 0.45, 0.2, 1], false);
+    for (let k = 0; k < 64; k++) { const a = k / 64 * Math.PI * 2; zg.at(Math.sin(a) * 1.003, 0.5, Math.cos(a) * 1.003, QY(a * 180 / Math.PI)).box(0.003, 1, 0.0005, [1, 0.5, 0.25, 1]); }
+    this.zoneIt = { mesh: gfx.mesh(zg.build()), prog: 'unlit', blend: 'add', pos: new Vec3(), quat: new Quat(), sx: 1, sy: 1, sz: 1, intensity: 0.8, color: [1, 1, 1, 1], visible: true, layer: 1 };
+    this.relief = []; this.reliefItems = [];
+    this.lanePos = [0, 0, 0];
+  }
+  // everything to draw (the ships come from the round's own view)
+  items() {
+    const out = this.base.slice();
+    for (const s of this.structs) out.push(s.it);
+    for (const p of this.pods) out.push(p.it);
+    for (const v of this.veh) out.push(v);
+    for (const c of this.cellIt) { out.push(c.it); if (c.ring) out.push(c.ring); }
+    for (const e of this.edges) out.push(e.it);
+    out.push(this.zoneIt);
+    for (const it of this.reliefItems) out.push(it);
+    return out;
+  }
+  // per frame: the moving traffic at the round's clock, pickups, the edge and the zone, the city's ambient life
+  update(dt, t, round, fx, cam) {
+    const A = this.arena, time = round.time, b = A.bounds, c = cam.pos;
+    this.course.ambient(dt, t, fx, cam);
+    for (const p of this.pods) A.podPos(p.L, p.k, time, p.it.pos);
+    for (const s of this.structs) { if (s.s.kind === 'ring') { const wave = 0.5 + 0.5 * Math.sin(s.s.s * 0.035 - t * 9); s.it.intensity = 0.6 + 3.4 * Math.pow(wave, 6); } else if (s.s.kind === 'energy') s.it.intensity = 1.8 + Math.sin(t * 7) * 0.6; }
+    // vehicles, with head and tail lights
+    const n = [0, 0, 0, 0], P = this.lanePos;
+    for (const L of A.lanes) for (let k = 0; k < L.n; k++) { const sg = A.vehiclePos(L, k, time, P), T = L.type, hx = L.ax ? 0 : sg, hz = L.ax ? sg : 0;
+      tq.setAxisAngle(0, 1, 0, Math.atan2(hx, hz)); mat4.compose(mc, tv.set(P[0], P[1], P[2]), tq, 1, 1, 1); this.gfx.setInstance(this.veh[T].mesh, n[T]++, mc, 1, 1, 1, 1);
+      const dx = P[0] - c.x, dy = P[1] - c.y, dz = P[2] - c.z, dd = dx * dx + dy * dy + dz * dz; if (dd > 6.25e6) continue;
+      const s = Math.max(1.2, Math.sqrt(dd) * 0.0035), fl = T >= 2 ? 7 : 2.8;
+      fx.bbAdd.add(P[0] + hx * fl, P[1], P[2] + hz * fl, s, 2.6, 2.5, 2.2, 0.85); fx.bbAdd.add(P[0] - hx * fl, P[1], P[2] - hz * fl, s, 2.8, 0.25, 0.15, 0.8); }
+    this.veh.forEach((v, T) => this.gfx.uploadInstances(v.mesh, n[T]));
+    // pickups
+    for (const x of this.cellIt) { const rc = round.cells[x.k], on = rc ? rc.active : true; x.it.visible = on; if (x.ring) x.ring.visible = on; if (!on) continue;
+      const p = x.it.pos; p.copy(x.c.p); p.y += Math.sin(t * 2 + x.k) * 0.3; x.it.quat.setAxisAngle(0, 1, 0, t * 2.2 + x.k); const col = CELL_COL[x.c.kind];
+      if (x.ring) { x.ring.pos.copy(p); x.ring.quat.setAxisAngle(0, 1, 0, t * 1.3).multiply(QX(70)); }
+      if (p.distSq(c) < 4e6) { fx.bbAdd.add(p.x, p.y, p.z, 3.8, col[0] * 0.9, col[1] * 0.9, col[2], 0.35); fx.bbAdd.add(p.x, p.y, p.z, 6, col[0] * 0.5, col[1] * 0.5, col[2] * 0.6, 0.6, 0, 0, 0, -1); } }
+    // the edge: brighter the nearer the camera is to a face
+    for (const e of this.edges) { const d = e.ax === 'x' ? Math.abs(c.x - e.at) : e.ax === 'z' ? Math.abs(c.z - e.at) : Math.abs(c.y - e.at), k = clamp(1 - d / 450, 0, 1);
+      e.it.intensity = (e.ax === 'y' ? 0.12 : 0.22) + 2.6 * k * k * (0.85 + 0.15 * Math.sin(t * 5)); }
+    // the zone's wall
+    const z = round.zone, zi = this.zoneIt; zi.pos.set(z.x, b.y0 - 200, z.z); zi.sx = zi.sz = Math.max(1, z.r); zi.sy = b.y1 - b.y0 + 400;
+    zi.visible = round.state !== 'countdown' && z.r > 1; const dz = Math.abs(Math.hypot(c.x - z.x, c.z - z.z) - z.r);
+    zi.intensity = (0.35 + 0.65 * clamp(1 - dz / 600, 0, 1)) * (z.shrinking ? 1.25 + 0.25 * Math.sin(t * 6) : 1) * (z.dps > 0 ? 1.2 : 0.7);
+    zi.bs = { x: z.x, y: (b.y0 + b.y1) / 2, z: z.z, r: z.r + 600 };
+  }
+  // ion bolts: a white-hot core, a glow and a long trail in the shooter's accent colour, never smaller than a few
+  // pixels on screen; muzzle flashes are effects (see game.js)
+  bolts(round, fx, cam, accentOf, H) {
+    const px = 2 * Math.tan((cam.fov || 70) * Math.PI / 360) / Math.max(200, H); // metres per pixel at 1 m
+    for (const p of round.projectiles) { const d = p.pos.dist(cam.pos), m = d * px, col = accentOf(p.owner), sp = p.vel.len() || 1;
+      const core = Math.max(0.5, m * 6), glow = Math.max(3, m * 16), len = Math.min(80, 30 + d * 0.05), tw = Math.max(0.7, m * 4); // at least 6, 16 and 4 pixels
+      fx.bbAdd.add(p.pos.x - p.vel.x / sp * len * 0.5, p.pos.y - p.vel.y / sp * len * 0.5, p.pos.z - p.vel.z / sp * len * 0.5, tw, col[0] * 2.6, col[1] * 2.6, col[2] * 2.6, 0.9, p.vel.x, p.vel.y, p.vel.z, len);
+      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, core, 5, 5, 5, 1, p.vel.x, p.vel.y, p.vel.z, Math.max(4, core * 6));
+      fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8); fx.bbAdd.add(p.pos.x, p.pos.y, p.pos.z, glow * 2.2, col[0] * 0.9, col[1] * 0.9, col[2] * 0.9, 0.45, 0, 0, 0, -1);
+      if (Math.random() < 0.6) fx.spawn(p.pos.x, p.pos.y, p.pos.z, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, (Math.random() - 0.5) * 6, 0.45, 0.5, 0.05, col[0] * 2.4, col[1] * 2.4, col[2] * 2.4, 0.8, true, 2); }
+  }
+
+  // visibility: the course's buildings (frustum, occlusion, screen-size LOD, the same as in the race), and facade relief
+  // on the buildings nearest to the camera, wherever it is, in the altitude band around it
+  cull(cam, dt) {
+    const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos;
+    fr.set(cam, gfx); ocl.begin(cam, gfx);
+    for (const o of B.occl) { const dx = o.x - cp.x, dy = o.y - cp.y, dz = o.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 9e6 || !fr.sphere(o.x, o.y, o.z, Math.sqrt(o.a))) continue; ocl.offer(o.c, o.a / Math.max(d2, 100), o); }
+    ocl.rasterize(48); for (const S of B.sets) S.update(fr);
+    const far = gfx.cfg.msaa === 0 ? 0 : gfx.cfg.ao ? 440 : 340, near = far * 0.7, MAXLIVE = 14;
+    if (!this.cand) this.cand = this.arena.buildings.map(I => ({ I, e: I.tag.e, lo: [I.x0, I.y0, I.z0], hi: [I.x1, I.y1, I.z1], it: null, d: 1e9, y: 0 })).filter(h => B.heroOf(h.e, [0, 1]));
+    const L = this.relief, items = this.reliefItems, drop = h => { gfx.freeMesh(h.it.mesh); items.splice(items.indexOf(h.it), 1); L.splice(L.indexOf(h), 1); h.it = null; };
+    for (const h of this.cand) h.d = Math.hypot(Math.max(h.lo[0] - cp.x, 0, cp.x - h.hi[0]), Math.max(h.lo[1] - cp.y, 0, cp.y - h.hi[1]), Math.max(h.lo[2] - cp.z, 0, cp.z - h.hi[2]));
+    if (far > 0) {
+      // a relief built for another altitude band goes (the camera has climbed or dived since)
+      for (const h of L.slice()) if (Math.abs(cp.y - h.y) > 110 && h.it.fade < 0.05) drop(h);
+      let best = null; for (const h of this.cand) if (!h.it && h.d < far + 160 && (!best || h.d < best.d)) best = h; // one new relief per frame at most
+      if (best && L.length >= MAXLIVE) { let worst = null; for (const h of L) if (!worst || h.d > worst.d) worst = h; if (worst.d > best.d + 100) drop(worst); else best = null; }
+      if (!best) { let stale = null; for (const h of L) if (Math.abs(cp.y - h.y) > 110 && (!stale || h.d < stale.d)) stale = h; if (stale) { drop(stale); best = stale; } } // rebuild the nearest stale one for the new band
+      if (best) { const hero = B.heroOf(best.e, [cp.y - 320, cp.y + 280]); best.y = cp.y;
+        if (hero) { best.it = { mesh: gfx.mesh(heroRelief(hero).build()), prog: 'pbrFade', fade: 0, ft: 0, visible: false, cast: true, bs: { x: hero.c.x, y: hero.c.y, z: hero.c.z, r: hero.r } }; items.push(best.it); L.push(best); } }
+    }
+    for (const h of L) { const it = h.it; it.ft = Math.min(1, it.ft + (dt || 0.016) * 1.6); it.fade = far > 0 ? Math.min(it.ft, clamp((far - h.d) / (far - near), 0, 1)) : 0; it.visible = it.fade > 0; it.cast = h.d < 240; }
+  }
+  // the relief meshes go when the arena is left
+  release() { for (const h of this.relief) if (h.it) { this.gfx.freeMesh(h.it.mesh); h.it = null; } this.relief.length = 0; this.reliefItems.length = 0; }
+
+  // lights: the player's engines, the nearest bolt, recent flashes, a holo board nearby
+  lights(me, vis, cam, round, flashes, accentOf) {
+    const out = [];
+    if (me && !me.wrecked && vis) { const s = me.ship, b = s.boosting || s.padTimer > 0, a = s.def.accent; shipAxes(vis.q, F, U, R); out.push({ pos: tv.copy(vis.p).addScaled(F, -3).clone(), col: a.map(c => (0.4 + c) * (b ? 3.2 : 1.4)), range: b ? 26 : 16 }); }
+    let best = null, bd = 1e9; for (const p of round.projectiles) { const d = p.pos.dist(cam.pos); if (d < bd) { bd = d; best = p; } }
+    if (best && bd < 260) { const col = accentOf(best.owner); out.push({ pos: best.pos.clone(), col: col.map(c => c * 4.5), range: 34 }); }
+    for (const f of flashes.slice().reverse()) { if (out.length >= 3) break; const k = f.ttl / f.max; out.push({ pos: f.pos, col: f.col.map(c => c * k), range: f.range }); }
+    if (this.course.light && me) { const l = this.course.light(me, cam); if (l) out.push(l); }
+    return out.slice(0, 4);
+  }
+}

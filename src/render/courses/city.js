@@ -31,6 +31,7 @@ export function buildCity(gfx, t) {
     const it = { mesh: quad, prog: 'unlit', mode: 1, blend: 'add', tex: gfx.texture(holoSign(k * 13 + 5, col, { brand: BRANDS[k % BRANDS.length], vertical })), pos, quat: QY(yaw), sx: sz[0], sy: sz[1], sz: 1, intensity: 1.7, color: [1, 1, 1, 1], visible: true, layer: 6, br: 25 };
     items.push(it); signs.push({ pos, col });
   });
+  const nCity = items.length; // V13: the city itself ends here (the Battle Royale arena draws it without the race's corridor)
   // tunnels: solid walls exactly on the corridor boundary, megastructure shell outside, light rings with a travelling pulse
   const ch = new Chunks(t, 48), tun = i => !!t.tunnel[i], rings = [];
   for (let c = 0; c < N; c += 48) {
@@ -91,6 +92,7 @@ export function buildCity(gfx, t) {
   const hex = hexField(gfx, t, i => !t.tunnel[i], [1, 0.35, 0.85]);
   const gt = gates(gfx, t), pk = pickups(gfx, t), hz = hazards(gfx, t), bc = routeGuides(gfx, t, { colL: [1, 0.25, 0.75], colR: [0.25, 0.9, 1], corners: i => t.tunnel[i] ? [] : [0, 1, 2, 3], open: i => !t.tunnel[i] });
   items.push(...hex.items, ...gt.items, ...pk.items, ...hz.items, ...bc.items);
+  const nCorr = items.length; // V13: the race's corridor (tunnels, pods, lanes, gates, pickups, hazards, guides) ends here
   // orbital ring and a space elevator on the skyline, patrols and a carrier overhead
   items.push({ mesh: gfx.mesh(new Geo().mat(0.6, 0.5, 1, DET.struct).at(0, 0, 0, QX(90)).torus(5200, 60, 200, 8, [0.3, 0.3, 0.36, 0]).build()), pos: v3(-500, 2600, 400), quat: new Quat().setAxisAngle(0, 0, 1, 0.24), scale: 1, visible: true },
     { mesh: gfx.mesh(new Geo().mat(0.6, 0.5, 1, DET.struct).at(0, 0, 0, QX(-90)).cyl(30, 30, 4000, 16, [0.4, 0.4, 0.45, 0]).build()), pos: v3(1800, 1500, -2600), quat: new Quat(), visible: true });
@@ -123,7 +125,16 @@ export function buildCity(gfx, t) {
       if (best) { best.it = { mesh: gfx.mesh(heroRelief(best).build()), prog: 'pbrFade', fade: 0, ft: 0, visible: false, cast: true, bs: { x: best.c.x, y: best.c.y, z: best.c.z, r: best.r } }; items.push(best.it); live.add(best); } }
     for (const h of live) { const it = h.it; it.ft = Math.min(1, it.ft + (dt || 0.016) * 1.6); it.fade = Math.min(it.ft, Math.max(0, Math.min(1, (far - h.d) / (far - near)))); it.visible = it.fade > 0; it.cast = h.d < 240; }
   };
-  return { items, env, blocks, cull: (cam, dt) => cull(cam, Math.min(dt || 0.016, 1)), ocl, live, fr, hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
+  // V13: the parts the Battle Royale arena draws (src/br/view.js): the city and the sky without the race's corridor and
+  // without the patrol craft (they fly through the arena's volume), the pod and vehicle models, and the city's ambient
+  // life (movers above the arena, the capital ship, chimney smoke, beacons, haze) without the race
+  const patrols = new Set(mv.items.slice(0, 4));
+  const parts = { keep: [...items.slice(0, nCity), ...items.slice(nCorr).filter(it => !patrols.has(it))], podMesh, vehicle, haze };
+  const ambient = (dt, time, fx, cam) => { mv.update(dt, time, fx); cap.update(gfx, cam, time, fx); const c = cam.pos;
+    for (const st of blocks.stacks) { if (st.dist(c) > 2200) continue; for (let k = 0; k < 4; k++) { const ph = (time * 0.12 + k * 0.25 + st.x * 0.001) % 1; fx.bbNorm.add(st.x + ph * 12, st.y + ph * 70, st.z, 8 + ph * 30, 0.32, 0.3, 0.3, 0.16 * (1 - ph)); } }
+    for (const b of beaconsTop) if (Math.floor(time * 1.2 + b.x) % 2 && b.dist(c) < 3500) fx.bbAdd.add(b.x, b.y, b.z, 3.5, 4, 0.3, 0.2, 1);
+    for (const h of haze) { const d = h.p.dist(c); if (d < 2000) { const k = Math.max(0, (h.p.x - c.x) * sd.x + (h.p.z - c.z) * sd.z) / Math.max(1, d); fx.bbNorm.add(h.p.x, h.p.y, h.p.z, h.s, 0.1 + k * 0.05, 0.1 + k * 0.03, 0.105, 0.12); } } };
+  return { items, env, blocks, parts, ambient, cull: (cam, dt) => cull(cam, Math.min(dt || 0.016, 1)), ocl, live, fr, hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {
       gt.update(race, time); pk.update(dt, time, fx); hz.update(dt, time, race, fx, cam); mv.update(dt, time, fx); bc.update(fx, cam, race, time); cap.update(gfx, cam, time, fx);
       for (const p of pods) { t.pointAt(p.lane.i, t.trafficCarX(p.lane, p.k, race.time), p.lane.y, p.it.pos); }

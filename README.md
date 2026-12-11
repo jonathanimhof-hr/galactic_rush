@@ -1,13 +1,13 @@
-# GALACTIC RUSH V12
+# GALACTIC RUSH V13
 
-An arcade space racer: five ships, eight courses, five rivals, quick race, a six-round championship whose courses you pick, time trials with ghosts and online tournaments. **V12 adds six difficulty levels** (Rookie, Pro, Ace, Elite, Master, Legend), **player accounts** that keep the career on a server and take it to any device, **fixes Verdant Canopy's trees** that stood in the corridor without collision and **adds obstacles built into Pelagos and Orbital Nexus**; V11 stays available unchanged (see *V12* below). V11 was a visual pass over four of the eight courses — Pelagos, Ignara, Verdant Canopy and Orbital Nexus — that brings them to the level of the four original courses and changes nothing else: how the game plays, every layout, every mode and the multiplayer server are V10's (see *V11* below). V10 added two worlds: **Verdant Canopy**, a jungle of trees taller than mountains, raced through roots, branches, the canopy, floating platforms and a spiral round the Elder Tree, and **Orbital Nexus**, an orbital megastation whose gravity plating turns the deck to the walls and the ceiling; in a championship you pick its six courses from all eight (see *V10* below). V9 added two worlds: **Pelagos**, an ocean world under a storm sky whose course flies two full 360° vertical loops above the waves, and **Ignara**, a volcanic world of lava rivers, lava falls, a rock tunnel and an erupting volcano (see *V9* below). V8 added online multiplayer: a two-stage tournament against real pilots on their own devices (a five-lap qualifier for everyone, then a five-lap final for the top two), run by a multiplayer server that is included but **not deployed** (see *V8* below). V7 added a career: Credits and Style Tokens earned in every race, a Rookie → Pro → Ace championship ladder with completion bonuses, real ship upgrades, a paint shop that works on the 3D ships, an inventory and an in-game cosmetic shop (see *V7* below; there are no real-money payments). V6 was a visual-quality and performance pass over V5: the two views that V5 made slower are fixed at their measured causes, asteroids get fractured silhouettes and geological materials, Neon Spire's curved towers get real facades, the fleet gains two original ship classes with baked hangar lighting and moving turrets, and planets get atmospheres, clouds, storms and lineae (see *V6* below). V5 rebuilt the environments and the rendering around them: capital ships, asteroids, planets, lighting and atmosphere, Neon Spire's facades, and level of detail with occlusion culling. V4 rebuilt Neon Spire's architecture and all five spacecraft, V3 the world's materials and V2 the renderer. Every ship, course, pilot, brand, script, logo, piece of music and sound is original; there are no external images, models or audio.
+An arcade space racer: five ships, eight courses, five rivals, quick race, a six-round championship whose courses you pick, time trials with ghosts, online tournaments and, new in V13, **Battle Royale**. **V13 adds a game mode, Battle Royale on Neon Spire:** you and the five rival pilots in a free 3D arena over the Neon Spire megacity, everyone against everyone with the ion cannon, no respawns, a shrinking zone, last ship flying wins (single player; see *V13* below). Everything else is V12's, unchanged, and V12 stays available as it is. V12 added six difficulty levels (Rookie, Pro, Ace, Elite, Master, Legend), **player accounts** that keep the career on a server and take it to any device, **fixes Verdant Canopy's trees** that stood in the corridor without collision and **adds obstacles built into Pelagos and Orbital Nexus**; V11 stays available unchanged (see *V12* below). V11 was a visual pass over four of the eight courses — Pelagos, Ignara, Verdant Canopy and Orbital Nexus — that brings them to the level of the four original courses and changes nothing else: how the game plays, every layout, every mode and the multiplayer server are V10's (see *V11* below). V10 added two worlds: **Verdant Canopy**, a jungle of trees taller than mountains, raced through roots, branches, the canopy, floating platforms and a spiral round the Elder Tree, and **Orbital Nexus**, an orbital megastation whose gravity plating turns the deck to the walls and the ceiling; in a championship you pick its six courses from all eight (see *V10* below). V9 added two worlds: **Pelagos**, an ocean world under a storm sky whose course flies two full 360° vertical loops above the waves, and **Ignara**, a volcanic world of lava rivers, lava falls, a rock tunnel and an erupting volcano (see *V9* below). V8 added online multiplayer: a two-stage tournament against real pilots on their own devices (a five-lap qualifier for everyone, then a five-lap final for the top two), run by a multiplayer server that is included but **not deployed** (see *V8* below). V7 added a career: Credits and Style Tokens earned in every race, a Rookie → Pro → Ace championship ladder with completion bonuses, real ship upgrades, a paint shop that works on the 3D ships, an inventory and an in-game cosmetic shop (see *V7* below; there are no real-money payments). V6 was a visual-quality and performance pass over V5: the two views that V5 made slower are fixed at their measured causes, asteroids get fractured silhouettes and geological materials, Neon Spire's curved towers get real facades, the fleet gains two original ship classes with baked hangar lighting and moving turrets, and planets get atmospheres, clouds, storms and lineae (see *V6* below). V5 rebuilt the environments and the rendering around them: capital ships, asteroids, planets, lighting and atmosphere, Neon Spire's facades, and level of detail with occlusion culling. V4 rebuilt Neon Spire's architecture and all five spacecraft, V3 the world's materials and V2 the renderer. Every ship, course, pilot, brand, script, logo, piece of music and sound is original; there are no external images, models or audio.
 
 ## Play
 
-- **In the browser:** open the published artifact "Galactic Rush V12" ([claude.ai/artifact/7QLGPs4dRyidQRDro4CLWa](https://claude.ai/artifact/7QLGPs4dRyidQRDro4CLWa); V11's artifact stays as it was). Everything single-player works there, on all eight courses and at all six difficulty levels, as a guest (careers saved in the browser): the artifact viewer blocks network connections, so accounts and online play need the website.
-- **Accounts and online multiplayer:** the game on GitHub Pages (or any HTTPS host) with the V12 server running and a Firebase project set up; see *Deployment* in *V12*. Until then the V11 site and server stay as they are.
-- **Offline:** open `dist/galactic-rush-v12.html` in Chrome, Edge, Firefox or Safari. It is one self-contained file with no external code; only its three typefaces come from Google Fonts, and the layout falls back cleanly without them.
-- **V11:** `dist/galactic-rush-v11.html` (byte for byte the published file), and on the website at `/v11/` once V12 is published (single player; its online mode ends with V12, see *Deployment* in *V12*).
+- **In the browser:** open the published artifact "Galactic Rush V13" ([claude.ai/artifact/S77ezzeHVgmkF9qhWognff](https://claude.ai/artifact/S77ezzeHVgmkF9qhWognff); the V12 artifact "Galactic Rush V12", [claude.ai/artifact/7QLGPs4dRyidQRDro4CLWa](https://claude.ai/artifact/7QLGPs4dRyidQRDro4CLWa), stays as it was). Everything single-player works there, Battle Royale included, as a guest (careers saved in the browser): the artifact viewer blocks network connections, so accounts and online play need the website.
+- **On the website:** [jonathanimhof-hr.github.io/galactic_rush](https://jonathanimhof-hr.github.io/galactic_rush/) serves V12 until V13 is merged; then V13 at the root, V12 at `/v12/` and V11 at `/v11/` (see *Deployment* in *V13*). Accounts and online tournaments work there with the V12 server, which V13 uses unchanged.
+- **Offline:** open `dist/galactic-rush-v13.html` in Chrome, Edge, Firefox or Safari. It is one self-contained file with no external code; only its three typefaces come from Google Fonts, and the layout falls back cleanly without them.
+- **V12:** `dist/galactic-rush-v12.html` (byte for byte the published file) and, once V13 is published, the website's `/v12/`. **V11:** `dist/galactic-rush-v11.html` and `/v11/` (single player).
 
 Needs WebGL2 and a keyboard or a standard gamepad. Sound starts after your first click, key or button press.
 
@@ -17,11 +17,15 @@ Node 18+. The game has zero npm dependencies; the V8 multiplayer server has one 
 
 ```
 npm start          # dev server with live ES modules: http://localhost:5173/
-npm run build      # bundles src/ into dist/galactic-rush-v12.html (+ an artifact variant and dist/site/ for GitHub Pages; V11's site files are kept in dist/site-v11/); GR_MP_SERVER=wss://… sets the server, GR_FIREBASE_API_KEY and GR_FIREBASE_PROJECT_ID the accounts
-npm test           # simulation, geometry, V7 progression, upgrade-physics, V8 multiplayer-rule, V9 and V10 course and V10 championship tests (node:test)
+npm run build      # bundles src/ into dist/galactic-rush-v13.html (+ an artifact variant and dist/site/ for GitHub Pages; V12's and V11's site files are kept in dist/site-v12/ and dist/site-v11/); GR_MP_SERVER=wss://… sets the server, GR_FIREBASE_API_KEY and GR_FIREBASE_PROJECT_ID the accounts
+npm test           # simulation, geometry, V7 progression, upgrade-physics, V8 multiplayer-rule, V9 and V10 course, V10 championship, V12 collision and obstacle, V13 Battle Royale rule, collision-world and collision-audit tests (node:test)
 npm run server     # V8: the multiplayer server on ws://localhost:8787 (after npm install --prefix server)
 npm run test:mp    # V8: the real server with several real WebSocket clients: lobbies, tournaments, reconnection, cheating
 npm run test:accounts   # V12: the account server, its API and online play with accounts, against a local stand-in for Google's services (in CI also against the Firebase emulators: .github/workflows/v12-checks.yml)
+node tests/v13-collision-audit.mjs [--runs=3] [--json=OUT.json]   # V13: the arena's collision against what is drawn (both ways), the traffic's boxes, ships flown at every building, bolts fired at them
+node tests/v13-ai-rounds.mjs [--rounds=16] [--duels=96] [--levels=ace,elite] [--json=OUT.json]   # V13: rounds flown by the combat AI alone: round lengths, crashes, how pilots go out, each level against the next
+python3 tests/v13-playtest.py menus|fight|end|presets|pad|all OUT/   # V13: the mode in the built game (menus, a round, shots and hits, elimination, spectator, results, statistics, every preset, gamepad)
+python3 tests/v13-framecost.py BUILD.html [low,medium] [OUT.json] [frames]   # V13: frame cost of the arena against the Neon Spire race in the same build
 node tests/account/e2e.mjs OUT/   # V12: accounts end to end in Chromium (after node build.mjs): three devices, registration to password reset, offline, conflicts
 node tests/v12-difficulty.mjs [courses] [seeds] [laps] [handling]   # V12: lap times, winners' times and respawns of the six difficulty levels
 node tests/v11-frozen.mjs V11_SOURCE_ROOT   # V12: the six courses V12 did not change must be identical to V11's (course data and whole race replays)
@@ -53,7 +57,7 @@ python3 tests/handsoff.py                         # Relaxed vs Classic handling 
 python3 tests/shots.py OUT.png "track=belt&quality=high&ff=9"   # screenshot any race moment
 ```
 
-URL parameters (developer and test use; the artifact viewer ignores query strings): `mp=ws://host:port` (V8: multiplayer server, local and LAN pages only), `quality=low|medium|high|ultra`, `track=foundry|belt|spire|ring|pelagos|ignara|canopy|nexus`, `laps`, `ship=0..4`, `diff=rookie|pro|ace`, `skipmenu=1&mode=quick|trial|champ` (a championship started this way runs on V9's calendar), `autotest=1` (AI flies your ship), `nointro=1`, `ts=` (time scale), `view=hangar`, `gallery=1` (Neon Spire archetype lineup, Cinder Belt asteroid lineup), and `bench` / `bench=short` (see below).
+URL parameters (developer and test use; the artifact viewer ignores query strings): `mp=ws://host:port` (V8: multiplayer server, local and LAN pages only), `quality=low|medium|high|ultra`, `track=foundry|belt|spire|ring|pelagos|ignara|canopy|nexus`, `laps`, `ship=0..4`, `diff=rookie|pro|ace`, `skipmenu=1&mode=quick|trial|champ|br` (a championship started this way runs on V9's calendar; `mode=br` starts a Battle Royale round on Neon Spire, with `diff=` and `seed=`), `autotest=1` (AI flies your ship), `nointro=1`, `ts=` (time scale), `view=hangar`, `gallery=1` (Neon Spire archetype lineup, Cinder Belt asteroid lineup), and `bench` / `bench=short` (see below).
 
 ### Benchmark
 
@@ -67,18 +71,183 @@ Open the game with `?bench` (a full autopilot lap of Foundry Trench per preset) 
 |---|---|---|
 | Pitch / yaw | W S A D or arrows | Left stick |
 | Roll | Q E | Right stick |
-| Boost | Space | A or RT |
+| Thrust (Battle Royale only: hold; the ship hovers without it) | R | RT |
+| Boost | Space | A or RT (A only in Battle Royale) |
 | Drift / air-brake | Shift | LB |
 | Brake | X | LT |
-| Throttle lever | R F | D-pad up/down |
+| Throttle lever (not in Battle Royale) | R F | D-pad up/down |
 | Fire ion bolt | J or left click | X or RB |
 | Shield | K | Y |
 | Camera (chase, far, cockpit) | C | D-pad right |
 | Look back | B | R3 |
-| Reset to course | T | D-pad left |
+| Reset to course (not in Battle Royale) | T | D-pad left |
 | Pause | P or Esc | Start |
+| Battle Royale, out of the round: other pilot / restart | ← → / Enter | D-pad left/right / A |
 
-Menus: arrow keys or d-pad move, Enter or A selects, Esc or B goes back. Garage: ← → or d-pad switch ship, Q / E (Page Up / Down) or LB / RB switch tab, [ ] or the right stick turn the ship, drag it with the mouse and zoom with the wheel; the d-pad also moves a focused slider.
+The Battle Royale controls are listed again in *V13*. Menus: arrow keys or d-pad move, Enter or A selects, Esc or B goes back. Garage: ← → or d-pad switch ship, Q / E (Page Up / Down) or LB / RB switch tab, [ ] or the right stick turn the ship, drag it with the mouse and zoom with the wheel; the d-pad also moves a focused slider.
+
+## V13: Battle Royale on Neon Spire
+
+V13 is V12 plus one new mode, **Battle Royale**: you and the five rival pilots in a free 3D arena over the Neon Spire megacity, everyone against everyone, no respawns, and the last ship flying wins. It is single player for now (the simulation is built so that a server can run it later). Everything else is V12's: the eight courses, every mode, the six difficulty levels, the garage, upgrades, economy, accounts, the race's physics, look and controls. The server, the multiplayer protocol (still `PROTOCOL = 4`), the account API, `firestore.rules` and the career format are unchanged (no change in `server/`, `src/mp/`, `src/account/` or `src/progress/`), so **nothing has to be done on Render**.
+
+V12 stays available as its own version: `dist/galactic-rush-v12.html` and `-artifact.html` are byte for byte the files on `main`, the V12 site your Pages serve today is kept byte for byte in `dist/site-v12/` and is published at `/v12/` (V11 stays at `/v11/`), and the V12 artifact stays as it is. V13 keeps its saves under keys of its own (`galactic-rush.v13…`, `galactic-rush.profile.v13…`, `galactic-rush.v13.mp…`); on its first start in a browser it copies what V12 saved there once, and it never writes to V12's keys (`src/savekeys.js`, the same pattern as V12's first start).
+
+### The mode
+Main menu → **Battle Royale** → the arena (Neon Spire · Mega City; Foundry Trench, Pelagos and Orbital Nexus are shown as *coming soon*) → your garage ship with its upgrades and paint (the garage's own "Fly the …" screen) → the rival level (the six existing levels) → the race's 3-2-1 countdown.
+- Six ships: yours and the five pilots of the race's roster (VEX ARDEN in the Lancer, MARA QUELL in the Wisp, DAX ORIN in the Halberd, NYLA VOSS in the Corsair, KIRO THAL in the Kestrel), with exactly the race's ship values; Master and Legend rivals fly ships upgraded one and three levels, as in the race. Everyone fights everyone: the pilots also attack each other.
+- No respawn: at 0 hull a ship is out (it explodes as in the race). A kill counts for whoever did damage in the last 5 s; otherwise the ship *crashed* or was *lost to the zone*.
+- Out of the round you watch the pilot who shot you down; ← → (d-pad) switch between the pilots still flying; the panel has *Restart*, *Skip to results* (finishes the round at once) and *Menu*, Enter restarts, and the pause menu (P / Esc) has Restart and Quit at any time.
+- The results: places 1st to 6th, kills, damage dealt and taken, hits and shots (accuracy), time survived, who took each pilot out, the winner. No credits and no Style Tokens, and the career does not change; the mode keeps its own local statistics (rounds, wins, best place, kills, per level) under `galactic-rush.v13.br`.
+- In-game text is in English, like the rest of the game.
+
+### Controls in the mode
+The race's controls with one difference: **no automatic forward flight.** The ship thrusts only while R (gamepad RT) is held; released, it slows down on its normal drag and hovers (no gravity), and it still turns at rest. The boost gives thrust of its own.
+
+| Action | Keyboard | Gamepad |
+|---|---|---|
+| **Thrust (hold)** | **R** | **RT** |
+| Boost (thrust of its own) | Space | A |
+| Pitch / turn | W S A D or arrows | Left stick |
+| Roll | Q E | Right stick |
+| Brake | X | LT |
+| Drift | Shift | LB |
+| Fire (hold) | J or left mouse button | X or RB |
+| Shield | K | Y |
+| Camera (chase, far, cockpit) | C | D-pad right |
+| Look back | B | R3 |
+| Pause | P or Esc | Start |
+| Spectating: other pilot / restart | ← → / Enter | D-pad left/right / A |
+
+Gone in this mode: the throttle lever (R/F; F does nothing) and the reset to the course (T). The steering assist toward a course is off; the auto-level and the cameras use the world's vertical (+Y); Relaxed and Classic handling apply as in the race. The control help is on screen at the start of a round (with *Hold R to thrust* first) and in the pause menu.
+
+### The arena
+- **The volume:** 2000 m × 2000 m centred on the course's extent (x −1440…560, z −570…1430), from y −380 to y +300 (Neon Spire's ground is at −460). Checked against the city's data: building tops have a median of −219 and 57 of the 975 towers reach above +300, so the ceiling runs through the upper skyline and the floor, 80 m above the streets, keeps the ground (a flat slab with street lines, made to be seen from far) at a distance. I looked at both from just inside (screenshots 2–8 m from the floor and the ceiling, quality High): from the floor you look down 80 m onto the lit streets, which holds up; so the suggested −380 and +300 stay. The city and its skyline continue beyond the field on every side.
+- **The edge** is an energy field drawn as a grid of light on all six faces, faint from afar and bright within ~450 m; the HUD warns 70 m before it. A ship that crosses it is braked on its way out and drawn back in (never more than 50 m out); it takes no damage. Bolts are absorbed by the field 60 m outside it (every building nearer than that is hit first).
+- **The city:** the race's own Neon Spire (the same instanced buildings, decks, highways and pillars, the same ground, holo boards, sky and skyline), with the race's corridor left out. Its layout now comes from one pure function, `cityLayout()` in `citygen.js`, which the renderer and the arena both use: the collision of every building is built from the same placements and the same unit geometry the renderer draws (`cityModule()`), so it is exactly where it is drawn. The race's scene is unchanged by this (checked below).
+- **The megastructures** (the two tunnels): solid buildings you can fly through. The arena builds them once (`src/br/arena.js`) and both draws and collides with that geometry: the tunnel walls, the shell, and — new, because in the race it was never seen — the underside and the end walls round the portals, so each is a closed solid with a tunnel through it. The neon rings, boost pads (they fire when you fly through the ring, from either side) and the course's 16 cells stay where they are; 14 more energy cells and 5 shield cells are spread over the arena. An energy cell refills 30 % of the boost (the course's one ion cell also cools the cannon at once) and comes back after 7 s; a shield cell comes back after 20 s.
+- **Traffic:** the course's 24 pods on their 8 lanes, and 16 air lanes over the street grid with 110 vehicles (cars, vans, buses, haulers), each lane checked free of buildings and pods when the arena is built. All of it moves as a function of the round's clock only; it collides (a ship hitting it takes the race's obstacle damage; bolts end on it). The race's decorative air traffic, whose amount depends on the graphics preset, and the four patrol craft that fly through the arena's volume are not shown in the arena.
+- **Everything that looks solid collides, nothing else does:** buildings, highways, pillars, decks, megastructures, portal frames, pad rings, girders, lane posts, pods and vehicles. Not solid, and drawn as light: the holo boards, the neon rings (light strips 0.45 m off the tunnel wall), the pads' energy film, haze, beams, the edge field and the zone's wall. Facade relief (fins, ledges, balconies) is drawn on whichever buildings the camera is near (the race grows it only along its course); the collision surface carries a "skin" of half the relief's depth, so it lies within 0.8 m of what is drawn with and without the relief. Collision runs only in the simulation and does not depend on the level of detail, the camera or any graphics setting.
+
+### Weapon, shields and the zone
+- **The ion cannon** is the race's bolt (520 m/s plus the ship's speed, homing, 10 hull per hit) with unlimited ammunition: 0.6 s between shots, and heat: it **overheats on the 8th shot in a row**, then it cools for 2.5 s. Bolts end on buildings and on everything solid. A hit stuns for 0.35 s, then the ship is immune to stun for 1.5 s.
+- **Homing** keeps the race's turn rate but steers at the point where the target will be when the bolt arrives (the race's bolt steers at where the target is now). In a small flat model of the rule (the bolt's 520 m/s, its turn rate and its 4.5 m hit radius): a bolt fired with exactly the right lead at a target crossing at 100 m/s passes 16–27 m from it at 250–450 m with the race's homing, which pulls it off its lead toward where the target is now, and 0.5–0.6 m from it (a hit) when it steers at the intercept point. With the race's rule, aiming ahead would not pay.
+- **Shield (K):** 2 charges per round, 3 s each (blocks bolts, a tenth of collision damage); a shield cell gives one back (never more than two).
+- **Spawn protection:** 3 s after GO, hits do no damage.
+- **The zone:** after 60 s a vertical cylinder starts closing on a random place (in free air, not in a building) in five stages, every 45 s, each shrinking for 20 s: 1500 → 1000 → 680 → 440 → 270 → 150 m radius; outside it the hull loses 2, 4, 7, 11 and 16 per second. 50 s after the last stage it collapses within 40 s (22 per second). It is drawn as a glowing wall, shown on the map (now and next) and counted down on the HUD.
+- **Spawns:** six points on a hexagon round the centre at different heights (−220 … +200), each at least 30 m from anything solid, away from the traffic, reachable on the AI's grid, with a clear first 120 m toward the centre, facing it. The definition asks for 700 m; the search tries 650–750 m and takes the first clear point, which on Neon Spire is 650 m for all six. Who starts where is drawn by the round's seed.
+
+### Visibility of the fight
+Bolts in this mode are larger and brighter than in the race: a white-hot core, a glow and a long trail in the shooter's accent colour, never smaller than 6 px (core), 16 px (glow) and 4 px (trail) on screen at any distance; a muzzle flash; a visible impact on hulls, shields and walls. The HUD has a crosshair, the lead point and a bracket on the ship the homing locks onto; a hit marker (red on a kill) with its own sound; for the ship that is hit, a red screen edge, an arrow toward the shooter and a camera shake; names and hull bars over opponents in sight and arrows at the screen's edge toward those in sight but off screen; the kill feed ("VEX ARDEN eliminated MARA QUELL"), ships left and your kills. Plus hull, boost, shield charges, heat, speed, thrust/hover, a map of the arena (the edge, the zone now and next, building outlines, opponents only while in sight and where they were last seen), and warnings for the edge, the zone and incoming bolts. Screenshots: `tests/v13-playtest.py fight`.
+
+### The AI pilots
+The race AI follows a course, so the mode has its own (`src/br/ai.js`). A pilot uses only what a player has — the same ship, flight model, controls, cannon, heat, shields and rules — and returns a control set like the keyboard does.
+- **Navigation:** A* on a coarse 3D grid of the arena (22 × 20 × 22 m cells aligned with the streets, `src/br/nav.js`) for the way; for the next metres, feelers against the exact collision world and the moving traffic. A pilot never flies faster than it can stop in the room it has ahead, turns only toward headings with room for its speed, and takes the freest heading near the one it wants when that one is blocked.
+- **Behaviour:** patrol and search; pick a target (near, weak, in sight, or the one that just hit it); close in, aim with lead and fire bursts only with a free line; weave at speed between attacks (a pilot that points at its target flies straight and is easy to hit, so it does not stay there); break off before ships collide; dodge a bolt it sees coming or raise the shield in time; with little hull, break the line of sight behind a building; boost to close in or get away; stay inside the zone and the field; fetch energy and shield cells.
+- **Fair:** the same physics, ships and rules; no rubber-banding; it knows only what it has seen in a free line of sight (or where a hit came from), acts after a reaction time, and aims with an error.
+- **The six levels** differ in reaction time (0.75 → 0.13 s), aim error (0.18 → 0.032 rad), lead and tracking, aggression (when it boosts), cover (how often and how early it breaks contact), shield timing and how far away it notices a bolt (80 → 260 m); Master and Legend also fly upgraded ships. How they fight is the same at every level, so each level is a better version of the one below. Numbers: `LEVELS` in `src/br/ai.js`.
+
+### Measured
+All numbers in this section were measured on this build.
+
+**AI-only rounds** (`node tests/v13-ai-rounds.mjs --rounds=16 --duels=96`, 576 rounds, Node): six pilots of one level per round (the sixth in the Kestrel, in your seat), and three pilots of one level against three of the next, every seed flown twice with the seats swapped.
+
+*Rounds of six pilots of one level (16 rounds per level).* A hard hit is an impact on a building or the traffic at more than 25 m/s into its surface; "crashed" is a ship that goes out with no pilot's damage in its last 5 s and not in the zone.
+
+| Level | Round length: median (shortest – longest) | Hard hits on buildings or traffic per round (all six ships) | Hull lost to them per round | Out by a pilot | by the zone | crashed | Shots that hit | Winner's kills (mean) | Most kills in a round |
+|---|---|---|---|---|---|---|---|---|---|
+| Rookie | 5.83 min (4.60 – 5.87) | 0.31 | 4.4 | 86 % | 14 % | 0 % | 11 % | 2.00 | 4 |
+| Pro | 4.02 min (2.75 – 5.78) | 0.13 | 0.7 | 99 % | 1 % | 0 % | 18 % | 1.81 | 5 |
+| Ace | 2.96 min (1.93 – 4.35) | 0.00 | 0.5 | 99 % | 1 % | 0 % | 28 % | 2.31 | 4 |
+| Elite | 2.56 min (1.98 – 3.29) | 0.00 | 0.0 | 100 % | 0 % | 0 % | 36 % | 2.38 | 3 |
+| Master | 2.26 min (1.55 – 3.22) | 0.06 | 0.7 | 100 % | 0 % | 0 % | 50 % | 2.44 | 4 |
+| Legend | 2.11 min (1.67 – 2.57) | 0.13 | 1.8 | 100 % | 0 % | 0 % | 60 % | 2.63 | 4 |
+
+*Three pilots of one level against three of the next (96 rounds per pair: 48 seeds, each flown twice with the seats swapped).*
+
+| Lower level | Higher level | Rounds | Won by the higher level | Mean place: lower | Mean place: higher |
+|---|---|---|---|---|---|
+| Rookie | Pro | 96 | 61 (64 %) | 3.79 | 3.21 |
+| Pro | Ace | 96 | 69 (72 %) | 3.83 | 3.17 |
+| Ace | Elite | 96 | 62 (65 %) | 3.72 | 3.28 |
+| Elite | Master | 96 | 62 (65 %) | 3.78 | 3.22 |
+| Master | Legend | 96 | 59 (61 %) | 3.77 | 3.23 |
+
+Every level wins clearly more often than the one below it (61–72 % of the rounds, where equals would win 50 %; the 95 % Wilson intervals run from 52–62 % up, all above 50 %) and places better on average. Hardly any ship hits a building hard (0–0.3 such hits per round for all six ships together) and **no ship is ever lost to a crash**. The round length meets the target of 3–6 min at Rookie and Pro and nearly at Ace (median 2.96 min); from Elite up the pilots hit 36–60 % of their shots and rounds are shorter (median 2.1–2.6 min). I left it so: slowing them down would blur the difference between the levels.
+
+**Collision audit:** see test 4 under *Tests* below: nothing solid is drawn without collision or collides without being drawn, and no ship or bolt goes through.
+
+**Frame cost** (`python3 tests/v13-framecost.py dist/galactic-rush-v13.html low,medium`): software WebGL in headless Chromium (SwiftShader, 960 × 540, the preset's resolution pinned, every frame finished before the clock is read). These figures compare the arena with the race under the same conditions; they are not a graphics card's frame rate. Race: eight chase cameras round the Neon Spire lap. Arena: 30 places in the field at five heights from just above the floor to just under the ceiling, six views 10 m from a facade (the full-detail models and their relief up close) and two inside a megastructure tunnel.
+
+| Preset | Scene | Views | Frame time: median | 90th percentile | slowest | Draw calls (median) | Triangles (median) |
+|---|---|---|---|---|---|---|---|
+| Low | Race, Neon Spire | 8 | 282 ms | 365 ms | 365 ms | 263 | 0.25 M |
+| Low | Battle Royale arena | 38 | 279 ms | 340 ms | 384 ms | 334 | 0.27 M |
+| Medium | Race, Neon Spire | 8 | 1940 ms | 2505 ms | 2505 ms | 272 | 0.31 M |
+| Medium | Battle Royale arena | 38 | 2129 ms | 2521 ms | 2894 ms | 344 | 0.36 M |
+
+At Low the arena costs what the race costs (median −1 %, 90th percentile −7 %, slowest view +5 %); at Medium about 10 % more at the median (90th percentile +1 %, slowest +16 %). It needs about 27 % more draw calls (from open air more of the city is in view, plus the traffic, the pods and the field's grids) and 8–16 % more triangles. The views right next to a facade are among the cheapest (Low 162–287 ms: the near building hides the rest), the tunnels are 292–340 ms at Low. No page errors in any view. The slowest arena view at Medium (2894 ms) looks across the whole field from a corner at y −250.
+
+**Simulation** (Node 22, this workspace, CPU otherwise idle): building the arena when the mode starts (collision world, structures, traffic lanes, navigation grid, cells, spawns) takes 271 ms: 1862 placed instances, 399,412 triangles from 28 unit meshes, a navigation grid of 92 × 34 × 92 cells. A sphere contact costs 0.75 µs, a 600 m ray 4.3 µs. A whole round of six AI pilots costs 27–32 µs per simulation step (a Rookie round of 351 s and a Legend round of 128 s), i.e. 3.3–3.8 ms of one core per second of play at 120 steps per second; in the AI-rounds measurement above, each of two workers ran rounds at 243 times real time.
+
+### Deployment
+Nothing on Render: the server, its protocol and the account API are unchanged. Merging the pull request runs the Pages workflow: the tests, then the build (`node build.mjs --require-online`, with the server address and Firebase project from `config.js` as before), and it publishes **V13 at `/`**, **V12 at `/v12/`** (from `dist/site-v12/`, byte for byte today's site) and **V11 at `/v11/`**. All three are on the same origin and each keeps its own saves. To go back: revert the merge; the workflow republishes V12 at the root.
+
+### Where the brief left room (my decisions)
+- **Homing at the intercept point** (above): with the race's homing a bolt fired with the right lead misses; the turn rate is the race's.
+- **Floor −380 and ceiling +300, as suggested** (see *The arena*).
+- **The edge absorbs bolts 60 m outside the field.** Ships cannot get further out than 50 m; colliders reach 150 m out, so every building a bolt could meet in that band is hit first; beyond, a bolt would fly through buildings that have no collision, so it ends at the field with a visible flash instead.
+- **Overheat on the 8th shot:** heat per shot 0.155 (cooling 0.045/s while firing, 0.3/s after 0.9 s without a shot).
+- **The zone's final place** is drawn by the round's seed among places whose centre is in free air and where most of the final cylinder is open (sampled on the navigation grid).
+- **Spawns at 650 m** instead of the suggested ≈ 700 m (see *The arena*), at heights from −220 to +200.
+- **Pods keep the race's 4.2 m collision sphere** (the model's lamps reach 0.14 m past it, within the 1 m tolerance); vehicles have boxes fitted to their models.
+- **The spotting range is 450 m** (in a free line of sight); further away a pilot is noticed only when it shoots you.
+
+### What changed in files
+New: `src/br/collide.js` (triangle meshes with bounding-volume trees, placed instances in a ground grid; sphere contacts with facade skins, segment casts), `src/br/arena.js` (arena definitions as data, `getArena()`: collision world, structures, traffic as functions of the clock, pickups, spawns), `src/br/nav.js` (the AI's navigation grid and A*), `src/br/round.js` (one round, deterministic: rules, weapons, zone, edge, elimination, results), `src/br/ai.js` (the combat pilots and the six levels), `src/br/field.js` (the six pilots of a round), `src/br/view.js` (the arena's scene), `src/br/hud.js` (the HUD), `src/br/game.js` (menus, the round in the game, cameras, spectator, effects, statistics), `src/savekeys.js` (V13's own save keys); `dist/site-v12/`; tests `tests/v13-*.{test.js,mjs,py}`.
+
+| File | Change | Why |
+|---|---|---|
+| `src/render/courses/citygen.js` | the layout as a pure function `cityLayout()` and the module geometry `cityModule()` at module scope; `buildCityBlocks()` starts from them with the same random sequence; it also returns the layout and `heroOf()` | the arena's collision from the drawn city; relief anywhere |
+| `src/render/courses/city.js` | additions only: `parts` (the city without the race's corridor, the pod and vehicle models, haze) and `ambient()` (movers, capital ship, smoke, beacons, haze) | the arena's scene |
+| `src/main.js` | imports `savekeys.js` first; the mode's hooks: menu actions, frame, HUD, input, the garage's "Fly" and "Back", `?skipmenu=1&mode=br` | the mode |
+| `src/ui.js` | the *Battle Royale* entry in the main menu | the mode |
+| `src/input.js` | V13's own save key `galactic-rush.v13` | V12 independence |
+| `build.mjs` | V13 file names and title | release |
+| `.github/workflows/pages.yml` | V13 at the root, V12 at `/v12/`, V11 at `/v11/` | release |
+
+### Tests (everything below was actually run, on this build)
+1. **V12 is unchanged.**
+   - `dist/galactic-rush-v12.html` and `-artifact.html`, every older version's files and `dist/site-v11/`: no difference to `main` (`git diff origin/main` on them is empty). `dist/site-v12/index.html` and `config.js` are byte for byte the site published today (SHA-256 `a6861077…` and `7d026263…`).
+   - `node tests/v11-frozen.mjs MAIN .` (MAIN: the sources of `main`, i.e. V12): the complete course data of all 8 courses and 16 whole races replayed (Classic and Relaxed handling, the player and the five AI pilots, 75 s each, every ship's state hashed every quarter second) are identical. Exit 0.
+   - `node tests/v11-scenes.mjs MAIN .`: what the course builders hand to the renderer (every mesh, shader, scene item, the environment and the instances drawn from five cameras) is identical for all 8 courses, Neon Spire included, after its layout became the function `cityLayout()`. Exit 0.
+   - Neon Spire in pixels: `python3 tests/compare.py dist/galactic-rush-v12.html dist/galactic-rush-v13.html tests/specs/city.json OUT.png --names=V12,V13` (the course's 15 comparison views of the race, quality High, both builds in the same browser), then every frame pair compared pixel by pixel: **14 of the 15 pairs are pixel-identical** (960 × 540, every channel of every pixel). The first view ("skyline from the start", the first frame after the page has loaded, with the ships on the grid) differs in 35 of 518,400 pixels, around two of the ships; the same view rendered twice with V12 itself differs in 824 pixels around the same ships (what they show in the first frames depends on how long the page took to load), so this is not a difference between the builds.
+   - `git diff origin/main -- server src/mp src/account src/progress firestore.rules`: empty. `PROTOCOL = 4`.
+2. **The suites:** `npm test` 168 of 168 pass (V12's 150 and V13's 18: the 12 rule tests, 5 collision-world tests and the collision audit with one flight per building). `npm run test:mp` 13 of 13 pass (the server unchanged, version 12.0.0, protocol 4). `npm run test:accounts` 10 pass, 1 skipped: the test against the Firebase emulators, which need Java and the Firebase tools; it is skipped here as in V12 and runs in CI (`.github/workflows/v12-checks.yml`, on every pull request; result below).
+3. **Rules of the round** (`tests/v13-br.test.js`, 12 tests): a round is a function of its seed and the controls; thrust (no forward flight without it; with it the race's speeds to 10⁻⁶ m/s, reaching top speed; released, it slows to rest and hovers; it turns at rest; the boost gives thrust); elimination, places, winner and end; kill credit within 5 s, otherwise zone or crash; the edge (pushes back, no damage, at most 50 m out, bolts absorbed); the zone (start at 60 s, stages every 45 s, down to 150 m, rising damage, its centre in free air); spawn protection; the cannon's rate and heat (overheat on the 8th shot, 2.5 s); stun, immunity, shield charges and shield cells; bolts end on buildings where they are; traffic moves only with the clock; the save keys (V12's saves copied once, never written). Plus `tests/v13-collide.test.js` (5 tests: the trees hold every triangle, sphere contacts with and without facade skins and segment casts equal a brute-force reference, degenerate input).
+4. **Collision audit** (`node tests/v13-collision-audit.mjs --runs=3`, exit 0):
+   - drawn → collision: 1737 drawn instances (every building, deck, highway and pillar in reach of the arena, in the full-detail model, placed with the renderer's own matrices), 13,700 points on their triangles: none without a collision surface within 1 m.
+   - collision → drawn: 1813 collision buildings, 7252 points: at most 0.001 m from the drawn model, none without a drawn building (no invisible walls); all 49 solid structures are drawn from their collision geometry; not solid and drawn as light: the neon rings and the pads' energy film.
+   - traffic: every vehicle model inside its box (boxes at most 0.014 m larger than the model); the pod model reaches 4.34 m in the race's 4.2 m sphere (0.14 m out, within the 1 m tolerance).
+   - ships: 3678 flights at 60, 150, 250, 340 and 420 m/s into the 1213 solid instances in the field (402 more were left out: no free 30 m approach to the point drawn); the game registered a hit on the surface in 2978 of them; **none flew through a surface, none got stuck** (deepest contact after a step 0.39 m).
+   - bolts: 316 fired at buildings from 20–400 m: all 316 ended on the surface they met (0.000 m from it).
+5. **Thrust:** in test 3 above, and in the built game (playtest *menus*: at rest after GO without R, 126 m/s after holding R for 40 frames, back to rest after letting go).
+6. **AI rounds:** the tables above (`node tests/v13-ai-rounds.mjs --rounds=16 --duels=96`, 576 rounds).
+7. **Playtest in the built game** (`python3 tests/v13-playtest.py all OUT/`, headless Chromium, software WebGL, on `dist/galactic-rush-v13.html`): **37 of 37 checks pass**, no page errors.
+   - *menus:* the title says V13; the arena choice shows Neon Spire and the other three as coming soon; the garage ship; the six levels; the countdown with the control help (*Hold R to thrust*); at rest without R, thrust with R, slowing when released; the pause menu shows the controls; Esc resumes.
+   - *fight:* opponents in sight with names and hull bars; a rival's bolt on its way and hitting the player (hull 100 → 90); the damage arrow; lock bracket and lead point; the player's bolt and the hit marker; a bolt ending on a wall. The screenshots were looked at.
+   - *end:* eliminated, the camera follows the shooter; → switches pilot; *Skip to results*: six places, the columns (place, pilot, ship, kills, damage dealt and taken, hits / shots, survived, out); local statistics under `galactic-rush.v13.br`; *Fly again* starts a new round; a won round shows *Victory*; no V12 key is written; back on the title the mode's HUD is gone.
+   - *presets:* Low, Medium, High and Ultra: the arena drawn, no WebGL error, no page error.
+   - *pad:* RT thrust (and not boost), A boost, X and RB fire, Y shield, LT brake, LB drift, both sticks, Start pauses.
+   - The artifact variant (`dist/galactic-rush-v13-artifact.html`, in a page skeleton like the artifact viewer's, without URL options): through the menus into a round, R gives thrust, six ships flying, no page errors (5 of 5).
+8. **Performance:** the table above.
+
+### Limitations
+- **Single player only.** The round is deterministic (seed, controls and clock) and its arena is data, so a server can run it later; online Battle Royale is not part of V13.
+- **One arena.** Foundry Trench, Pelagos and Orbital Nexus are listed as *coming soon*; a new arena needs a definition in `ARENAS` and its collision data.
+- **Rounds from Elite to Legend are shorter than the 3–6 min target** (median 2.1–2.6 min; Ace 2.96 min; see *Measured*).
+- **Frame costs were measured in software rendering only** (no graphics card here); they compare the arena with the race, they are not frame rates.
+- **A person has not played V13**: every round in these tests was flown by the AI (or by scripted inputs in the browser tests).
+- **No rewards** in this mode (by design of the brief); its statistics stay in the browser (they are not part of the account).
 
 ## V12: six difficulty levels, player accounts, Verdant Canopy's trees, new obstacles on Pelagos and Orbital Nexus
 

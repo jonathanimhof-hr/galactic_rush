@@ -1,6 +1,8 @@
 // GALACTIC RUSH V14 — Neon Spire Battle Royale in V13 and in this tree: the same rounds (AI only, and with a scripted
 // player), the whole state hashed every second, must be identical. Usage: node tests/v14-spire-same.mjs V13TREE .
-const [A, B] = process.argv.slice(2, 4).map(d => new URL('file://' + d.replace(/\/?$/, '/') + 'src/'));
+import { resolve } from 'node:path';
+import { pathToFileURL } from 'node:url';
+const [A, B] = process.argv.slice(2, 4).map(d => new URL('src/', pathToFileURL(resolve(d) + '/')));
 const load = async root => { const [{ getArena }, { BattleRound }, { LEVELS }, { rivalDef }, { SIM_DT }] = await Promise.all(['br/arena.js', 'br/round.js', 'br/ai.js', 'br/field.js', 'config.js'].map(f => import(new URL(f, root)))); return { getArena, BattleRound, LEVELS, rivalDef, SIM_DT }; };
 const LA = await load(A), LB = await load(B), SH = ['kestrel', 'lancer', 'wisp', 'halberd', 'corsair', 'kestrel'];
 const run = (L, level, seed, player) => { const arena = L.getArena('spire'), pilots = SH.map((shipId, k) => ({ name: 'P' + k, shipId, def: L.rivalDef(level, shipId), level: L.LEVELS[level], isPlayer: k === 0 }));

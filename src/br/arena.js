@@ -42,10 +42,11 @@ export const ARENAS = {
   },
   foundry: {
     id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', track: 'foundry', theme: 'foundry', ground: 18,
-    // the volume: centred on the course's extent (x -1050..0, z -135..1250), 2000 m x 2000 m; the rim deck is at y 18
-    // everywhere (deck), the trench's floor goes down to y -140 (floor: below it), and the ceiling at 280 keeps the two
-    // haulers' line (300-520 m, under 9 m of hull below the line) out of the field
-    centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: 18,
+    // the volume: centred on the course's extent (x -1050..0, z -135..1250), 2000 m x 2000 m; the rim deck's surface lies
+    // between y 17.64 and 18.0 (measured: tests/v14-foundry-audit.mjs), so the field's floor beside the trench (deck) is at
+    // 17.6, just under it; the trench's floor goes down to y -140 (floor: below it), and the ceiling at 280 keeps the two
+    // haulers (lowest point 290.9 m) out of the field
+    centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: 17.6,
     pickups: { seed: 5527, energy: 14, shield: 5, spacing: 230, clearance: 14 },
     spawns: { radius: 700, heights: [70, 170, 110, 220, 60, 140], clearance: 30 },
     zone: { finalRadius: 150, margin: 180 },
@@ -212,20 +213,23 @@ class Arena {
       for (let u = 0; u < 8; u++) { const f = u / 8;
         for (const s of [-1, 1]) { const w = t.w[i] + (t.w[j] - t.w[i]) * f, lo = pass === 2 ? 0 : w, hi = pass === 2 ? w + W : w + Math.min(rimOut(t, i, s), rimOut(t, j, s));
           for (let x = lo; x <= hi + 0.01; x += 1) { t.pointAt(i, s * x, 0, P); t.pointAt(j, s * x, 0, Q); mark(P.x + (Q.x - P.x) * f, P.z + (Q.z - P.z) * f, pass, f < 0.5 ? i : j); } } } }
-    this.deck = { x0, z0, nx, nz, C, type, idx };
+    // the slag under the trench's floor plates, per sample: the lowest a thing can be in the trench
+    const slag = new Float32Array(t.N); for (let i = 0; i < t.N; i++) slag[i] = t.pointAt(i, 0, -t.h[i] - 4).y;
+    this.deck = { x0, z0, nx, nz, C, type, idx, slag };
     // the field's floor outside the trench: 2 in the trench, else 1 (deck) or 0 (energy floor), by position
     this.deckAt = (x, z) => { const D = this.deck, ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? 0 : D.type[ck * D.nx + ci]; };
   }
   // The AI's way through the trench: the navigation grid is for open air, the trench is flown along the race's line
   // (track lineX / lineY, which keeps clear of the girders). A pilot leaves or enters the trench where its top is open:
-  // not under a catwalk (every 90 samples from 40) or an armoured span (every 100 from 20, trench.js), nor at a girder
-  // or a laser gate.
+  // not under a catwalk (every 90 samples from 40) or an armoured span (every 100 from 20, trench.js), nor at a girder,
+  // a laser gate or a boost pad's arch.
   trenchRoute() {
     const t = this.track, N = t.N, open = this.open = new Uint8Array(N).fill(1), block = (i, r) => { for (let d = -r; d <= r; d++) open[t.wrapIdx(i + d)] = 0; };
     for (let i = 40; i < N; i += 90) block(i, 2);
     for (let i = 20; i < N; i += 100) block(i, 5);
     for (const ob of t.obstacles) block(ob.i, 3);
     for (const L of t.lasers) block(L.i, 3);
+    for (const p of t.pads) block(p.i, 3);
   }
   // A way from one point to another: the navigation grid's path in open air; into, out of and along the trench as above.
   route(fx, fy, fz, tx, ty, tz) {
@@ -252,8 +256,10 @@ class Arena {
   flyerPose(f, time) { f.path(time, FP, FQ); FQI.copy(FQ); FQI.x = -FQI.x; FQI.y = -FQI.y; FQI.z = -FQI.z; return FP; }
   // the course sample of the trench at (x, z), or -1 outside it
   trenchSample(x, z) { const D = this.deck; if (!D) return -1; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? -1 : D.idx[ck * D.nx + ci]; }
+  // the field's floor at (x, z) (Foundry Trench): the deck's level outside the trench, the slag's level in it
+  floorY(x, z) { const D = this.deck, ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
   inTrench(x, y, z) { return this.deck ? y < this.def.deck - 1 && this.trenchSample(x, z) >= 0 : false; }
-  inField(x, y, z, pad = 0) { if (this.deckAt && y < this.def.deck + pad && this.deckAt(x, z) !== 2) return false; const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
+  inField(x, y, z, pad = 0) { if (this.deck && y < this.floorY(x, z) + pad) return false; const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
   // true when a sphere of radius r at p touches no static geometry
   free(x, y, z, r) { return !this.world.contact(x, y, z, r, TMP); }
 
@@ -342,7 +348,7 @@ class Arena {
     const nav = this.nav, W = this.world, R = Math.hypot(r, step / 2); let t = Math.min(len, R * 0.9);
     while (t < len) { const x = px + dx * t, y = py + dy * t, z = pz + dz * t, run = nav.freeRun(x, y, z, dx, dy, dz, len - t);
       if (run > 0) { t += run + 0.05; continue; }
-      if (W.contact(x, y, z, R, TMP) || (this.deckAt && y < this.def.deck + R + 1 && this.deckAt(x, z) !== 2)) return Math.max(0, t - step);
+      if (W.contact(x, y, z, R, TMP) || (this.deck && y < this.floorY(x, z) + R + 1)) return Math.max(0, t - step);
       t += step; }
     return len;
   }

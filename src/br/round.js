@@ -167,7 +167,7 @@ export class BattleRound {
       // a bolt's life ends after 1.6 s, and the field's energy edge absorbs it 60 m outside (beyond any ship; every building
       // nearer than that is hit first: the colliders reach 150 m out)
       if (p.life <= 0) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
-      else if (this.arena.deckAt && p.pos.y < this.arena.def.deck && this.arena.deckAt(p.pos.x, p.pos.z) !== 2) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); } // Foundry Trench: the energy floor at deck level
+      else if (this.arena.deck && p.pos.y < this.arena.floorY(p.pos.x, p.pos.z)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); } // Foundry Trench: the energy floor at deck level
       else if (!this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -RU.boltEdge)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); }
     }
   }
@@ -246,8 +246,8 @@ export class BattleRound {
     // Foundry Trench: outside the trench the field ends at deck level (the deck itself, or the energy floor beyond it); the
     // floor holds a ship like a surface, without damage (nothing to fly under). Only the energy floor counts as an edge, and
     // only within 25 m of it (low flight over the foundry is normal).
-    const A = this.arena; if (A.deckAt) { const k = A.deckAt(s.pos.x, s.pos.z); if (k !== 2) { const fy = A.def.deck + s.def.radius;
-      if (k === 0 && s.pos.y - fy < 25) warn = Math.min(warn, s.pos.y - fy); if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; warn = 0; } } }
+    const A = this.arena; if (A.deck) { const k = A.deckAt(s.pos.x, s.pos.z), fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; // (in the trench: the slag's level, under its floor plates)
+      if (k === 0 && s.pos.y - fy < 25) warn = Math.min(warn, s.pos.y - fy); if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; if (k !== 2) warn = 0; } }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)
   }
   // laser gates (Foundry Trench): the race's rule, in either direction, on the round's clock: a ship that crosses a gate's

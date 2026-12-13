@@ -52,7 +52,7 @@ export class ArenaView {
       return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
     if (!foundry) this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
     else { // Foundry Trench: the walls from the deck up, the ceiling, and the energy floor at deck level with the trench left open
-      const lo = arena.def.deck - 0.4, deckGrid = () => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, step = 2;
+      const lo = arena.def.deck - 0.6, deckGrid = () => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, step = 2;
         for (const ax of [0, 1]) for (let u = (ax ? b.minZ : b.minX); u <= (ax ? b.maxZ : b.maxX) + 0.1; u += S) { let a0 = null; // runs of the line outside the trench
           for (let v = (ax ? b.minX : b.minZ); v <= (ax ? b.maxX : b.maxZ) + step; v += step) { const x = ax ? v : u, z = ax ? u : v, open = v <= (ax ? b.maxX : b.maxZ) && arena.deckAt(x, z) !== 2;
             if (open && a0 === null) a0 = v; if (!open && a0 !== null) { const m = (a0 + v - step) / 2, len = v - step - a0 + t; if (len > 0.5) { if (ax) g.at(m, lo, u).box(len, t, t, C); else g.at(u, lo, m).box(t, t, len, C); } a0 = null; } } }

@@ -22,6 +22,7 @@ import { meshFromGeo } from '../src/br/collide.js';
 import { ArenaView } from '../src/br/view.js';
 import { BattleRound, NOCTRL } from '../src/br/round.js';
 import { buildPatrol, buildHauler } from '../src/render/props.js';
+import { TRENCH_DEPTH } from '../src/render/courses/trench.js';
 import { Vec3, Quat, makeRng } from '../src/math.js';
 import { SIM_DT } from '../src/config.js';
 import fs from 'node:fs';
@@ -33,6 +34,10 @@ globalThis.document = { createElement: () => ({ width: 0, height: 0, getContext:
 const gfx = { P: {}, w: 960, h: 540, lodBias: 1, cfg: {}, prog: () => ({}), mesh(d, n = 0) { return { d, n: 0, cap: n, count: d.idx.length, data: n ? new Float32Array(n * 20) : null }; },
   uploadInstances(m, n) { m.n = n; }, setInstance(m, k, mat) { if (m.data) m.data.set(mat, k * 20); }, freeMesh() {}, texture: () => ({}), dataTexture: () => ({}), bakeCube: () => ({}) };
 const course = buildCourse(gfx, getTrack('foundry')), A = getArena('foundry'), W = A.world, b = A.bounds, M = 150, t = A.track;
+// where a ship can be: in the field and above its floor; below the deck's level only in the trench's corridor (with its
+// machinery recesses), not behind the trench's back walls under the rim deck, a closed space no ship or bolt can reach
+const reach = p => { if (!A.inField(p.x, p.y, p.z, 0)) return false; if (p.y >= A.def.deck) return true; const i = A.trenchSample(p.x, p.z); if (i < 0) return false;
+  const o = t.pos[i], B = t.bin[i]; return Math.abs((p.x - o.x) * B.x + (p.y - o.y) * B.y + (p.z - o.z) * B.z) < t.w[i] + TRENCH_DEPTH; };
 const inCollider = (x, z) => x > b.minX - M && x < b.maxX + M && z > b.minZ - M && z < b.maxZ + M;
 const P = new Vec3(), Q = new Vec3(), R = new Vec3(), C = {};
 const randTri = n => Math.floor(rng() * n);
@@ -117,7 +122,7 @@ for (const I of targets) { const runsHere = RUNS * (I.tag.kind === 'foundry' ? 6
       const e1x = T[o + 3] - T[o], e1y = T[o + 4] - T[o + 1], e1z = T[o + 5] - T[o + 2], e2x = T[o + 6] - T[o], e2y = T[o + 7] - T[o + 1], e2z = T[o + 8] - T[o + 2];
       const nx = e1y * e2z - e1z * e2y, ny = e1z * e2x - e1x * e2z, nz = e1x * e2y - e1y * e2x, l = Math.hypot(nx, ny, nz) || 1; N.set(nx / l, ny / l, nz / l);
       for (const sg of rng() < 0.5 ? [1, -1] : [-1, 1]) { D.set(N.x * sg + (rng() - 0.5) * 1.6, N.y * sg + (rng() - 0.5) * 1.6, N.z * sg + (rng() - 0.5) * 1.6).normalize(); if (D.dot(N) * sg < 0.34) D.addScaled(N, sg * 0.6).normalize();
-        Q.copy(P).addScaled(D, 30); if (!A.inField(Q.x, Q.y, Q.z, 3)) continue; /* from where a ship can be: in the field, above its floor */ const h = W.raycast(Q.x, Q.y, Q.z, -D.x, -D.y, -D.z, 31, out); if (h < 25 || !A.free(Q.x, Q.y, Q.z, 3) || out.inst !== I) continue; ok = true; break; } }
+        Q.copy(P).addScaled(D, 30); if (!A.inField(Q.x, Q.y, Q.z, 3) || !reach(Q)) continue; /* from where a ship can be: in the field, above its floor */ const h = W.raycast(Q.x, Q.y, Q.z, -D.x, -D.y, -D.z, 31, out); if (h < 25 || !A.free(Q.x, Q.y, Q.z, 3) || out.inst !== I) continue; ok = true; break; } }
     if (!ok) { skipped++; continue; }
     const v = SPEEDS[(n + I.id) % SPEEDS.length]; runs++; D.scale(-1); if (fly(Q, D, v, `${I.tag.kind}:${I.tag.k}`)) contacts++; } }
 // down onto the energy floor beyond the rim deck (no damage, never below the deck)
@@ -134,7 +139,7 @@ const shoot = (from, dir) => { sh.pos.copy(from); sh.prevPos.copy(from); sh.vel.
 for (let n = 0; n < 1200; n++) { const I = targets[Math.floor(rng() * targets.length)], k = randTri(I.mesh.n), T = I.mesh.tri, o = k * 9, u = rng(), v = rng() * (1 - u), dist = 20 + rng() * 380;
   P.set(T[o] + (T[o + 3] - T[o]) * u + (T[o + 6] - T[o]) * v, T[o + 1] + (T[o + 4] - T[o + 1]) * u + (T[o + 7] - T[o + 1]) * v, T[o + 2] + (T[o + 5] - T[o + 2]) * u + (T[o + 8] - T[o + 2]) * v);
   D.set(rng() - 0.5, (rng() - 0.5) * 0.6, rng() - 0.5).normalize(); Q.copy(P).addScaled(D, -dist);
-  if (!A.inField(Q.x, Q.y, Q.z, 10) || !A.free(Q.x, Q.y, Q.z, 4)) continue; shipAxesF(D); const hh = W.raycast(Q.x, Q.y, Q.z, R.x, R.y, R.z, 900); if (hh < 5) continue;
+  if (!A.inField(Q.x, Q.y, Q.z, 10) || !reach(Q) || !A.free(Q.x, Q.y, Q.z, 4)) continue; shipAxesF(D); const hh = W.raycast(Q.x, Q.y, Q.z, R.x, R.y, R.z, 900); if (hh < 5) continue;
   const want = Q.clone().addScaled(R, hh); if (!A.inField(want.x, want.y, want.z, -59)) continue;
   let under = -1; for (let s = 0; s < hh; s += 0.5) if (Q.y + R.y * s < A.floorY(Q.x + R.x * s, Q.z + R.z * s)) { under = s; break; } // the line passes below the field's floor first
   if (under >= 0) { underBolts++; const end = shoot(Q, D); if (end && end.edge && end.pos.dist(Q.clone().addScaled(R, under)) < 6) underEnded++; else { const X = Q.clone().addScaled(R, under); fail('bolt not absorbed by the floor', end ? `ended ${end.edge ? 'at the edge' : end.solid ? 'on a surface' : 'by its life'} at ${end.pos.x.toFixed(1)},${end.pos.y.toFixed(2)},${end.pos.z.toFixed(1)} (deck ${A.deckAt(end.pos.x, end.pos.z)}), the line dips under the floor at ${X.x.toFixed(1)},${X.y.toFixed(2)},${X.z.toFixed(1)} (deck ${A.deckAt(X.x, X.z)}), ${end.pos.dist(X).toFixed(1)} m apart; first solid on the line at ${hh.toFixed(1)} m, dip at ${under.toFixed(1)} m` : '-'); } continue; }

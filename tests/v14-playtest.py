@@ -167,14 +167,15 @@ with sync_playwright() as pw:
         st = page.evaluate("() => { const r = __game.br.round, s = r.player.ship; return { y: s.pos.y, floor: r.arena.def.deck + s.def.radius, hull: s.hull, edge: r.player.edge }; }")
         check(st['y'] >= st['floor'] - 1e-6 and abs(st['hull'] - h0) < 1e-6, f'the energy floor holds the ship without damage (y {st["y"]:.2f}, floor {st["floor"]:.2f}, hull {h0} -> {st["hull"]:.0f})')
         warn = page.evaluate("() => { __game.br.drawHud && 0; return document.getElementById('brhud') ? true : false; }"); shot(page, 'v14-44-energy-floor', 6)
-        # a laser gate: on and off with the round's clock, and its hit
+        # a laser gate: on and off with the round's clock, and its hit (thrust held: without it the ship would slow to a
+        # stop before the gate, 48 m on)
         L = page.evaluate("() => { const A = __game.br.round.arena, L = A.lasers[0]; return { i: L.i, side: L.side, w: L.w, h: L.h, period: L.period, on: L.on, phase: L.phase }; }")
         page.evaluate("""(L) => { const r = __game.br.round, t = r.arena.track, me = r.player, s = me.ship; const T = Math.ceil((r.time + L.phase) / L.period) * L.period - L.phase + 0.3; while (r.time < T) { r.step(1 / 120, null); __game.br.events(r, false); }
           const x = L.side === 'L' ? -L.w / 2 : L.side === 'R' ? L.w / 2 : 0, y = L.side === 'T' ? L.h / 2 : L.side === 'B' ? -L.h / 2 : 0, a = t.pointAt(L.i - 12, x, y), q = t.pointAt(L.i, x, y);
           s.pos.copy(a); s.prevPos.copy(a); s.vel.subVectors(q, a).normalize().scale(90); s.quat.setAxisAngle(0, 1, 0, Math.atan2(q.x - a.x, q.z - a.z)); s.prevQuat.copy(s.quat); s.ang.set(0, 0, 0); s.invuln = 0; s.shield = 0; me.safe.copy(a); __game.rig.snap = true; }""", L)
         page.evaluate(STEP, 1); vis = page.evaluate("() => __game.br.view.gates[0].b.visible"); check(vis, 'the laser gate is drawn while it is on'); shot(page, 'v14-45-laser-gate-on', 6)
         hb = page.evaluate("() => __game.br.round.player.ship.hull")
-        hit = page.evaluate("() => { const b = __game.br, r = b.round; let hit = false; for (let k = 0; k < 120 && !hit; k++) { r.step(1 / 120, null); hit = r.events.some(e => e.type === 'laserHit'); b.events(r, false); } return { hit, hull: r.player.ship.hull }; }")
+        hit = page.evaluate("() => { const b = __game.br, r = b.round, c = { pitch: 0, yaw: 0, roll: 0, thrust: true, boost: false, brake: false, drift: false, fire: false, shield: false }; let hit = false; for (let k = 0; k < 120 && !hit; k++) { r.step(1 / 120, c); hit = r.events.some(e => e.type === 'laserHit'); b.events(r, false); } return { hit, hull: r.player.ship.hull }; }")
         check(hit['hit'] and abs(hb - hit['hull'] - 16) < 0.01, f'flying through the gate\'s half while it is on costs 16 hull ({hb:.0f} -> {hit["hull"]:.0f})'); shot(page, 'v14-46-laser-hit', 2)
         off = page.evaluate("(L) => { const r = __game.br.round, A = r.arena; const T = Math.ceil((r.time + L.phase) / L.period) * L.period - L.phase + L.on + 0.3; while (r.time < T) { r.step(1 / 120, null); __game.br.events(r, false); } return A.laserOn(A.lasers[0], r.time); }", L)
         page.evaluate(FRAMES, 2); vis2 = page.evaluate("() => __game.br.view.gates[0].b.visible"); check(not off and not vis2, 'and it goes off with the clock')

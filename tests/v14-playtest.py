@@ -35,6 +35,8 @@ def shot(page, name, frames=3):
     page.screenshot(path=str(out / f'{name}.png'), timeout=600000); print('shot', name, json.dumps(page.evaluate(ST)), flush=True)
 def tap(page, sel):
     page.wait_for_selector(sel, state='attached', timeout=60000); page.eval_on_selector(sel, "e => { if (!e.closest('.actbar')) e.scrollIntoView({ block: 'center' }); }"); page.click(sel, force=True)
+# (presets: Foundry Trench is drawn from fewer, larger meshes than Neon Spire's instanced city: a view between its towers
+# takes about 30 draw calls where the city takes 100 or more)
 # step the frozen round by hand (the game's clock is stopped, the effects keep running) and hand the events to the game
 STEP = "(n) => { const b = __game.br, r = b.round; for (let k = 0; k < n; k++) { r.step(1 / 120, b.frozenCtrl || null); b.events(r, false); } return r.time; }"
 # a duel in the open, high over the street grid: the player at P facing Q, the rival `id` at Q facing the player
@@ -121,7 +123,7 @@ with sync_playwright() as pw:
             page.wait_for_function("() => __game.state === 'brPlay'", timeout=300000)
             page.evaluate("() => { const r = __game.br.round; while (r.state === 'countdown') r.step(1 / 120, null); for (let k = 0; k < 120 * 25; k++) r.step(1 / 120, null); __game.br.events(r, true); }")
             page.evaluate(FRAMES, 12); glerr = page.evaluate("() => __game.gfx.gl.getError()")
-            draws = page.evaluate("() => __game.gfx.stats.draws"); name = page.evaluate("() => __game.br.round.arena.name"); check(draws > 50 and glerr == 0 and len(errors) == n0, f'{name}, {q}: drawn ({draws} draws), WebGL error {glerr}, page errors {len(errors) - n0}'); shot(page, f'v14-30-preset-{arena}-{q}')
+            draws = page.evaluate("() => __game.gfx.stats.draws"); name = page.evaluate("() => __game.br.round.arena.name"); check(draws > (50 if arena == 'spire' else 15) and glerr == 0 and len(errors) == n0, f'{name}, {q}: drawn ({draws} draws), WebGL error {glerr}, page errors {len(errors) - n0}'); shot(page, f'v14-30-preset-{arena}-{q}')
             page.close()
     if scenario in ('pad', 'all'):
         page = ctx.new_page(); watch(page, 'pad'); page.set_default_timeout(600000)

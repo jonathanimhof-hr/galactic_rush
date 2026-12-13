@@ -16,9 +16,9 @@ const STATS_KEY = 'galactic-rush.v14.br'; // V14's own key (V13's statistics are
 const LEVEL_IDS = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.', pro: 'Steadier aim, some evasion.', ace: 'Leads its shots, dodges, uses cover.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };
-// the arenas offered: Neon Spire now, more prepared (a definition in src/br/arena.js makes one playable)
+// the arenas offered (a definition in src/br/arena.js makes one playable): Neon Spire (V13) and Foundry Trench (V14)
 const MAPS = [{ id: 'spire', name: 'Neon Spire', sub: 'Mega City', text: 'A free 2 km arena between the towers, highways and megastructures of the megacity.' },
-  { id: null, name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'Coming soon.' }, { id: null, name: 'Pelagos', sub: 'Ocean World', text: 'Coming soon.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
+  { id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'A 2 km arena over an orbital foundry: the slot canyon, the rim deck, stacks and cooling towers, laser gates.' }, { id: null, name: 'Pelagos', sub: 'Ocean World', text: 'Coming soon.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
 export const BR_CONTROLS = [
   ['Thrust (hold)', 'R', 'RT'], ['Boost (thrust of its own)', 'Space', 'A'], ['Pitch / turn', 'W A S D or arrows', 'Left stick'], ['Roll', 'Q E', 'Right stick'],
   ['Brake (slow reverse)', 'X', 'LT'], ['Drift', 'Shift', 'LB'], ['Fire (hold)', 'J or left mouse', 'X or RB'], ['Shield', 'K', 'Y'],
@@ -81,8 +81,9 @@ export class BattleRoyale {
       <div class="actbar"><div class="row"><button class="btn primary" data-act="br" data-arg="mapOk">Choose your ship</button><button class="btn" data-act="back" data-arg="brmap">Back</button></div></div></div>`, 'scrim', false);
     const f = this.g.ui.root.querySelector('.card[aria-pressed="true"]') || this.g.ui.root.querySelector('.btn.primary'); if (f) f.focus({ preventScroll: true });
     // the arena's map on its card (the arena is built once, the first time it is needed)
-    requestAnimationFrame(() => { const c = this.g.ui.root.querySelector('canvas[data-brmap]'); if (!c) return; const A = getArena(c.dataset.brmap), m = this.hud.base(A, 200), x = c.getContext('2d');
-      x.fillStyle = '#05070b'; x.fillRect(0, 0, 320, 200); x.drawImage(m, 60, 0); });
+    const cards = [...this.g.ui.root.querySelectorAll('canvas[data-brmap]')], draw = () => { const c = cards.shift(); if (!c || !c.isConnected) return; const A = getArena(c.dataset.brmap), m = this.hud.base(A, 200), x = c.getContext('2d');
+      x.fillStyle = '#05070b'; x.fillRect(0, 0, 320, 200); x.drawImage(m, 60, 0); requestAnimationFrame(draw); };
+    requestAnimationFrame(draw); // one card per frame (an arena is built the first time it is needed)
   }
   diffScreen() {
     if (this.round) this.leaveRound();
@@ -128,7 +129,7 @@ export class BattleRoyale {
     g.fx.clear(); this.flashes.length = 0; this.sighted.clear(); this.lastSeen.clear(); this.hud.feed.length = 0;
     this.scene = g.scene = { kind: 'br', round, view, rv, arena, course: { cull: (cam, dt) => view.cull(cam, dt) } };
     this.acc = 0; this.focus = round.player; this.spectating = false; this.endT = -1; this.helpT = 7; this.camMode = g.settings.cam || 'chase'; g.rig.snap = true; g.rig.trauma = 0;
-    g.state = 'brPlay'; g.input.capture = true; g.ui.hide(); g.ui.clearMessages(); g.hud.show(false); this.hud.show(true); g.audio.music('race'); g.audio.setEnv('city');
+    g.state = 'brPlay'; g.input.capture = true; g.ui.hide(); g.ui.clearMessages(); g.hud.show(false); this.hud.show(true); g.audio.music('race'); g.audio.setEnv(arena.deck ? 'trench' : 'city');
     this.stats.lastDiff = this.sel.diff; saveBRStats(this.stats);
     g.ui.root.innerHTML = `<div class="brhelp"><div class="big">HOLD R TO THRUST</div>${BR_CONTROLS.slice(0, 7).map(([a, k, p]) => `<div class="key"><span>${a}</span><span><kbd>${k}</kbd> · <kbd style="color:var(--cyan)">${p}</kbd></span></div>`).join('')}</div>`;
   }

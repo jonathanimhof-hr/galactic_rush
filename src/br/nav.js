@@ -5,6 +5,8 @@
 // grid shows a clear line. The grid is coarse and cautious on purpose: it is for planning only. What a pilot may see
 // or shoot at is decided by exact lines of sight against the collision world, and the last metres are flown with
 // feelers against that same world (src/br/ai.js).
+// V14 (Foundry Trench): the grid's layers start at the deck (plus the ship's margin), and everything below the deck is
+// blocked: below it there is only the trench, which the pilots fly along the race's line (src/br/arena.js: route).
 import { Vec3 } from '../math.js';
 
 const CS = 22, CH = 20, PAD = 3.0;
@@ -13,7 +15,7 @@ export class NavGrid {
   constructor(arena) {
     const b = arena.bounds, lay = arena.layout, gx = lay ? lay.x0 - CS / 2 : b.minX, gz = lay ? lay.z0 - CS / 2 : b.minZ;
     this.cs = CS; this.ch = CH; this.b = b;
-    this.x0 = gx + CS * Math.floor((b.minX - gx) / CS); this.z0 = gz + CS * Math.floor((b.minZ - gz) / CS); this.y0 = b.y0;
+    const deck = arena.def.deck; this.x0 = gx + CS * Math.floor((b.minX - gx) / CS); this.z0 = gz + CS * Math.floor((b.minZ - gz) / CS); this.y0 = deck != null ? deck + PAD - CH * Math.ceil((deck + PAD - b.y0) / CH) : b.y0;
     this.nx = Math.ceil((b.maxX - this.x0) / CS); this.nz = Math.ceil((b.maxZ - this.z0) / CS); this.ny = Math.ceil((b.y1 - b.y0) / CH);
     const N = this.n = this.nx * this.ny * this.nz, occ = this.occ = new Uint8Array(N);
     // solid geometry
@@ -22,6 +24,8 @@ export class NavGrid {
         for (let v = 0; v < 9; v += 3) { const lx = T[t * 9 + v] * I.sx, ly = T[t * 9 + v + 1] * I.sy, lz = T[t * 9 + v + 2] * I.sz, wx = I.x + lx * c + lz * s, wy = I.y + ly, wz = I.z - lx * s + lz * c;
           if (wx < x0) x0 = wx; if (wx > x1) x1 = wx; if (wy < y0) y0 = wy; if (wy > y1) y1 = wy; if (wz < z0) z0 = wz; if (wz > z1) z1 = wz; }
         this.mark(x0 - PAD, y0 - PAD, z0 - PAD, x1 + PAD, y1 + PAD, z1 + PAD, 1); } }
+    // below the deck (Foundry Trench): not open air
+    if (deck != null) { const jTop = Math.round((deck + PAD - this.y0) / CH); for (let k = 0; k < this.nz; k++) for (let j = 0; j < jTop; j++) { const o = (k * this.ny + j) * this.nx; for (let i = 0; i < this.nx; i++) occ[o + i] = 1; } }
     // traffic: the lanes' tubes
     for (const L of arena.lanes) { const V = L.V, a0 = L.ax ? this.z0 : this.x0, a1 = a0 + (L.ax ? this.nz : this.nx) * CS, w = V.hx + PAD + 2;
       if (L.ax) this.mark(L.line - w, L.y + V.y0 - PAD - 2, a0, L.line + w, L.y + V.y1 + PAD + 2, a1, 2); else this.mark(a0, L.y + V.y0 - PAD - 2, L.line - w, a1, L.y + V.y1 + PAD + 2, L.line + w, 2); }

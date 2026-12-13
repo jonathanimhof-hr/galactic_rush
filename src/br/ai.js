@@ -3,7 +3,8 @@
 // controls (it returns a control set like the keyboard does), the same cannon, heat, shield and rules. It knows of an
 // opponent only what it has seen in a free line of sight (or where a hit just came from), acts on it after its
 // reaction time, and aims with an error. There is no rubber-banding and nothing depends on the player.
-//   - Navigation: A* on the arena's coarse grid (src/br/nav.js) for the way; for the next metres, feelers against the
+//   - Navigation: A* on the arena's coarse grid (src/br/nav.js) for the way (V14, Foundry Trench: into, out of and along
+//     the trench by the race's line, src/br/arena.js: route); for the next metres, feelers against the
 //     exact collision world and the traffic (arena.tube: the room a ship has along a line). A pilot never flies faster
 //     than it can stop in the room it has ahead, turns only toward headings with enough room for its speed, and picks
 //     the freest heading near the one it wants when that one is blocked.
@@ -111,7 +112,7 @@ export class CombatAI {
     const was = this.mode; this.mode = mode;
     // goals
     let gx = this.goal.x, gy = this.goal.y, gz = this.goal.z, key = mode;
-    if (mode === 'zone') { const dx = p.x - z.tx, dz = p.z - z.tz, d = Math.hypot(dx, dz) || 1, rr = Math.min(d, Math.max(0, z.tr * 0.45)); gx = z.tx + dx / d * rr; gz = z.tz + dz / d * rr; gy = clamp(p.y, b.y0 + 70, b.y1 - 70); key = 'zone' + z.stage + (z.shrinking ? 's' : ''); }
+    if (mode === 'zone') { const dx = p.x - z.tx, dz = p.z - z.tz, d = Math.hypot(dx, dz) || 1, rr = Math.min(d, Math.max(0, z.tr * 0.45)); gx = z.tx + dx / d * rr; gz = z.tz + dz / d * rr; gy = clamp(p.y, b.yAir + 70, b.y1 - 70); key = 'zone' + z.stage + (z.shrinking ? 's' : ''); }
     else if (mode === 'hunt') { gx = tm.pos.x + tm.vel.x * 0.8; gy = tm.pos.y + tm.vel.y * 0.8; gz = tm.pos.z + tm.vel.z * 0.8; key = 'hunt' + tm.o.id + ':' + Math.round(tm.t * 2);
       if (p.distSq(tm.pos) < 60 * 60 || !this.inZone(tm.pos, -30)) { tm.t = -99; this.mode = 'patrol'; key = ''; } } // been there and nobody home, or it is out in the zone's field
     else if (mode === 'cell') { gx = this.cell.p.x; gy = this.cell.p.y; gz = this.cell.p.z; key = 'cell' + this.cell.k; }
@@ -120,18 +121,26 @@ export class CombatAI {
       if (was !== 'patrol' || !this.path || this.pi >= this.path.length || p.distSq(this.goal) < 50 * 50 || !this.inZone(this.goal, 30)) { this.patrolN++; key = 'patrol' + this.patrolN; const g = this.patrolGoal(); gx = g.x; gy = g.y; gz = g.z; } }
     const replan = key !== this.goalKey || t - this.pathT > 3.5 || this.blockT > 1;
     this.goal.set(gx, gy, gz); this.goalKey = key;
-    if (replan && this.mode !== 'engage') { this.path = nav.path(p.x, p.y, p.z, gx, gy, gz); this.pi = 0; this.pathT = t; this.blockT = 0; }
+    if (replan && this.mode !== 'engage') { this.path = rd.arena.route(p.x, p.y, p.z, gx, gy, gz); this.pi = 0; this.pathT = t; this.blockT = 0; }
   }
   inZone(q, pad = 0) { const z = this.round.zone; return z.tr <= 0 ? true : Math.hypot(q.x - z.tx, q.z - z.tz) < Math.max(20, z.tr - pad); }
   patrolGoal() { // somewhere open inside the zone to come, not too near and not too far
     const nav = this.round.arena.nav, p = this.r.ship.pos, b = this.round.arena.bounds; let best = null, bs = -1e9;
+    if (this.round.arena.deck && this.rng() < 0.3) { const g = this.trenchSpot(p, 120, 450); if (g) return g; } // Foundry Trench: now and then a stretch of the trench
     for (let k = 0; k < 14; k++) { const g = nav.centre(nav.open[Math.floor(this.rng() * nav.open.length)], T1); if (!this.inZone(g, 40) || !this.round.arena.inField(g.x, g.y, g.z, 70)) continue;
-      const d = g.dist(p), sc = -Math.abs(d - 420) / 420 - Math.abs(g.y - (b.y0 + b.y1) / 2 - 20) / 700 + this.rng() * 0.3; if (sc > bs) { bs = sc; best = T2.copy(g); } }
-    if (!best) { const z = this.round.zone, id = nav.nearest(z.tx, clamp(p.y, b.y0 + 60, b.y1 - 60), z.tz); best = id >= 0 ? nav.centre(id, T2) : T2.copy(p); }
+      const d = g.dist(p), sc = -Math.abs(d - 420) / 420 - Math.abs(g.y - (b.yAir + b.y1) / 2 - 20) / 700 + this.rng() * 0.3; if (sc > bs) { bs = sc; best = T2.copy(g); } }
+    if (!best) { const z = this.round.zone, id = nav.nearest(z.tx, clamp(p.y, b.yAir + 60, b.y1 - 60), z.tz); best = id >= 0 ? nav.centre(id, T2) : T2.copy(p); }
     return best;
+  }
+  // a point on the race's line in the trench, between near and far metres away and inside the zone (null: none found)
+  trenchSpot(p, near, far) {
+    const A = this.round.arena, t = A.track;
+    for (let k = 0; k < 12; k++) { const i = Math.floor(this.rng() * t.N), q = t.pointAt(i, t.lineX[i], t.lineY[i], T3), d = q.dist(p); if (d < near || d > far || !this.inZone(q, 40)) continue; return T2.copy(q); }
+    return null;
   }
   findCover(tm) { // a place nearby, inside the zone, that the threat's position has no line to
     const rd = this.round, nav = rd.arena.nav, p = this.r.ship.pos, th = tm.pos, W = rd.arena.world; let best = null, bd = 1e9;
+    if (rd.arena.deck) { const g = this.trenchSpot(p, 30, 260); if (g && !W.clear(g.x, g.y, g.z, th.x, th.y, th.z)) return g.clone(); } // Foundry Trench: down into the trench
     for (let k = 0; k < 40; k++) { const a = this.rng() * 6.283, rr = 60 + this.rng() * 220, x = p.x + Math.cos(a) * rr, z = p.z + Math.sin(a) * rr, y = p.y + this.rng.range(-70, 70), id = nav.nearest(x, y, z); if (id < 0) continue;
       const g = nav.centre(id, T1); if (!this.inZone(g, 30) || !rd.arena.inField(g.x, g.y, g.z, 60) || W.clear(g.x, g.y, g.z, th.x, th.y, th.z)) continue;
       const d = g.dist(p) + (g.dist(th) < 120 ? 300 : 0); if (d < bd) { bd = d; best = T2.copy(g); } }
@@ -244,7 +253,7 @@ export class CombatAI {
     }
     if (this.dodgeT > 0) { this.dodgeT -= dt; D.copy(this.dodge); aiming = false; ff = false; hover = false; goalDist = 0; vDes = top; wantBoost = L.dodge > 0.4; }
     // the field's edge: turn back in before it
-    if (me.edge < 70) { const k = clamp((70 - me.edge) / 70, 0, 1.5); T1.set(b.cx - p.x, (b.y0 + b.y1) / 2 - p.y, b.cz - p.z); const ax = Math.min(p.x - b.minX, b.maxX - p.x), ay = Math.min(p.y - b.y0, b.y1 - p.y), az = Math.min(p.z - b.minZ, b.maxZ - p.z);
+    if (me.edge < 70) { const k = clamp((70 - me.edge) / 70, 0, 1.5); T1.set(b.cx - p.x, (b.yAir + b.y1) / 2 - p.y, b.cz - p.z); const ax = Math.min(p.x - b.minX, b.maxX - p.x), ay = Math.min(p.y - b.yAir, b.y1 - p.y), az = Math.min(p.z - b.minZ, b.maxZ - p.z);
       if (ax > 70) T1.x = 0; if (ay > 70) T1.y = 0; if (az > 70) T1.z = 0; if (T1.lenSq() > 1e-6) { T1.normalize(); D.addScaled(T1, k * 1.5).normalize(); if (k > 0.5) { aiming = false; goalDist = 0; hover = false; vDes = Math.max(vDes, 60); } } }
     // the zone's wall: turn back in before it (where the ship will be in a moment counts)
     const z = rd.zone;

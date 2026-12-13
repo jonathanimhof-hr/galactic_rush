@@ -69,7 +69,8 @@ export class Input {
 // V13: the same again one version on. V13 saves under 'galactic-rush.v13' and never writes to V12's key; what V12 has
 // saved is copied over once on V13's first start (src/savekeys.js, which also gives the career, the account data and the
 // multiplayer settings V13 names of their own). Without a V12 save, the V1-V11 save is copied as before.
-const KEY = 'galactic-rush.v13', LEGACY_KEY = 'galactic-rush.v1';
+// V14: and once more. V14 saves under 'galactic-rush.v14'; src/savekeys.js copies what V13 (else V12) saved there once.
+const KEY = 'galactic-rush.v14', LEGACY_KEY = 'galactic-rush.v1';
 let slot = null; // null: the guest save
 export function useSaveSlot(key) { const prev = slot; slot = key || null; return prev; }
 export function loadSave() {

@@ -18,7 +18,7 @@ const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };
 // the arenas offered (a definition in src/br/arena.js makes one playable): Neon Spire (V13) and Foundry Trench (V14)
 const MAPS = [{ id: 'spire', name: 'Neon Spire', sub: 'Mega City', text: 'A free 2 km arena between the towers, highways and megastructures of the megacity.' },
-  { id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'A 2 km arena over an orbital foundry: the slot canyon, the rim deck, stacks and cooling towers, laser gates.' }, { id: null, name: 'Pelagos', sub: 'Ocean World', text: 'Coming soon.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
+  { id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'A 2 km arena on an orbital foundry station: the slot canyon, smelters, tank farms, stacks and cooling towers, laser gates.' }, { id: null, name: 'Pelagos', sub: 'Ocean World', text: 'Coming soon.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
 export const BR_CONTROLS = [
   ['Thrust (hold)', 'R', 'RT'], ['Boost (thrust of its own)', 'Space', 'A'], ['Pitch / turn', 'W A S D or arrows', 'Left stick'], ['Roll', 'Q E', 'Right stick'],
   ['Brake (slow reverse)', 'X', 'LT'], ['Drift', 'Shift', 'LB'], ['Fire (hold)', 'J or left mouse', 'X or RB'], ['Shield', 'K', 'Y'],

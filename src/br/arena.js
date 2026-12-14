@@ -9,13 +9,17 @@
 // V14 — Foundry Trench: the course's geometry comes from trenchGeometry(), the same pure function the race's scene is
 // built from, so the trench (walls, machinery, floor plates, the slag below them), the rim deck with everything standing
 // on it, the catwalks, the armoured spans, the floodlights and the foundry's stacks, cooling towers and halls all collide
-// where they are drawn. The foundry floats in orbit: beyond the rim deck there is nothing below deck level, so there the
-// field's floor is an energy floor at the deck's height (the trench itself goes down to its own floor). The laser gates
-// switch with the round's clock; the patrol craft and the haulers are traffic on the round's clock (trench.js: foundryPaths).
+// where they are drawn. Around them the arena stands on the whole orbital station (foundrygen.js): one platform deck
+// under the field and 650 m beyond it, with the trench cut out of it, roads and industrial blocks of instanced modules
+// (halls, stacks, furnaces, tanks, silos, cooling towers, pipe racks, cranes, yards, radiators, pads, masts, towers),
+// plinths under the race's own big structures and a skirt down the rim deck's edge, all collided with from the very
+// geometry that is drawn. The field's floor is that deck (the trench goes down to its own floor). The laser gates switch
+// with the round's clock; the patrol craft and the haulers are traffic on the round's clock (trench.js: foundryPaths).
 import { Vec3, Quat, makeRng, clamp } from '../math.js';
 import { getTrack } from '../sim/tracks.js';
 import { cityLayout, cityModule, ARCH } from '../render/courses/citygen.js';
 import { trenchGeometry, foundryPaths, rimOut, TRENCH_DEPTH } from '../render/courses/trench.js';
+import { foundryLayout, platformGeometry, stripGreebles, FMOD, DECK_TOP } from '../render/courses/foundrygen.js';
 import { buildPatrol, buildHauler } from '../render/props.js';
 import { Geo, QX, QY, QZ, DET } from '../render/geo.js';
 import { World, meshFromGeo } from './collide.js';
@@ -41,12 +45,12 @@ export const ARENAS = {
     zone: { finalRadius: 150, margin: 180 },
   },
   foundry: {
-    id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', track: 'foundry', theme: 'foundry', ground: 18,
-    // the volume: centred on the course's extent (x -1050..0, z -135..1250), 2000 m x 2000 m; the rim deck's surface lies
-    // between y 17.64 and 18.0 (measured: tests/v14-foundry-audit.mjs), so the field's floor beside the trench (deck) is at
-    // 17.6, just under it; the trench's floor goes down to y -140 (floor: below it), and the ceiling at 280 keeps the two
-    // haulers (lowest point 290.9 m) out of the field
-    centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: 17.6,
+    id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', track: 'foundry', theme: 'foundry', ground: 17,
+    // the volume: centred on the course's extent (x -1050..0, z -135..1250), 2000 m x 2000 m; the station's platform deck
+    // is at y 17.0 (foundrygen.js: DECK_TOP; the race's rim deck, 17.64-18.0, sits on it), so the field's floor beside the
+    // trench (deck) is at 16.9, just under it; the trench's floor goes down to y -140 (floor: below it), and the ceiling at
+    // 280 keeps the two haulers (lowest point 290.9 m) out of the field
+    centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: DECK_TOP - 0.1,
     pickups: { seed: 5527, energy: 14, shield: 5, spacing: 230, clearance: 14 },
     spawns: { radius: 700, heights: [70, 170, 110, 220, 60, 140], clearance: 30 },
     zone: { finalRadius: 150, margin: 180 },
@@ -180,9 +184,19 @@ class Arena {
     // it, catwalks), the spans, the floodlights, the slag under the floor plates, the foundry's stacks, towers and halls
     const G = this.foundry = trenchGeometry(t); this.buildings = [];
     const add = (geo, kind, k) => { if (!geo.i.length) return; const I = world.add(meshFromGeo(geo.build()), 0, 0, 0, 0, 1, 1, 1, { kind, k }); if (I) this.buildings.push(I); };
-    for (const [k, v] of G.ch.m) add(v.geo, v.key === 'rim' ? 'deck' : v.key === 'wall' ? 'trench' : 'lit', k);
+    const strip = stripGreebles(G.bits, t); // the race's greebles on the rim deck within QUAY of the trench (beyond it the station's blocks stand)
+    for (const [k, v] of G.ch.m) add(strip.get(v.geo) || v.geo, v.key === 'rim' ? 'deck' : v.key === 'wall' ? 'trench' : 'lit', k);
     for (const [k, v] of G.spans.m) add(v.geo, 'span', k);
     add(G.big, 'foundry', 'big'); add(G.bigLit, 'foundry', 'bigLit'); add(G.lampG, 'lamp', 'lamps'); add(G.lava, 'slag', 'lava');
+    // the station around the course (foundrygen.js): the platform's deck tiles within reach, the rim's skirt, the plinths,
+    // and every module placed within reach, from the same unit meshes the renderer instances
+    const lay = this.flay = foundryLayout(t, G, b, M), pg = this.fplat = platformGeometry(t, G, lay, b, M);
+    for (const tl of pg.tiles) if (tl.solid) add(tl.geo, 'deck', 'tile' + tl.key);
+    add(pg.skirt, 'deck', 'skirt'); add(pg.plinth, 'foundry', 'plinth');
+    const mods = this.fmeshes = new Map(); this.modules = [];
+    for (const e of lay.L) { if (e[9] !== 0) continue; const [k, x, y, z, w, h, d, yaw] = e;
+      if (!mods.has(k)) { const g = new Geo(); FMOD[k].b(g, false); mods.set(k, meshFromGeo(g.build())); }
+      const I = world.add(mods.get(k), x, y, z, yaw, w, h, d, { kind: 'module', k, e }); if (I) { this.buildings.push(I); this.modules.push(I); } }
     this.structures = buildStructures(t, { arch: true, lasers: true });
     for (const s of this.structures) if (s.solid) world.add(meshFromGeo(s.geo), 0, 0, 0, 0, 1, 1, 1, { kind: s.kind, k: s.key });
     this.podLanes = []; this.lanes = [];

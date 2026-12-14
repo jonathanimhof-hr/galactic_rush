@@ -57,15 +57,17 @@ export function trenchGeometry(t) {
     for (let i = c; i < i1; i += 3) { const q = fq(t, i), p = P(t, i + 1, s * (t.w[t.wrapIdx(i)] + 1.6), t.h[t.wrapIdx(i)] + 0.5);
       g.mat(0.4, 0.5, 0, 0).at(p.x, p.y, p.z, q).box(3.2, 1, t.D * 3, (Math.floor(i / 3) % 2) ? [0.9, 0.62, 0.08, 0] : [0.08, 0.08, 0.09, 0]); }
   }
+  const bits = []; // V14: every greeble's place and its triangles in its chunk (the arena keeps only those near the trench)
   for (let k = 0; k < 1400; k++) {
     const i = Math.floor(rng() * N), s = rng() < 0.5 ? -1 : 1, lim = out(i, s); if (lim < 16) continue;
     const x = s * (t.w[i] + 6 + rng() * (lim - 8)), tall = rng() < 0.1, hh = tall ? 12 + rng() * 40 : 1.5 + rng() * 6, q = fq(t, i), p = P(t, i, x, t.h[i] + hh / 2);
-    const g = ch.get(i, 'rim'), kind = rng();
+    const g = ch.get(i, 'rim'), kind = rng(), bit = { i, lat: x, x: p.x, z: p.z, g, t0: g.i.length }; bits.push(bit);
     if (tall || kind < 0.45) g.mat(0.5, 0.55, 1, DET.struct).at(p.x, p.y, p.z, q).bbox(3 + rng() * 12, hh, 3 + rng() * 14, 0.6, STEEL[k % 5]);
     else if (kind < 0.7) { const r = 1.5 + rng() * 4; g.mat(0.7, 0.4, 1, DET.struct).at(p.x, t.pointAt(i, x, t.h[i]).y + r, p.z, q.clone().multiply(QY(90))).cyl(r, r, 6 + rng() * 14, 16, [0.42, 0.4, 0.36, 0]); }
     else if (kind < 0.85) { const r = 2 + rng() * 3, hgt = 6 + rng() * 10, b = t.pointAt(i, x, t.h[i] + hgt / 2); g.mat(0.6, 0.5, 1, DET.struct).at(b.x, b.y, b.z, QX(-90)).cyl(r, r * 0.8, hgt, 14, [0.3, 0.29, 0.28, 0]); }
     else { for (let v = 0; v < 4; v++) { const b = t.pointAt(i + v, x, t.h[i] + 0.8); g.mat(0.8, 0.4, 0, 0).at(b.x, b.y, b.z, q).bbox(2.4, 1.6, 2.4, 0.3, [0.18, 0.18, 0.19, 0]); } }
-    if (tall) { const lp = P(t, i, x, t.h[i] + hh + 0.8); ch.get(i, 'lit').mat(0, 0.4, 6, 0).at(lp.x, lp.y, lp.z).box(1, 1, 1, [1, 0.15, 0.1, 1]); }
+    bit.t1 = g.i.length;
+    if (tall) { const lp = P(t, i, x, t.h[i] + hh + 0.8), lg = ch.get(i, 'lit'); bit.lg = lg; bit.l0 = lg.i.length; lg.mat(0, 0.4, 6, 0).at(lp.x, lp.y, lp.z).box(1, 1, 1, [1, 0.15, 0.1, 1]); bit.l1 = lg.i.length; }
   }
   // catwalk bridges above the rim (outside the corridor)
   for (let i = 40; i < N; i += 90) {
@@ -104,7 +106,7 @@ export function trenchGeometry(t) {
     const d = new Vec3().copy(Nn).scale(-0.82).addScaled(B, -s * 0.57).normalize(), zA = d.clone().scale(-1), xA = new Vec3().crossVectors(Nn, zA).normalize(), yA = new Vec3().crossVectors(zA, xA);
     lampG.mat(0.7, 0.4, 1, DET.struct).at(p.x, p.y, p.z, fq(t, i)).bbox(2.4, 1.2, 1.6, 0.2, [0.22, 0.22, 0.24, 0]).mat(0, 0.4, 6, 0).at(p.x + d.x * 0.7, p.y + d.y * 0.7, p.z + d.z * 0.7).box(1.4, 0.4, 1.4, [1, 0.75, 0.45, 1]);
     cones.push({ pos: p.clone().addScaled(d, 0.8), quat: new Quat().fromBasis(xA, yA, zA), sz: 2 * h + 18, br: 2 * h + 20 }); }
-  return { ch, lava, big, bigLit, stacks, shapes, spans, lampG, cones, minX, maxX, minZ, maxZ };
+  return { ch, lava, big, bigLit, stacks, shapes, spans, lampG, cones, bits, minX, maxX, minZ, maxZ };
 }
 // the movers above the foundry (cx, cz: the middle of the course's extent): two haulers on straight lines and a patrol
 // craft circling at 160 m; each a function of the clock only (time -> position p and orientation q)
@@ -114,7 +116,11 @@ export const foundryPaths = (cx, cz) => ({ hauler1: linePath(cx - 2600, 420, cz 
 export function buildTrench(gfx, t) {
   const G = trenchGeometry(t), N = t.N, ch = G.ch, items = [], { stacks, minX, maxX, minZ, maxZ } = G, DEPTH = TRENCH_DEPTH;
   items.push({ mesh: gfx.mesh(G.lava.build()), prog: 'unlit', mode: 3, intensity: 3.2, color: [1, 1, 1, 1], visible: true });
-  items.push(...ch.items(gfx, 'wall', { cast: true, maxDist: 2600, prog: 'pbrStruct' }), ...ch.items(gfx, 'rim', { cast: true, maxDist: 4200, prog: 'pbrStruct' }), ...ch.items(gfx, 'lit', { maxDist: 3000, prog: 'pbrStruct' }));
+  const wallIt = ch.items(gfx, 'wall', { cast: true, maxDist: 2600, prog: 'pbrStruct' }), rimIt = ch.items(gfx, 'rim', { cast: true, maxDist: 4200, prog: 'pbrStruct' }), litIt = ch.items(gfx, 'lit', { maxDist: 3000, prog: 'pbrStruct' });
+  items.push(...wallIt, ...rimIt, ...litIt);
+  // V14: which geometry each rim and lit chunk item was drawn from (the arena redraws them without the far greebles)
+  const chunkGeo = new Map(), geosOf = key => [...ch.m.values()].filter(v => v.key === key && v.geo.i.length).map(v => v.geo);
+  geosOf('rim').forEach((g, k) => chunkGeo.set(rimIt[k], g)); geosOf('lit').forEach((g, k) => chunkGeo.set(litIt[k], g));
   items.push({ mesh: gfx.mesh(G.big.build()), visible: true, prog: 'pbrStruct' }, { mesh: gfx.mesh(G.bigLit.build()), visible: true, prog: 'pbrStruct' });
   // holo boards on the rim facing the trench
   const quad = gfx.mesh(new Geo().box(1, 1, 0.001, [1, 1, 1, 1]).build());
@@ -151,7 +157,7 @@ export function buildTrench(gfx, t) {
   // which the arena draws itself from its own data; and the foundry's life (movers, the capital ship, smoke from the
   // stacks), with the movers on the round's clock (the patrol craft is the arena's traffic and collides where it is drawn)
   const corridor = new Set([...hex.items, ...gt.items, ...pk.items, ...hz.items, ...rg.items]);
-  const parts = { keep: items.filter(it => !corridor.has(it)), haze: null };
+  const parts = { keep: items.filter(it => !corridor.has(it)), haze: null, chunkGeo, bits: G.bits };
   const ambient = (dt, time, fx, cam, roundTime) => { mv.update(dt, roundTime ?? time, fx); cap.update(gfx, cam, time, fx);
     if ((smokeT -= dt) < 0) { smokeT = 0.08; for (const s of stacks) if (s.dist(cam.pos) < 2600 && Math.random() < 0.35) fx.spawn(s.x + (Math.random() - 0.5) * 20, s.y, s.z + (Math.random() - 0.5) * 20, 6, 10 + Math.random() * 6, 3, 9, 30, 110, 0.09, 0.075, 0.07, 0.55, false, 0.05); } };
   return { items, env, parts, ambient, hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),

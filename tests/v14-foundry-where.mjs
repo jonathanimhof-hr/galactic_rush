@@ -1,6 +1,7 @@
 // GALACTIC RUSH V14 — Battle Royale on Foundry Trench: where the AI pilots fly. Rounds flown by the AI alone (six pilots
 // of one level); every half second of the fight (not the countdown), every ship still flying is sampled: in the trench or
-// not, low over the deck, over the energy floor, its height; plus laser gate hits, hard hits and hits on the traffic.
+// not, low over the station, over the station's blocks beyond the rim deck, its height; plus laser gate hits, hard hits
+// and hits on the traffic.
 // Usage: node tests/v14-foundry-where.mjs [level] [rounds] [seed]   (default: pro 3 77)
 import { getArena } from '../src/br/arena.js';
 import { BattleRound } from '../src/br/round.js';
@@ -21,5 +22,5 @@ for (let k = 0; k < n; k++) {
   tot.rounds++; tot.dur += rd.time; console.log(`round ${k}: ${(rd.time / 60).toFixed(2)} min, causes`, rd.results().map(r => r.outCause).join(','));
 }
 const s = tot.alt.sort((a, b) => a - b), q = f => s[Math.floor(f * (s.length - 1))].toFixed(0);
-console.log(`${level}: samples ${tot.samples}, in trench ${(100 * tot.trench / tot.samples).toFixed(1)} %, entries ${tot.trenchEntries}, below 60 m outside ${(100 * tot.lowDeck / tot.samples).toFixed(1)} %, over the void ${(100 * tot.overVoid / tot.samples).toFixed(1)} %, on the energy floor ${tot.floorHold}`);
+console.log(`${level}: samples ${tot.samples}, in trench ${(100 * tot.trench / tot.samples).toFixed(1)} %, entries ${tot.trenchEntries}, below 60 m outside ${(100 * tot.lowDeck / tot.samples).toFixed(1)} %, over the station's blocks beyond the rim deck ${(100 * tot.overVoid / tot.samples).toFixed(1)} %`);
 console.log(`altitude 10/50/90 %: ${q(0.1)} / ${q(0.5)} / ${q(0.9)}; laser hits ${tot.laser}, hard wall hits ${tot.hard}, traffic hits ${tot.flyer}`);

@@ -282,11 +282,11 @@ class Arena {
     // race gives them at the round's time
     for (const m of cap.moving) {
       if (m.kind === 'bob') { const rec = (t.solids || []).find(r => r.spheres[0] === m.o), a = rec.pts[0], top = rec.pts[1], r = rec.rad[0], X = a.x, Z = a.z, o = m.o;
-        this.caps.push({ kind: 'buoy', pose: (time, P, Q) => { bobOffset(t, o, time, P); Q.set(0, 0, 0, 1); }, parts: [[X, a.y, Z, X, top.y, Z, r], [X, SEA - 0.6, Z, X, SEA + 2.4, Z, r * 1.25], [X, top.y, Z, X, top.y + 4.6, Z, 0.9], [X, top.y + 4.8, Z, X, top.y + 4.8, Z, 1.3]] }); }
+        this.caps.push({ kind: 'buoy', pose: (time, P, Q) => { bobOffset(t, o, time, P); Q.set(0, 0, 0, 1); }, parts: [[X, a.y, Z, X, top.y - r / 2, Z, r], [X, top.y, Z, X, top.y + 4.8, Z, 0.9]] }); } // the spar (its waterline band 0.45 m proud of it; its open top inside the end of the capsule), the head with its lantern and top mark
       else { const rec = m.rec, L = rec.L0, R = rec.r1, q0 = m.q0, piv = m.it.pos.clone();
         this.caps.push({ kind: 'load', pose: (time, P, Q) => { P.copy(piv); swingQuat(rec, q0, time, Q); }, parts: [[0, 0, 0, 0, 0, 0, 1.25], [0, 0, 0, L - R - 1.6, 0, 0, 0.3], [L - R - 1.6, 0, 0, L - R - 1.6, 0, 0, 1.25], [L, 0, 0, L, 0, 0, R * 0.97 + 0.18]] }); } }
     for (const G of this.caps) { let rr = 0; for (const c of G.parts) rr = Math.max(rr, Math.hypot(c[0], c[1], c[2]) + c[6], Math.hypot(c[3], c[4], c[5]) + c[6]); G.r = G.kind === 'buoy' ? 0 : rr;
-      if (G.kind === 'buoy') { const c = G.parts[0]; G.c = [c[0], (G.parts[0][1] + G.parts[3][4]) / 2, c[2]]; G.r = (G.parts[3][4] - G.parts[0][1]) / 2 + 2; } else G.c = [0, 0, 0]; }
+      if (G.kind === 'buoy') { const c = G.parts[0]; G.c = [c[0], (G.parts[0][1] + G.parts[1][4]) / 2, c[2]]; G.r = (G.parts[1][4] - G.parts[0][1]) / 2 + 2.5; } else G.c = [0, 0, 0]; }
     this.nav = new NavGrid(this);
     this.cells = this.placeCells(def.pickups);
     this.spawns = this.placeSpawns(def.spawns);

@@ -89,7 +89,7 @@ class Game {
     this.loadProgress(1, 'Ready'); $('#loading').classList.add('done'); this.ready = true;
     this.ff = secs => { const n = Math.round(secs / SIM_DT), sc = this.scene; if (this.state === 'intro') this.endIntro(); for (let k = 0; k < n; k++) { sc.race.step(SIM_DT, null); if (k % 60 === 0) this.racefx.events(sc.race, true); } this.racefx.events(sc.race, true); this.rig.snap = true; return sc.race.time; };
     if (params.has('bench')) this.runBench();
-    else if (params.has('skipmenu') && params.get('mode') === 'br') { this.br.sel.diff = params.get('diff') || 'pro'; this.brSeed = +params.get('seed') || 0; this.br.start(); } // V13: straight into a Battle Royale round (tests)
+    else if (params.has('skipmenu') && params.get('mode') === 'br') { this.br.sel.diff = params.get('diff') || 'pro'; this.br.sel.arena = params.get('arena') === 'foundry' ? 'foundry' : 'spire'; this.brSeed = +params.get('seed') || 0; this.br.start(); } // V13: straight into a Battle Royale round (tests)
     else if (params.has('skipmenu')) { this.opts.mode = params.get('mode') || 'quick'; this.startRace(); }
     else if (params.get('view') === 'hangar') { this.toShipSelect(); }
     else { this.startAttract(); this.state = 'title'; this.ui.title(this.touch); }

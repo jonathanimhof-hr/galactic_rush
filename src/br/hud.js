@@ -26,9 +26,21 @@ export class BRHud {
   damage(angle) { this.dmg.push({ a: angle, t: 1.4 }); if (this.dmg.length > 6) this.dmg.shift(); this.flashT = 0.6; }
   // the arena's map background: field, building outlines (once)
   base(arena, S) {
-    if (this.mapBase && this.mapBase.width === S) return this.mapBase;
-    const cv = document.createElement('canvas'); cv.width = cv.height = S; const x = cv.getContext('2d'), b = arena.bounds, k = S / (2 * b.half);
+    if (this.mapBase && this.mapBase.width === S && this.mapBase.arena === arena.id) return this.mapBase;
+    const cv = document.createElement('canvas'); cv.width = cv.height = S; cv.arena = arena.id; const x = cv.getContext('2d'), b = arena.bounds, k = S / (2 * b.half);
     x.fillStyle = 'rgba(7, 11, 19, 0.78)'; x.fillRect(0, 0, S, S);
+    if (arena.deck) { // Foundry Trench: the rim deck, the trench in it, the foundry's stacks, towers and halls
+      const D = arena.deck, img = x.createImageData(S, S), px = img.data;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const v = arena.deckAt(b.minX + (i + 0.5) / k, b.minZ + (j + 0.5) / k), o = (j * S + i) * 4;
+        if (v === 1) { px[o] = 120; px[o + 1] = 150; px[o + 2] = 185; px[o + 3] = 60; } else if (v === 2) { px[o] = 255; px[o + 1] = 150; px[o + 2] = 70; px[o + 3] = 200; } }
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, 0, 0);
+      x.fillStyle = 'rgba(160, 210, 255, 0.26)';
+      for (const sh of arena.foundry.shapes) { const cx = (sh.x - b.minX) * k, cz = (sh.z - b.minZ) * k;
+        if (sh.kind === 'hall') { x.save(); x.translate(cx, cz); x.rotate(-sh.yaw * Math.PI / 180); x.fillRect(-sh.sx * k / 2, -sh.sz * k / 2, sh.sx * k, sh.sz * k); x.restore(); }
+        else { x.beginPath(); x.arc(cx, cz, Math.max(1.5, sh.r * k), 0, Math.PI * 2); x.fill(); } }
+      x.strokeStyle = 'rgba(111, 216, 255, 0.7)'; x.lineWidth = 2; x.strokeRect(1, 1, S - 2, S - 2);
+      return (this.mapBase = cv);
+    }
     x.fillStyle = 'rgba(160, 210, 255, 0.16)';
     for (const I of arena.buildings) { if (I.y1 < b.y0 + 40) continue; const x0 = (I.x0 - b.minX) * k, z0 = (I.z0 - b.minZ) * k, w = (I.x1 - I.x0) * k, h = (I.z1 - I.z0) * k; if (x0 > S || z0 > S || x0 + w < 0 || z0 + h < 0) continue; x.fillRect(x0, z0, Math.max(1, w), Math.max(1, h)); }
     x.fillStyle = 'rgba(160, 210, 255, 0.28)';

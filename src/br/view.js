@@ -4,6 +4,8 @@
 // closed megastructures with their portals, the pad rings, girders and lane posts, the course's traffic pods, the air
 // lanes' vehicles; then the pickups, the field's energy edge, the zone's wall, the ion bolts, and the relief layer that
 // gives whichever building the camera is near its real facade depth (the race grows it only along the course).
+// V14 — Foundry Trench: the course's own scene without the race's corridor marks (trench.js: parts), the foundry's movers
+// on the round's clock, the laser gates switching with it, and the energy floor at deck level beyond the rim deck.
 import { Vec3, Quat, mat4, clamp } from '../math.js';
 import { Geo, QX, QY } from '../render/geo.js';
 import { heroRelief } from '../render/courses/citygen.js';
@@ -16,19 +18,27 @@ export const CELL_COL = { energy: [0.3, 0.95, 1], ion: [1, 0.3, 1], shield: [0.4
 
 export class ArenaView {
   constructor(gfx, course, arena) {
-    this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds;
+    this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds, foundry = !!arena.deck, structProg = foundry ? 'pbrStruct' : 'pbrCity';
     this.base = parts.keep;
     // the arena's structures, drawn from the very geometry they collide with
     this.structs = arena.structures.map(s => { const bs = { x: s.c[0], y: s.c[1], z: s.c[2], r: s.r }, mesh = gfx.mesh(s.geo);
       if (s.kind === 'ring') return { s, it: { mesh, prog: 'unlit', intensity: 2, color: [1, 1, 1, 1], visible: true, bs, maxDist: 900 } };
       if (s.kind === 'energy') return { s, it: { mesh, prog: 'unlit', blend: 'add', intensity: 2.2, opacity: 1, color: [1, 1, 1, 1], visible: true, layer: 2, bs } };
-      if (s.kind === 'mega' || s.kind === 'frame' || s.kind === 'lit') return { s, it: { mesh, visible: true, cast: s.kind !== 'lit', prog: 'pbrCity', bs } };
+      if (s.kind === 'mega' || s.kind === 'frame' || s.kind === 'lit') return { s, it: { mesh, visible: true, cast: s.kind !== 'lit', prog: structProg, bs } };
       return { s, it: { mesh, visible: true, cast: true, bs } }; });
     // the course's pods on their lanes
     this.pods = []; for (const L of arena.podLanes) for (let k = 0; k < L.lane.n; k++) this.pods.push({ L, k, it: { mesh: parts.podMesh[(L.k + k) % parts.podMesh.length], pos: new Vec3(), quat: fq(arena.track, L.lane.i).multiply(QY(L.lane.dir > 0 ? -90 : 90)), scale: 1, cast: true, br: 4.5, visible: true } });
     // the air lanes' vehicles: one instanced mesh per type, room for every vehicle of that type
     const per = [0, 0, 0, 0]; for (const L of arena.lanes) per[L.type] += L.n;
-    this.veh = [0, 1, 2, 3].map(T => ({ mesh: gfx.mesh(parts.vehicle(T), Math.max(1, per[T])), visible: true }));
+    this.veh = arena.lanes.length ? [0, 1, 2, 3].map(T => ({ mesh: gfx.mesh(parts.vehicle(T), Math.max(1, per[T])), visible: true })) : [];
+    // the laser gates' beams and sheet (light; on while the gate is on, the sheet flickers just before), as the race draws them (common.js: hazards)
+    this.gates = arena.lasers.map(L => { const t = arena.track, gt = L.gt, q = fq(t, gt.i), w = t.w[gt.i], h = t.h[gt.i], hor = gt.side === 'L' || gt.side === 'R', red = [1, 0.12, 0.06, 1];
+      const sx = gt.side === 'L' ? -w / 2 : w / 2, sy = gt.side === 'B' ? -h / 2 : h / 2, beams = new Geo(), sheet = new Geo();
+      for (let k = 0; k < 6; k++) { if (hor) { const p = t.pointAt(gt.i, sx, -h + (k + 0.5) * (2 * h / 6)); beams.at(p.x, p.y, p.z, q.clone().multiply(QY(90))).cyl(0.16, 0.16, w, 8, red, false); }
+        else { const p = t.pointAt(gt.i, -w + (k + 0.5) * (2 * w / 6), sy); beams.at(p.x, p.y, p.z, q.clone().multiply(QX(90))).cyl(0.16, 0.16, h, 8, red, false); } }
+      const pc = t.pointAt(gt.i, hor ? sx : 0, hor ? 0 : sy); sheet.at(pc.x, pc.y, pc.z, q).box(hor ? w : 2 * w, hor ? 2 * h : h, 0.05, [1, 0.15, 0.08, 1]);
+      return { L, strobe: t.pointAt(gt.i, hor ? sx : 0, hor ? h + 1 : sy), b: { mesh: gfx.mesh(beams.build()), prog: 'unlit', blend: 'add', intensity: 5, color: [1, 1, 1, 1], visible: false, layer: 3 },
+        s: { mesh: gfx.mesh(sheet.build()), prog: 'unlit', mode: 1, blend: 'add', intensity: 0.5, opacity: 0.6, color: [1, 1, 1, 1], visible: false, layer: 3 } }; });
     // pickups: the race's crystal; shield cells carry a ring
     const crystal = gfx.mesh(buildCrystal()), ring = gfx.mesh(new Geo().mat(0, 0.4, 1, 0).torus(2.6, 0.12, 40, 4, [1, 1, 1, 1]).build());
     this.cellIt = arena.cells.map((c, k) => ({ k, c, it: { mesh: crystal, pos: c.p.clone(), quat: new Quat(), scale: 1.25, color: [...CELL_COL[c.kind], 1], visible: true, br: 1.8 },
@@ -40,7 +50,18 @@ export class ArenaView {
         for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
         for (let y = b.y0; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); } }
       return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
-    this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
+    if (!foundry) this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
+    else { // Foundry Trench: the walls from the deck up, the ceiling, and the energy floor at deck level with the trench left open
+      const lo = arena.def.deck - 0.6, deckGrid = () => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, step = 2;
+        for (const ax of [0, 1]) for (let u = (ax ? b.minZ : b.minX); u <= (ax ? b.maxZ : b.maxX) + 0.1; u += S) { let a0 = null; // runs of the line outside the trench
+          for (let v = (ax ? b.minX : b.minZ); v <= (ax ? b.maxX : b.maxZ) + step; v += step) { const x = ax ? v : u, z = ax ? u : v, open = v <= (ax ? b.maxX : b.maxZ) && arena.deckAt(x, z) !== 2;
+            if (open && a0 === null) a0 = v; if (!open && a0 !== null) { const m = (a0 + v - step) / 2, len = v - step - a0 + t; if (len > 0.5) { if (ax) g.at(m, lo, u).box(len, t, t, C); else g.at(u, lo, m).box(t, t, len, C); } a0 = null; } } }
+        return { ax: 'y', at: lo, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
+      const side = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, H = b.y1 - lo, yc = (b.y1 + lo) / 2;
+        for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
+        for (let y = lo; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); }
+        return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
+      this.edges = [side('x', b.minX), side('x', b.maxX), side('z', b.minZ), side('z', b.maxZ), deckGrid(), grid('y', b.y1)]; }
     // the zone: a glowing cylinder (unit radius and height, scaled to the zone each frame) with bright bands and ribs
     const zg = new Geo().mat(0, 0.4, 1, 0);
     zg.at(0, 0.5, 0, QX(-90)).cyl(1, 1, 1, 128, [0.35, 0.12, 0.06, 1], false);
@@ -56,6 +77,7 @@ export class ArenaView {
     for (const s of this.structs) out.push(s.it);
     for (const p of this.pods) out.push(p.it);
     for (const v of this.veh) out.push(v);
+    for (const g of this.gates) out.push(g.b, g.s);
     for (const c of this.cellIt) { out.push(c.it); if (c.ring) out.push(c.ring); }
     for (const e of this.edges) out.push(e.it);
     out.push(this.zoneIt);
@@ -65,7 +87,9 @@ export class ArenaView {
   // per frame: the moving traffic at the round's clock, pickups, the edge and the zone, the city's ambient life
   update(dt, t, round, fx, cam) {
     const A = this.arena, time = round.time, b = A.bounds, c = cam.pos;
-    this.course.ambient(dt, t, fx, cam);
+    this.course.ambient(dt, t, fx, cam, time);
+    for (const g of this.gates) { const live = round.state === 'fighting', on = live && A.laserOn(g.L, time), warn = live && !on && A.laserOn(g.L, time + 0.6); g.b.visible = on; g.s.visible = on || warn;
+      g.s.intensity = on ? 0.5 + Math.random() * 0.2 : (Math.floor(t * 14) % 2 ? 0.25 : 0); if ((on || warn) && c.dist(g.strobe) < 500 && Math.floor(t * 8) % 2) fx.bbAdd.add(g.strobe.x, g.strobe.y, g.strobe.z, 3, 4, 0.5, 0.2, 1); }
     for (const p of this.pods) A.podPos(p.L, p.k, time, p.it.pos);
     for (const s of this.structs) { if (s.s.kind === 'ring') { const wave = 0.5 + 0.5 * Math.sin(s.s.s * 0.035 - t * 9); s.it.intensity = 0.6 + 3.4 * Math.pow(wave, 6); } else if (s.s.kind === 'energy') s.it.intensity = 1.8 + Math.sin(t * 7) * 0.6; }
     // vehicles, with head and tail lights
@@ -76,14 +100,16 @@ export class ArenaView {
       const s = Math.max(1.2, Math.sqrt(dd) * 0.0035), fl = T >= 2 ? 7 : 2.8;
       fx.bbAdd.add(P[0] + hx * fl, P[1], P[2] + hz * fl, s, 2.6, 2.5, 2.2, 0.85); fx.bbAdd.add(P[0] - hx * fl, P[1], P[2] - hz * fl, s, 2.8, 0.25, 0.15, 0.8); }
     this.veh.forEach((v, T) => this.gfx.uploadInstances(v.mesh, n[T]));
+    if (A.deck && round.player && !round.player.wrecked) { const p = round.player.ship.pos, i = A.inTrench(p.x, p.y, p.z) ? A.trenchSample(p.x, p.z) : -1; this.glow = i >= 0 ? { pos: new Vec3(p.x, A.track.pointAt(i, 0, -A.track.h[i] - 2.5).y, p.z), col: [2.4, 0.9, 0.25], range: 26 } : null; } else this.glow = null;
     // pickups
     for (const x of this.cellIt) { const rc = round.cells[x.k], on = rc ? rc.active : true; x.it.visible = on; if (x.ring) x.ring.visible = on; if (!on) continue;
       const p = x.it.pos; p.copy(x.c.p); p.y += Math.sin(t * 2 + x.k) * 0.3; x.it.quat.setAxisAngle(0, 1, 0, t * 2.2 + x.k); const col = CELL_COL[x.c.kind];
       if (x.ring) { x.ring.pos.copy(p); x.ring.quat.setAxisAngle(0, 1, 0, t * 1.3).multiply(QX(70)); }
       if (p.distSq(c) < 4e6) { fx.bbAdd.add(p.x, p.y, p.z, 3.8, col[0] * 0.9, col[1] * 0.9, col[2], 0.35); fx.bbAdd.add(p.x, p.y, p.z, 6, col[0] * 0.5, col[1] * 0.5, col[2] * 0.6, 0.6, 0, 0, 0, -1); } }
     // the edge: brighter the nearer the camera is to a face
-    for (const e of this.edges) { const d = e.ax === 'x' ? Math.abs(c.x - e.at) : e.ax === 'z' ? Math.abs(c.z - e.at) : Math.abs(c.y - e.at), k = clamp(1 - d / 450, 0, 1);
-      e.it.intensity = (e.ax === 'y' ? 0.12 : 0.22) + 2.6 * k * k * (0.85 + 0.15 * Math.sin(t * 5)); }
+    const open = !!A.deck; // Foundry Trench: open sky above, so its ceiling and floor brighten later and less
+    for (const e of this.edges) { const d = e.ax === 'x' ? Math.abs(c.x - e.at) : e.ax === 'z' ? Math.abs(c.z - e.at) : Math.abs(c.y - e.at), k = clamp(1 - d / (open && e.ax === 'y' ? 200 : 450), 0, 1);
+      e.it.intensity = (e.ax === 'y' ? (open ? 0.07 : 0.12) : 0.22) + (open && e.ax === 'y' ? 1.8 : 2.6) * k * k * (0.85 + 0.15 * Math.sin(t * 5)); }
     // the zone's wall
     const z = round.zone, zi = this.zoneIt; zi.pos.set(z.x, b.y0 - 200, z.z); zi.sx = zi.sz = Math.max(1, z.r); zi.sy = b.y1 - b.y0 + 400;
     zi.visible = round.state !== 'countdown' && z.r > 1; const dz = Math.abs(Math.hypot(c.x - z.x, c.z - z.z) - z.r);
@@ -105,7 +131,7 @@ export class ArenaView {
   // visibility: the course's buildings (frustum, occlusion, screen-size LOD, the same as in the race), and facade relief
   // on the buildings nearest to the camera, wherever it is, in the altitude band around it
   cull(cam, dt) {
-    const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos;
+    const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos; if (!B) return; // Foundry Trench: its chunks are culled by the renderer, as in the race
     fr.set(cam, gfx); ocl.begin(cam, gfx);
     for (const o of B.occl) { const dx = o.x - cp.x, dy = o.y - cp.y, dz = o.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 9e6 || !fr.sphere(o.x, o.y, o.z, Math.sqrt(o.a))) continue; ocl.offer(o.c, o.a / Math.max(d2, 100), o); }
     ocl.rasterize(48); for (const S of B.sets) S.update(fr);
@@ -134,7 +160,8 @@ export class ArenaView {
     let best = null, bd = 1e9; for (const p of round.projectiles) { const d = p.pos.dist(cam.pos); if (d < bd) { bd = d; best = p; } }
     if (best && bd < 260) { const col = accentOf(best.owner); out.push({ pos: best.pos.clone(), col: col.map(c => c * 4.5), range: 34 }); }
     for (const f of flashes.slice().reverse()) { if (out.length >= 3) break; const k = f.ttl / f.max; out.push({ pos: f.pos, col: f.col.map(c => c * k), range: f.range }); }
-    if (this.course.light && me) { const l = this.course.light(me, cam); if (l) out.push(l); }
+    if (this.arena.deck) { if (this.glow) out.push(this.glow); } // Foundry Trench: the slag's glow from below, in the trench (as in the race)
+    else if (this.course.light && me) { const l = this.course.light(me, cam); if (l) out.push(l); }
     return out.slice(0, 4);
   }
 }

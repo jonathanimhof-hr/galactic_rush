@@ -6,9 +6,17 @@
 // unit geometry the renderer draws the buildings from, so every building, highway deck and pillar collides where it is
 // drawn. The megastructure tunnels, pad rings, girders and lane posts are built here once (structures) and are both
 // drawn (src/br/view.js) and collided with from this one geometry.
+// V14 — Foundry Trench: the course's geometry comes from trenchGeometry(), the same pure function the race's scene is
+// built from, so the trench (walls, machinery, floor plates, the slag below them), the rim deck with everything standing
+// on it, the catwalks, the armoured spans, the floodlights and the foundry's stacks, cooling towers and halls all collide
+// where they are drawn. The foundry floats in orbit: beyond the rim deck there is nothing below deck level, so there the
+// field's floor is an energy floor at the deck's height (the trench itself goes down to its own floor). The laser gates
+// switch with the round's clock; the patrol craft and the haulers are traffic on the round's clock (trench.js: foundryPaths).
 import { Vec3, Quat, makeRng, clamp } from '../math.js';
 import { getTrack } from '../sim/tracks.js';
 import { cityLayout, cityModule, ARCH } from '../render/courses/citygen.js';
+import { trenchGeometry, foundryPaths, rimOut, TRENCH_DEPTH } from '../render/courses/trench.js';
+import { buildPatrol, buildHauler } from '../render/props.js';
 import { Geo, QX, QY, QZ, DET } from '../render/geo.js';
 import { World, meshFromGeo } from './collide.js';
 import { NavGrid } from './nav.js';
@@ -32,6 +40,17 @@ export const ARENAS = {
     spawns: { radius: 700, heights: [-150, 60, -40, 170, -220, 110], clearance: 30 },
     zone: { finalRadius: 150, margin: 180 },
   },
+  foundry: {
+    id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', track: 'foundry', theme: 'foundry', ground: 18,
+    // the volume: centred on the course's extent (x -1050..0, z -135..1250), 2000 m x 2000 m; the rim deck's surface lies
+    // between y 17.64 and 18.0 (measured: tests/v14-foundry-audit.mjs), so the field's floor beside the trench (deck) is at
+    // 17.6, just under it; the trench's floor goes down to y -140 (floor: below it), and the ceiling at 280 keeps the two
+    // haulers (lowest point 290.9 m) out of the field
+    centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: 17.6,
+    pickups: { seed: 5527, energy: 14, shield: 5, spacing: 230, clearance: 14 },
+    spawns: { radius: 700, heights: [70, 170, 110, 220, 60, 140], clearance: 30 },
+    zone: { finalRadius: 150, margin: 180 },
+  },
 };
 
 const UP = new Vec3(0, 1, 0);
@@ -52,7 +71,7 @@ function tunnelRuns(t) { // [first, last] sample of every tunnel (the course doe
   return runs;
 }
 const NEON = [[1, 0.2, 0.7], [0.2, 0.9, 1], [1, 0.72, 0.2], [0.55, 1, 0.3], [0.7, 0.35, 1], [1, 0.35, 0.25]];
-function buildStructures(t) {
+function buildStructures(t, o = {}) { // o.arch: pads as arches standing on the floor (Foundry Trench, as the race draws them); o.lasers: the laser gates' emitters
   const out = [], add = (key, kind, solid, g, extra = {}) => { if (!g.count) return; const b = g.bounds(); out.push({ key, kind, solid, geo: g.build(), c: [b.c.x, b.c.y, b.c.z], r: b.r, ...extra }); };
   const WALL = [0.21, 0.21, 0.23, 0], TOP = [0.2, 0.2, 0.24, 0], SIDE = [0.16, 0.16, 0.18, 0], CAP = [0.17, 0.17, 0.19, 0], LIT = [1, 0.6, 0.2, 1];
   let ringK = 0;
@@ -85,10 +104,12 @@ function buildStructures(t) {
   });
   // boost pads: the ring and its lamps are solid; the energy film and the chevrons before it are light
   t.pads.forEach((p, k) => { const q = frame(t, p.i), c = t.pointAt(p.i, p.x, p.y), ring = new Geo(), lit = new Geo().mat(0, 0.4, 5, 0), en = new Geo().mat(0, 1, 1, 0);
-    ring.mat(0.85, 0.35, 0, DET.hull).at(c.x, c.y, c.z, q).torus(p.r + 0.7, 0.55, 48, 8, [0.12, 0.12, 0.13, 0]);
-    for (let j = 0; j < 12; j++) { const a = (j + 0.5) / 12 * Math.PI * 2, pp = new Vec3(Math.cos(a) * (p.r + 0.7), Math.sin(a) * (p.r + 0.7), 0).applyQuat(q).add(c); lit.at(pp.x, pp.y, pp.z, q.clone().multiply(QZ(a * 180 / Math.PI))).box(0.25, 1.4, 1.25, [1, 0.62, 0.15, 1]); }
-    en.at(c.x, c.y, c.z, q).torus(p.r - 0.1, 0.12, 48, 4, [1, 0.7, 0.25, 1]);
-    for (let j = 0; j < 3; j++) { const cc = t.pointAt(p.i - 3 - j * 3, p.x, p.y), hq = frame(t, p.i - 3 - j * 3);
+    const arch = !!o.arch, a0 = arch ? -0.32 : 0, a1 = arch ? Math.PI + 0.32 : Math.PI * 2; // an arch: the race's floor pads (common.js: pickups)
+    if (arch) ring.mat(0.85, 0.35, 0, DET.hull).at(c.x, c.y, c.z, q).torus(p.r + 0.7, 0.55, 48, 8, [0.12, 0.12, 0.13, 0], a0, a1);
+    else ring.mat(0.85, 0.35, 0, DET.hull).at(c.x, c.y, c.z, q).torus(p.r + 0.7, 0.55, 48, 8, [0.12, 0.12, 0.13, 0]);
+    for (let j = 0; j < 12; j++) { const a = a0 + (j + 0.5) / 12 * (a1 - a0), pp = new Vec3(Math.cos(a) * (p.r + 0.7), Math.sin(a) * (p.r + 0.7), 0).applyQuat(q).add(c); lit.at(pp.x, pp.y, pp.z, q.clone().multiply(QZ(a * 180 / Math.PI))).box(0.25, 1.4, 1.25, [1, 0.62, 0.15, 1]); }
+    if (arch) en.at(c.x, c.y, c.z, q).torus(p.r - 0.1, 0.12, 48, 4, [1, 0.7, 0.25, 1], a0, a1); else en.at(c.x, c.y, c.z, q).torus(p.r - 0.1, 0.12, 48, 4, [1, 0.7, 0.25, 1]);
+    for (let j = 0; j < 3; j++) { const cc = t.pointAt(p.i - 3 - j * 3, p.x, p.y - (arch ? 3.6 : 0)), hq = arch ? frame(t, p.i - 3 - j * 3).multiply(QX(90)) : frame(t, p.i - 3 - j * 3);
       en.at(cc.x, cc.y, cc.z, hq).plate([[0, 1.6], [0, 0.6], [2.8, -1.4], [2.8, -0.4]], 0.05, [1, 0.8, 0.3, 1]).plate([[0, 1.6], [-2.8, -0.4], [-2.8, -1.4], [0, 0.6]], 0.05, [1, 0.8, 0.3, 1]); }
     add(`pad${k}`, 'pad', true, ring); add(`padlit${k}`, 'lit', true, lit); add(`paden${k}`, 'energy', false, en); });
   // girders across the tunnel (the course's vertical beams): striped column, collars, end blocks, warning lamps
@@ -100,6 +121,13 @@ function buildStructures(t) {
     for (const s of [-1, 1]) { const p = new Vec3(0, 0, s * (span - 1)).applyQuat(qq).add(c); g.mat(0.6, 0.5, 1, DET.struct).at(p.x, p.y, p.z, qq).bbox(r * 3.2, r * 3.2, 3, 0.4, [0.22, 0.23, 0.25, 0]);
       const lp = new Vec3(0, r * 1.7, s * (span - 2.5)).applyQuat(qq).add(c); lit.at(lp.x, lp.y, lp.z).box(0.6, 0.6, 0.6, [1, 0.25, 0.1, 1]); }
     add(`girder${k}`, 'girder', true, g); add(`girderlit${k}`, 'lit', true, lit); });
+  // laser gates (Foundry Trench): the armoured emitters on both sides of the gate's half are solid; the beams and the sheet
+  // are light (drawn by the view while the gate is on), as the race draws them (common.js: hazards)
+  if (o.lasers) t.lasers.forEach((gt, k) => { const q = frame(t, gt.i), w = t.w[gt.i], h = t.h[gt.i], hor = gt.side === 'L' || gt.side === 'R', sx = gt.side === 'L' ? -w / 2 : w / 2, sy = gt.side === 'B' ? -h / 2 : h / 2;
+    const g = new Geo(), lit = new Geo().mat(0, 0.4, 4, 0);
+    for (const s of [-1, 1]) { const ep = hor ? t.pointAt(gt.i, sx + s * (w / 2 + 1.2), 0) : t.pointAt(gt.i, s * (w + 1.2), sy);
+      g.mat(0.7, 0.4, 1, DET.hull).at(ep.x, ep.y, ep.z, q).bbox(2.4, hor ? 2 * h : h, 4, 0.5, [0.16, 0.16, 0.18, 0]); lit.at(ep.x, ep.y, ep.z, q).box(0.4, hor ? 2 * h - 2 : h - 2, 0.6, [1, 0.3, 0.12, 1]); }
+    add(`laser${k}`, 'emitter', true, g); add(`laserlit${k}`, 'lit', true, lit); });
   // signal posts beside the traffic lanes that cross the course
   t.traffic.forEach((lane, k) => { const q = frame(t, lane.i), g = new Geo().mat(0, 0.4, 4, 0);
     for (const s of [-1, 1]) for (let j = 1; j <= 6; j++) { const p = t.pointAt(lane.i, s * (t.w[lane.i] + j * 7), lane.y + 5.5); g.at(p.x, p.y, p.z, q).box(1.2, 0.5, 0.5, [1, 0.75, 0.2, 1]); }
@@ -119,7 +147,13 @@ class Arena {
   constructor(def) {
     this.def = def; this.id = def.id; this.name = def.name; this.sub = def.sub;
     const t = this.track = getTrack(def.track), H = def.half, [cx, cz] = def.centre;
-    this.bounds = { cx, cz, half: H, minX: cx - H, maxX: cx + H, minZ: cz - H, maxZ: cz + H, y0: def.floor, y1: def.ceil };
+    // yAir: the lowest open air of the field (Foundry Trench: the deck; below it only the trench is open)
+    this.bounds = { cx, cz, half: H, minX: cx - H, maxX: cx + H, minZ: cz - H, maxZ: cz + H, y0: def.floor, y1: def.ceil, yAir: def.deck ?? def.floor };
+    this.flyers = []; this.lasers = []; this.deckAt = null;
+    if (def.theme === 'foundry') this.buildFoundry(def); else this.buildCity(def);
+  }
+  buildCity(def) {
+    const t = this.track, H = def.half, [cx, cz] = def.centre;
     // the city: the same layout function the renderer starts from, with the same seed (city.js: buildCity)
     const lay = this.layout = cityLayout(t, makeRng(t.def.seed * 17 + 3), def.ground), M = 150; // colliders reach 150 m past the field
     const world = this.world = new World({ minX: cx - H - M, maxX: cx + H + M, minZ: cz - H - M, maxZ: cz + H + M, cell: 50 });
@@ -138,7 +172,94 @@ class Arena {
     this.cells = this.placeCells(def.pickups);
     this.spawns = this.placeSpawns(def.spawns);
   }
-  inField(x, y, z, pad = 0) { const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
+  buildFoundry(def) {
+    const t = this.track, b = this.bounds, M = 150, DECK = def.deck; // colliders reach 150 m past the field
+    const world = this.world = new World({ minX: b.minX - M, maxX: b.maxX + M, minZ: b.minZ - M, maxZ: b.maxZ + M, cell: 50 });
+    // the course's geometry, from the same pure function the race's scene is built from (trench.js: trenchGeometry): the
+    // trench's chunks (walls and machinery, floor plates, lamps), the rim deck's chunks (deck, lip, everything standing on
+    // it, catwalks), the spans, the floodlights, the slag under the floor plates, the foundry's stacks, towers and halls
+    const G = this.foundry = trenchGeometry(t); this.buildings = [];
+    const add = (geo, kind, k) => { if (!geo.i.length) return; const I = world.add(meshFromGeo(geo.build()), 0, 0, 0, 0, 1, 1, 1, { kind, k }); if (I) this.buildings.push(I); };
+    for (const [k, v] of G.ch.m) add(v.geo, v.key === 'rim' ? 'deck' : v.key === 'wall' ? 'trench' : 'lit', k);
+    for (const [k, v] of G.spans.m) add(v.geo, 'span', k);
+    add(G.big, 'foundry', 'big'); add(G.bigLit, 'foundry', 'bigLit'); add(G.lampG, 'lamp', 'lamps'); add(G.lava, 'slag', 'lava');
+    this.structures = buildStructures(t, { arch: true, lasers: true });
+    for (const s of this.structures) if (s.solid) world.add(meshFromGeo(s.geo), 0, 0, 0, 0, 1, 1, 1, { kind: s.kind, k: s.key });
+    this.podLanes = []; this.lanes = [];
+    this.pads = t.pads.map(p => ({ p: t.pointAt(p.i, p.x, p.y), n: new Vec3().copy(t.tan[p.i]), r: p.r }));
+    this.deckMap(G);
+    // the laser gates: the race's rule (race.js), on the round's clock; a gate covers one half of the trench
+    this.lasers = t.lasers.map((gt, k) => ({ k, gt, i: gt.i, c: new Vec3().copy(t.pos[gt.i]), n: new Vec3().copy(t.tan[gt.i]), bx: new Vec3().copy(t.bin[gt.i]), by: new Vec3().copy(t.nrm[gt.i]), w: t.w[gt.i], h: t.h[gt.i], side: gt.side, period: gt.period, on: gt.on, phase: gt.phase }));
+    // the movers on the round's clock: the patrol craft and the two haulers, each an oriented box fitted to its model
+    const paths = foundryPaths((G.minX + G.maxX) / 2, (G.minZ + G.maxZ) / 2), boxOf = built => { const P = built.pos, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+      for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], P[i + a]); mx[a] = Math.max(mx[a], P[i + a]); } return { mn: mn.map(v => v - 0.01), mx: mx.map(v => v + 0.01) }; };
+    const pb = boxOf(buildPatrol()), hb = boxOf(buildHauler());
+    this.flyers = [{ name: 'patrol', path: paths.patrol, ...pb, yLo: 160 + pb.mn[1], yHi: 160 + pb.mx[1] },
+      { name: 'hauler', path: paths.hauler2, ...hb, yLo: 300 - 40, yHi: 380 + 40 }, { name: 'hauler', path: paths.hauler1, ...hb, yLo: 420 - 40, yHi: 520 + 40 }];
+    for (const f of this.flyers) f.r = Math.hypot(Math.max(-f.mn[0], f.mx[0]), Math.max(-f.mn[1], f.mx[1]), Math.max(-f.mn[2], f.mx[2]));
+    this.trenchRoute(G);
+    this.nav = new NavGrid(this);
+    this.cells = this.placeCells(def.pickups);
+    this.spawns = this.placeSpawns(def.spawns);
+  }
+  // A map of the deck seen from above, 2 m cells: 2 where the trench is (its walls' machinery included, with the course
+  // sample it belongs to), 1 where the rim deck is, 0 where there is only the energy floor at deck level.
+  deckMap(G) {
+    const t = this.track, b = this.bounds, M = 150, C = 2, x0 = b.minX - M, z0 = b.minZ - M, nx = Math.ceil((b.maxX + M - x0) / C), nz = Math.ceil((b.maxZ + M - z0) / C);
+    const type = new Uint8Array(nx * nz), idx = new Int16Array(nx * nz).fill(-1), P = new Vec3(), Q = new Vec3();
+    const mark = (x, z, v, i) => { const ci = Math.floor((x - x0) / C), ck = Math.floor((z - z0) / C); if (ci < 0 || ck < 0 || ci >= nx || ck >= nz) return; const id = ck * nx + ci; if (v >= type[id]) { type[id] = v; if (v === 2) idx[id] = i; } };
+    const W = TRENCH_DEPTH + 2; // the trench and its walls' machinery, and a margin of 2 m that is inside the solid walls
+    for (const pass of [1, 2]) for (let i = 0; i < t.N; i++) { const j = t.wrapIdx(i + 1);
+      for (let u = 0; u < 8; u++) { const f = u / 8;
+        for (const s of [-1, 1]) { const w = t.w[i] + (t.w[j] - t.w[i]) * f, lo = pass === 2 ? 0 : w, hi = pass === 2 ? w + W : w + Math.min(rimOut(t, i, s), rimOut(t, j, s));
+          for (let x = lo; x <= hi + 0.01; x += 1) { t.pointAt(i, s * x, 0, P); t.pointAt(j, s * x, 0, Q); mark(P.x + (Q.x - P.x) * f, P.z + (Q.z - P.z) * f, pass, f < 0.5 ? i : j); } } } }
+    // the slag under the trench's floor plates, per sample: the lowest a thing can be in the trench
+    const slag = new Float32Array(t.N); for (let i = 0; i < t.N; i++) slag[i] = t.pointAt(i, 0, -t.h[i] - 4).y;
+    this.deck = { x0, z0, nx, nz, C, type, idx, slag };
+    // the field's floor outside the trench: 2 in the trench, else 1 (deck) or 0 (energy floor), by position
+    this.deckAt = (x, z) => { const D = this.deck, ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? 0 : D.type[ck * D.nx + ci]; };
+  }
+  // The AI's way through the trench: the navigation grid is for open air, the trench is flown along the race's line
+  // (track lineX / lineY, which keeps clear of the girders). A pilot leaves or enters the trench where its top is open:
+  // not under a catwalk (every 90 samples from 40) or an armoured span (every 100 from 20, trench.js), nor at a girder,
+  // a laser gate or a boost pad's arch.
+  trenchRoute() {
+    const t = this.track, N = t.N, open = this.open = new Uint8Array(N).fill(1), block = (i, r) => { for (let d = -r; d <= r; d++) open[t.wrapIdx(i + d)] = 0; };
+    for (let i = 40; i < N; i += 90) block(i, 2);
+    for (let i = 20; i < N; i += 100) block(i, 5);
+    for (const ob of t.obstacles) block(ob.i, 3);
+    for (const L of t.lasers) block(L.i, 3);
+    for (const p of t.pads) block(p.i, 3);
+  }
+  // A way from one point to another: the navigation grid's path in open air; into, out of and along the trench as above.
+  route(fx, fy, fz, tx, ty, tz) {
+    const nav = this.nav; if (!this.deck) return nav.path(fx, fy, fz, tx, ty, tz);
+    const a = this.inTrench(fx, fy, fz) ? this.trenchSample(fx, fz) : -1, e = this.inTrench(tx, ty, tz) ? this.trenchSample(tx, tz) : -1;
+    if (a < 0 && e < 0) return nav.path(fx, fy, fz, tx, ty, tz);
+    const t = this.track, N = t.N, out = [];
+    const along = (i0, i1) => { let d = ((i1 - i0) % N + N) % N, dir = 1; if (d > N / 2) { d = N - d; dir = -1; } // the short way round
+      for (let k = 8; k < d; k += 8) { const i = t.wrapIdx(i0 + dir * k); out.push(t.pointAt(i, t.lineX[i], t.lineY[i])); } };
+    const opening = i => { for (let d = 0; d < N / 2; d++) for (const sg of [1, -1]) { const j = t.wrapIdx(i + sg * d); if (this.open[j]) return j; } return i; };
+    const above = i => t.pointAt(i, 0, t.h[i] + 26), mid = i => t.pointAt(i, 0, 0);
+    if (a >= 0 && e >= 0) { along(a, e); out.push(new Vec3(tx, ty, tz)); out.partial = false; return out; }
+    if (a >= 0) { const x = opening(a); along(a, x); out.push(mid(x)); const up = above(x); out.push(up);
+      const rest = nav.path(up.x, up.y, up.z, tx, ty, tz); if (rest) { for (const q of rest) out.push(q); out.partial = rest.partial; } else { out.push(new Vec3(tx, ty, tz)); out.partial = true; } return out; }
+    const x = opening(e), up = above(x), first = nav.path(fx, fy, fz, up.x, up.y, up.z);
+    if (first) for (const q of first) out.push(q); out.push(up, mid(x)); along(x, e); out.push(new Vec3(tx, ty, tz)); out.partial = !first || first.partial; return out;
+  }
+  // a laser gate is on at round time `time` (race.js: laserActive)
+  laserOn(L, time) { return ((time + L.phase) % L.period) < L.on; }
+  // where a point lies in a gate's plane: inside the trench's cross-section and in the gate's half
+  laserCovers(L, x, y, z) { const ox = x - L.c.x, oy = y - L.c.y, oz = z - L.c.z, lx = ox * L.bx.x + oy * L.bx.y + oz * L.bx.z, ly = ox * L.by.x + oy * L.by.y + oz * L.by.z;
+    if (Math.abs(lx) > L.w || Math.abs(ly) > L.h) return false; return L.side === 'L' ? lx < 0 : L.side === 'R' ? lx > 0 : L.side === 'T' ? ly > 0 : ly < 0; }
+  // a mover's pose at round time `time` (its own path function, the one it is drawn with) and a point in its model's frame
+  flyerPose(f, time) { f.path(time, FP, FQ); FQI.copy(FQ); FQI.x = -FQI.x; FQI.y = -FQI.y; FQI.z = -FQI.z; return FP; }
+  // the course sample of the trench at (x, z), or -1 outside it
+  trenchSample(x, z) { const D = this.deck; if (!D) return -1; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? -1 : D.idx[ck * D.nx + ci]; }
+  // the field's floor at (x, z) (Foundry Trench): the deck's level outside the trench, the slag's level in it
+  floorY(x, z) { const D = this.deck, ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
+  inTrench(x, y, z) { return this.deck ? y < this.def.deck - 1 && this.trenchSample(x, z) >= 0 : false; }
+  inField(x, y, z, pad = 0) { if (this.deck && y < this.floorY(x, z) + pad) return false; const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
   // true when a sphere of radius r at p touches no static geometry
   free(x, y, z, r) { return !this.world.contact(x, y, z, r, TMP); }
 
@@ -186,6 +307,14 @@ class Arena {
           const fa = [V.hx - Math.abs(across), Math.min(py - L.y - V.y0, L.y + V.y1 - py), Math.min(along - c - z0, c + z1 - along)], m = fa[0] <= fa[1] && fa[0] <= fa[2] ? 0 : fa[1] <= fa[2] ? 1 : 2;
           nx = m === 0 ? (across > 0 ? 1 : -1) : 0; ny = m === 1 ? (py - L.y - V.y0 < L.y + V.y1 - py ? -1 : 1) : 0; nz = m === 2 ? (along - c - z0 < c + z1 - along ? -1 : 1) : 0; pen = r + fa[m]; }
         if (pen > best) { best = pen; if (L.ax) { out.nx = nx; out.ny = ny; out.nz = nz; } else { out.nx = nz; out.ny = ny; out.nz = nx; } out.px = px - out.nx * (r - pen); out.py = py - out.ny * (r - pen); out.pz = pz - out.nz * (r - pen); out.kind = 'vehicle'; out.vel = L.sp; out.ax = L.ax; } } }
+    for (const f of this.flyers) { if (py + r < f.yLo - f.r || py - r > f.yHi + f.r) continue; const P = this.flyerPose(f, time); if (Math.abs(px - P.x) > f.r + r || Math.abs(pz - P.z) > f.r + r || Math.abs(py - P.y) > f.r + r) continue;
+      L3.set(px - P.x, py - P.y, pz - P.z).applyQuat(FQI); const lx = L3.x, ly = L3.y, lz = L3.z, ex = Math.max(f.mn[0] - lx, 0, lx - f.mx[0]), ey = Math.max(f.mn[1] - ly, 0, ly - f.mx[1]), ez = Math.max(f.mn[2] - lz, 0, lz - f.mx[2]), d = Math.hypot(ex, ey, ez);
+      if (d >= r) continue; let pen;
+      if (d > 1e-6) { pen = r - d; N3.set(lx < f.mn[0] ? -ex : lx > f.mx[0] ? ex : 0, ly < f.mn[1] ? -ey : ly > f.mx[1] ? ey : 0, lz < f.mn[2] ? -ez : lz > f.mx[2] ? ez : 0).scale(1 / d); }
+      else { const fa = [lx - f.mn[0], f.mx[0] - lx, ly - f.mn[1], f.mx[1] - ly, lz - f.mn[2], f.mx[2] - lz]; let m = 0; for (let q = 1; q < 6; q++) if (fa[q] < fa[m]) m = q;
+        N3.set(m === 0 ? -1 : m === 1 ? 1 : 0, m === 2 ? -1 : m === 3 ? 1 : 0, m === 4 ? -1 : m === 5 ? 1 : 0); pen = r + fa[m]; }
+      if (pen > best) { best = pen; N3.applyQuat(FQ); out.nx = N3.x; out.ny = N3.y; out.nz = N3.z; out.px = px - out.nx * (r - pen); out.py = py - out.ny * (r - pen); out.pz = pz - out.nz * (r - pen); out.kind = 'flyer';
+        f.path(time + 0.05, V3, FQ2); out.fvx = (V3.x - P.x) / 0.05; out.fvy = (V3.y - P.y) / 0.05; out.fvz = (V3.z - P.z) / 0.05; this.flyerPose(f, time); } }
     out.pen = best; return best > 0;
   }
   // The first hit of the segment o + d·[0, tMax] with the traffic at round time `time` (ion bolts). Returns the distance or -1.
@@ -203,6 +332,11 @@ class Arena {
       for (let k = 0; k < L.n; k++) { this.vehiclePos(L, k, time, A3); const c = L.ax ? A3[2] : A3[0]; let u0 = t0, u1 = t1;
         if (dl !== 0) { a = (c + z0 - ol) / dl; bb = (c + z1 - ol) / dl; if (a > bb) { const w = a; a = bb; bb = w; } if (a > u0) u0 = a; if (bb < u1) u1 = bb; } else if (ol < c + z0 || ol > c + z1) continue;
         if (u0 <= u1 && (best < 0 || u0 < best)) best = u0; } }
+    for (const f of this.flyers) { const P = this.flyerPose(f, time), mx = P.x - ox, my = P.y - oy, mz = P.z - oz, along = mx * dx + my * dy + mz * dz; // quick reject: the line's distance to the mover
+      if (along < -f.r || along > tMax + f.r || mx * mx + my * my + mz * mz - along * along > f.r * f.r) continue;
+      L3.set(-mx, -my, -mz).applyQuat(FQI); N3.set(dx, dy, dz).applyQuat(FQI); let t0 = 0, t1 = tMax, ok = true; const o = [L3.x, L3.y, L3.z], d = [N3.x, N3.y, N3.z];
+      for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-12) { if (o[a] < f.mn[a] || o[a] > f.mx[a]) ok = false; continue; } let u = (f.mn[a] - o[a]) / d[a], w = (f.mx[a] - o[a]) / d[a]; if (u > w) { const k = u; u = w; w = k; } if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 > t1) ok = false; }
+      if (ok && (best < 0 || t0 < best)) best = t0; }
     return best;
   }
 
@@ -214,7 +348,7 @@ class Arena {
     const nav = this.nav, W = this.world, R = Math.hypot(r, step / 2); let t = Math.min(len, R * 0.9);
     while (t < len) { const x = px + dx * t, y = py + dy * t, z = pz + dz * t, run = nav.freeRun(x, y, z, dx, dy, dz, len - t);
       if (run > 0) { t += run + 0.05; continue; }
-      if (W.contact(x, y, z, R, TMP)) return Math.max(0, t - step);
+      if (W.contact(x, y, z, R, TMP) || (this.deck && y < this.floorY(x, z) + R + 1)) return Math.max(0, t - step);
       t += step; }
     return len;
   }
@@ -236,6 +370,14 @@ class Arena {
       // the path's place along the lane, relative to the train of vehicles, when it enters and when it leaves the tube
       const gap = L.len / L.n, ext = Math.max(-V.z0, V.z1) + r + 4, u0 = (time + t0 / v) * L.sp + L.ph, u1 = (time + t1 / v) * L.sp + L.ph, s0 = ol + dl * t0 - L.o - u0, s1 = ol + dl * t1 - L.o - u1;
       if (Math.floor((Math.max(s0, s1) + ext) / gap) >= Math.ceil((Math.min(s0, s1) - ext) / gap)) best = t0; }
+    for (const f of this.flyers) { const P = this.flyerPose(f, time); if (Math.abs(P.y - py) > len + f.r + 40 || Math.hypot(P.x - px, P.z - pz) > len + f.r + 160) continue;
+      const vx0 = P.x, vy0 = P.y, vz0 = P.z; f.path(time + 0.25, V3, FQ2); const fvx = (V3.x - vx0) / 0.25, fvy = (V3.y - vy0) / 0.25, fvz = (V3.z - vz0) / 0.25;
+      const wx = dx * v - fvx, wy = dy * v - fvy, wz = dz * v - fvz, a = wx * wx + wy * wy + wz * wz, RR = (r + f.r) * (r + f.r), mx = vx0 - px, my = vy0 - py, mz = vz0 - pz, b = mx * wx + my * wy + mz * wz, c = mx * mx + my * my + mz * mz - RR;
+      if (c <= 0) return 0; if (a < 1e-9 || b <= 0) continue; const disc = b * b - a * c; if (disc < 0) continue; const tau = (b - Math.sqrt(disc)) / a; if (tau <= tauMax && (best < 0 || tau * v < best)) best = tau * v; }
+    for (const L of this.lasers) { const dn = dx * L.n.x + dy * L.n.y + dz * L.n.z; if (Math.abs(dn) < 1e-6) continue; // a gate that is on (or about to be) when the ship gets there
+      const tt = ((L.c.x - px) * L.n.x + (L.c.y - py) * L.n.y + (L.c.z - pz) * L.n.z) / dn; if (tt < 0 || tt > len || (best >= 0 && tt >= best)) continue;
+      if (!this.laserCovers(L, px + dx * tt, py + dy * tt, pz + dz * tt)) continue; const ta = time + tt / v;
+      if (this.laserOn(L, ta) || this.laserOn(L, ta + 0.35) || this.laserOn(L, Math.max(0, ta - 0.25))) best = Math.max(0, tt - 4); }
     return best;
   }
 
@@ -244,7 +386,7 @@ class Arena {
     const t = this.track, rng = makeRng(cfg.seed), b = this.bounds, out = t.cells.map(c => ({ p: t.pointAt(c.i, c.x, c.y), kind: c.ion ? 'ion' : 'energy', course: true }));
     const far = (p, d) => out.every(c => c.p.dist(p) > d);
     for (const [kind, want] of [['shield', cfg.shield], ['energy', cfg.energy]]) { let got = 0;
-      for (let tries = 0; tries < 4000 && got < want; tries++) { const p = new Vec3(rng.range(b.minX + 120, b.maxX - 120), rng.range(b.y0 + 50, b.y1 - 50), rng.range(b.minZ + 120, b.maxZ - 120));
+      for (let tries = 0; tries < 4000 && got < want; tries++) { const p = new Vec3(rng.range(b.minX + 120, b.maxX - 120), rng.range(b.yAir + 50, b.y1 - 50), rng.range(b.minZ + 120, b.maxZ - 120));
         if (!far(p, cfg.spacing) || !this.free(p.x, p.y, p.z, cfg.clearance) || !this.nav.reachable(p.x, p.y, p.z) || this.nearLane(p, 30)) continue;
         out.push({ p, kind, course: false }); got++; } }
     return out;
@@ -257,7 +399,7 @@ class Arena {
     const b = this.bounds, out = [];
     for (let k = 0; k < 6; k++) { const a0 = k / 6 * Math.PI * 2 + 0.3; let found = null;
       search: for (let ring = 0; ring < 40 && !found; ring++) for (const da of [0, 1, -1, 2, -2, 3, -3]) for (const dy of [0, 30, -30, 60, -60]) {
-        const a = a0 + da * 0.06 * (1 + ring * 0.2), rad = cfg.radius + (ring % 5 - 2) * 25, y = clamp(cfg.heights[k] + dy + Math.floor(ring / 5) * 20, b.y0 + 60, b.y1 - 60), x = b.cx + Math.cos(a) * rad, z = b.cz + Math.sin(a) * rad;
+        const a = a0 + da * 0.06 * (1 + ring * 0.2), rad = cfg.radius + (ring % 5 - 2) * 25, y = clamp(cfg.heights[k] + dy + Math.floor(ring / 5) * 20, b.yAir + 60, b.y1 - 60), x = b.cx + Math.cos(a) * rad, z = b.cz + Math.sin(a) * rad;
         if (!this.inField(x, y, z, 80) || !this.free(x, y, z, cfg.clearance) || !this.nav.reachable(x, y, z) || this.nearLane({ x, y, z }, 40)) continue;
         // a clear first stretch toward the centre
         const dx = b.cx - x, dz = b.cz - z, l = Math.hypot(dx, dz); if (this.world.raycast(x, y, z, dx / l, 0, dz / l, 120) >= 0) continue;
@@ -267,7 +409,7 @@ class Arena {
     return out;
   }
 }
-const TMP = {}, V3 = new Vec3(), A3 = [0, 0, 0];
+const TMP = {}, V3 = new Vec3(), A3 = [0, 0, 0], FP = new Vec3(), FQ = new Quat(), FQI = new Quat(), FQ2 = new Quat(), L3 = new Vec3(), N3 = new Vec3();
 
 const cache = new Map();
 export function getArena(id = 'spire') { if (!cache.has(id)) { const def = ARENAS[id]; if (!def) throw new Error('unknown arena ' + id); cache.set(id, new Arena(def)); } return cache.get(id); }

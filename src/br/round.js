@@ -56,8 +56,8 @@ export class BattleRound {
     // the zone's final centre: by the seed, inside the field, over mostly free air
     const b = this.arena.bounds, Z = this.rules.zone, zr = Z.radii[Z.radii.length - 1], m = (this.arena.def.zone && this.arena.def.zone.margin) || 180; let zx = b.cx, zz = b.cz;
     for (let tries = 0; tries < 60; tries++) { const x = b.cx + this.rng.range(-(b.half - m - zr), b.half - m - zr), z = b.cz + this.rng.range(-(b.half - m - zr), b.half - m - zr); let free = 0;
-      for (let k = 0; k < 24; k++) { const a = k * 2.399963, rr = zr * Math.sqrt((k + 0.5) / 24) * 0.9, y = b.y0 + 60 + ((k * 7) % 24) / 24 * (b.y1 - b.y0 - 120); if (this.arena.nav.reachable(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr)) free++; }
-      const mid = (b.y0 + b.y1) / 2, centre = this.arena.nav.reachable(x, mid, z) && this.arena.nav.reachable(x, mid + 100, z); // the centre itself in free air, not in a building
+      for (let k = 0; k < 24; k++) { const a = k * 2.399963, rr = zr * Math.sqrt((k + 0.5) / 24) * 0.9, y = b.yAir + 60 + ((k * 7) % 24) / 24 * (b.y1 - b.yAir - 120); if (this.arena.nav.reachable(x + Math.cos(a) * rr, y, z + Math.sin(a) * rr)) free++; }
+      const mid = (b.yAir + b.y1) / 2, centre = this.arena.nav.reachable(x, mid, z) && this.arena.nav.reachable(x, mid + 100, z); // the centre itself in free air, not in a building
       if ((free >= 14 && centre) || tries === 59) { zx = x; zz = z; break; } }
     this.zone = { fx: zx, fz: zz, x: b.cx, z: b.cz, r: Z.radii[0], stage: 0, shrinking: false, next: Z.start, dps: 0, tx: b.cx, tz: b.cz, tr: Z.radii[0] };
   }
@@ -102,6 +102,7 @@ export class BattleRound {
       if (c.fire) this.fire(r);
       if (c.shield && r.shieldCharges > 0 && s.shield <= 0) { r.shieldCharges--; s.shield = RU.shieldTime; this.emit('shield', r, {}); }
       this.collideWorld(r);
+      if (this.arena.lasers.length) this.laserGates(r);
       this.edge(r, dt);
       this.pickups(r);
       // the zone
@@ -166,6 +167,7 @@ export class BattleRound {
       // a bolt's life ends after 1.6 s, and the field's energy edge absorbs it 60 m outside (beyond any ship; every building
       // nearer than that is hit first: the colliders reach 150 m out)
       if (p.life <= 0) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
+      else if (this.arena.deck && p.pos.y < this.arena.floorY(p.pos.x, p.pos.z)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); } // Foundry Trench: the energy floor at deck level
       else if (!this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -RU.boltEdge)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); }
     }
   }
@@ -213,7 +215,7 @@ export class BattleRound {
     for (let k = 1; k <= n && !touched; k++) { const u = k / n; let px = s.prevPos.x + mx * u, py = s.prevPos.y + my * u, pz = s.prevPos.z + mz * u;
       for (let it = 0; it < 5; it++) {
         const solid = W.contact(px, py, pz, rad, C); let pen = solid ? C.pen : 0, kind = 'wall', nx = C.nx, ny = C.ny, nz = C.nz, vx = 0, vy = 0, vz = 0;
-        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } }
+        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } else if (C.kind === 'flyer') { vx = C.fvx; vy = C.fvy; vz = C.fvz; } }
         if (pen <= 1e-4) break;
         touched = true; px += nx * (pen + 1e-3); py += ny * (pen + 1e-3); pz += nz * (pen + 1e-3);
         // response: the race's wall rule against solids, its obstacle rule against traffic (relative to the vehicle's own speed)
@@ -233,14 +235,31 @@ export class BattleRound {
   // drawn back by a share of its depth every second); never further out than edgeHard; no damage
   edge(r, dt) {
     const s = r.ship, RU = this.rules, lo = this.lo, hi = this.hi; let warn = 1e9, out = 0;
-    for (let a = 0; a < 3; a++) { const ax = AXES[a], p = s.pos[ax]; warn = Math.min(warn, p - lo[a], hi[a] - p);
+    const deckFloor = !!this.arena.deckAt; // Foundry Trench: the floor of the box lies under the trench's own floor; the deck counts instead (below)
+    for (let a = 0; a < 3; a++) { const ax = AXES[a], p = s.pos[ax]; warn = deckFloor && a === 1 ? Math.min(warn, hi[a] - p) : Math.min(warn, p - lo[a], hi[a] - p);
       const d = p < lo[a] ? lo[a] - p : p > hi[a] ? p - hi[a] : 0; if (d <= 0) continue;
       const sg = p < lo[a] ? 1 : -1; if (d > out) out = d;
       let v = s.vel[ax]; if (v * sg < 0) v *= Math.max(0, 1 - RU.edgeDamp * dt);
       s.pos[ax] += sg * Math.min(d + 3, (d + 3) * RU.edgePull * dt); // drawn back to 3 m inside
       if (d > RU.edgeHard) { s.pos[ax] = p < lo[a] ? lo[a] - RU.edgeHard : hi[a] + RU.edgeHard; if (v * sg < 0) v = 0; }
       s.vel[ax] = v; }
+    // Foundry Trench: outside the trench the field ends at deck level (the deck itself, or the energy floor beyond it); the
+    // floor holds a ship like a surface, without damage (nothing to fly under). Only the energy floor counts as an edge, and
+    // only within 25 m of it (low flight over the foundry is normal).
+    const A = this.arena; if (A.deck) { const k = A.deckAt(s.pos.x, s.pos.z), fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; // (in the trench: the slag's level, under its floor plates)
+      if (k === 0 && s.pos.y - fy < 25) warn = Math.min(warn, s.pos.y - fy); if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; if (k !== 2) warn = 0; } }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)
+  }
+  // laser gates (Foundry Trench): the race's rule, in either direction, on the round's clock: a ship that crosses a gate's
+  // half while it is on loses 16 hull, a third of its speed and is stunned for a moment (no damage under the shield or
+  // the spawn protection)
+  laserGates(r) {
+    const s = r.ship, A = this.arena;
+    for (const L of A.lasers) { const d0 = (s.prevPos.x - L.c.x) * L.n.x + (s.prevPos.y - L.c.y) * L.n.y + (s.prevPos.z - L.c.z) * L.n.z, d1 = (s.pos.x - L.c.x) * L.n.x + (s.pos.y - L.c.y) * L.n.y + (s.pos.z - L.c.z) * L.n.z;
+      if ((d0 > 0) === (d1 > 0) || !A.laserOn(L, this.time)) continue; const u = d0 / (d0 - d1); tmp.lerpVectors(s.prevPos, s.pos, u);
+      if (!A.laserCovers(L, tmp.x, tmp.y, tmp.z)) continue;
+      if (s.shield <= 0 && s.invuln <= 0) { this.hurt(r, null, 16, 'laser'); s.vel.scale(0.62); s.stun = Math.max(s.stun, 0.35); }
+      this.emit('laserHit', r, { pos: s.pos.clone() }); }
   }
   pickups(r) {
     const s = r.ship, RU = this.rules, A = this.arena;

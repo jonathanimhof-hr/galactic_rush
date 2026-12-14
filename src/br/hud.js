@@ -29,11 +29,14 @@ export class BRHud {
     if (this.mapBase && this.mapBase.width === S && this.mapBase.arena === arena.id) return this.mapBase;
     const cv = document.createElement('canvas'); cv.width = cv.height = S; cv.arena = arena.id; const x = cv.getContext('2d'), b = arena.bounds, k = S / (2 * b.half);
     x.fillStyle = 'rgba(7, 11, 19, 0.78)'; x.fillRect(0, 0, S, S);
-    if (arena.deck) { // Foundry Trench: the rim deck, the trench in it, the foundry's stacks, towers and halls
+    if (arena.deck) { // Foundry Trench: the rim deck, the trench in it, the station's roads and blocks, the foundry's stacks, towers and halls
       const D = arena.deck, img = x.createImageData(S, S), px = img.data;
       for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const v = arena.deckAt(b.minX + (i + 0.5) / k, b.minZ + (j + 0.5) / k), o = (j * S + i) * 4;
         if (v === 1) { px[o] = 120; px[o + 1] = 150; px[o + 2] = 185; px[o + 3] = 60; } else if (v === 2) { px[o] = 255; px[o + 1] = 150; px[o + 2] = 70; px[o + 3] = 200; } }
       const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, 0, 0);
+      if (arena.flay) { x.fillStyle = 'rgba(160, 210, 255, 0.07)'; for (const r of arena.flay.roads) x.fillRect((r.x0 - b.minX) * k, (r.z0 - b.minZ) * k, Math.max(1, (r.x1 - r.x0) * k), Math.max(1, (r.z1 - r.z0) * k));
+        x.fillStyle = 'rgba(160, 210, 255, 0.18)'; for (const [kd, mx, , mz, w, , d, yaw] of arena.flay.L) { if (kd === 'mast') continue; const turned = Math.abs(Math.sin(yaw)) > 0.5, hw = (turned ? d : w) / 2 * k, hd = (turned ? w : d) / 2 * k, cx = (mx - b.minX) * k, cz = (mz - b.minZ) * k;
+          if (cx + hw < 0 || cz + hd < 0 || cx - hw > S || cz - hd > S) continue; x.fillRect(cx - hw, cz - hd, Math.max(1, 2 * hw), Math.max(1, 2 * hd)); } }
       x.fillStyle = 'rgba(160, 210, 255, 0.26)';
       for (const sh of arena.foundry.shapes) { const cx = (sh.x - b.minX) * k, cz = (sh.z - b.minZ) * k;
         if (sh.kind === 'hall') { x.save(); x.translate(cx, cz); x.rotate(-sh.yaw * Math.PI / 180); x.fillRect(-sh.sx * k / 2, -sh.sz * k / 2, sh.sx * k, sh.sz * k); x.restore(); }

@@ -7,6 +7,8 @@ import { LEVELS } from '../src/br/ai.js';
 import { brPilots, rivalDef } from '../src/br/field.js';
 import { meshFromGeo } from '../src/br/collide.js';
 import { trenchGeometry } from '../src/render/courses/trench.js';
+import { foundryLayout, platformGeometry, stripGreebles, FMOD, DECK_TOP, QUAY } from '../src/render/courses/foundrygen.js';
+import { Geo } from '../src/render/geo.js';
 import { getTrack } from '../src/sim/tracks.js';
 import { SIM_DT } from '../src/config.js';
 import { Vec3, Quat } from '../src/math.js';
@@ -16,15 +18,26 @@ const quiet = () => ({ update: () => ({ ...NOCTRL }) });
 const solo = (seed = 3) => { const rd = new BattleRound({ arena: A, pilots: brPilots('pro', null), seed, countdown: 0 }); for (const r of rd.racers) r.ai = quiet(); return rd; };
 const place = (r, p, v = new Vec3()) => { const s = r.ship; s.pos.copy(p); s.prevPos.copy(p); s.vel.copy(v); s.ang.set(0, 0, 0); r.safe.copy(p); s.invuln = 0; s.shield = 0; s.stun = 0; };
 const hash = T => { let h = 2166136261 >>> 0; const u = new Uint32Array(T.buffer, T.byteOffset, T.length); for (let k = 0; k < u.length; k++) h = Math.imul(h ^ u[k], 16777619) >>> 0; return h + ':' + T.length; };
-const voidPoint = () => { for (let k = 0; k < 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.deckAt(x, z) === 0 && A.free(x, A.def.deck + 40, z, 30)) return new Vec3(x, A.def.deck + 40, z); } throw new Error('no void point'); };
+// a point 40 m over the station's deck (beyond the rim deck) with 30 m of free air around it
+const deckPoint = () => { for (let k = 0; k < 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.deckAt(x, z) === 0 && A.free(x, DECK_TOP + 40, z, 30)) return new Vec3(x, DECK_TOP + 40, z); } throw new Error('no free deck'); };
 
-test('the arena collides with the very geometry the race draws the course from', () => {
-  // the collision meshes are exactly what the collision builder makes of trenchGeometry()'s geometry (a fresh call)
-  const G = trenchGeometry(getTrack('foundry')), want = new Set();
-  for (const v of G.ch.m.values()) if (v.geo.i.length) want.add(hash(meshFromGeo(v.geo.build()).tri));
+test('the arena collides with the very geometry the race draws the course from, and the station around it', () => {
+  // the collision meshes are exactly what the collision builder makes of trenchGeometry()'s geometry (a fresh call; the
+  // rim's greebles beyond the quay left out, as the arena draws it), of the station's platform and of its modules' unit meshes
+  const T = getTrack('foundry'), G = trenchGeometry(T), want = new Set(), strip = stripGreebles(G.bits, T);
+  for (const v of G.ch.m.values()) if (v.geo.i.length) want.add(hash(meshFromGeo((strip.get(v.geo) || v.geo).build()).tri));
   for (const v of G.spans.m.values()) if (v.geo.i.length) want.add(hash(meshFromGeo(v.geo.build()).tri));
   for (const g of [G.big, G.bigLit, G.lampG, G.lava]) want.add(hash(meshFromGeo(g.build()).tri));
+  const lay = foundryLayout(T, G, b, 150), pg = platformGeometry(T, G, lay, b, 150);
+  for (const tl of pg.tiles) if (tl.solid && tl.geo.i.length) want.add(hash(meshFromGeo(tl.geo.build()).tri));
+  for (const g of [pg.skirt, pg.plinth]) want.add(hash(meshFromGeo(g.build()).tri));
+  for (const k of new Set(lay.L.filter(e => e[9] === 0).map(e => e[0]))) { const g = new Geo(); FMOD[k].b(g, false); want.add(hash(meshFromGeo(g.build()).tri)); }
   const have = new Set(A.buildings.map(I => hash(I.mesh.tri)));
+  // every module within reach is placed as the layout says
+  const mods = A.buildings.filter(I => I.tag.kind === 'module'); assert.equal(mods.length, lay.L.filter(e => e[9] === 0).length);
+  for (const I of mods) { const [k, x, y, z, w, h, d] = I.tag.e; assert.ok(I.x === x && I.y === y && I.z === z && I.sx === w && I.sy === h && I.sz === d && I.tag.k === k); }
+  // the greebles left out are all beyond the quay, and only those
+  for (const bit of G.bits) { const g = strip.get(bit.g); if (Math.abs(bit.lat) <= T.w[bit.i] + QUAY) assert.ok(!g || g.i.length + (bit.t1 - bit.t0) <= bit.g.i.length); }
   assert.equal(have.size, want.size); for (const h of want) assert.ok(have.has(h));
   assert.ok(A.buildings.length > 100 && A.world.tris > 400000, `${A.buildings.length} meshes, ${A.world.tris} triangles`);
   // the laser emitters, girders and pads are solid; the pads' energy film and the laser beams are not
@@ -32,34 +45,39 @@ test('the arena collides with the very geometry the race draws the course from',
   assert.ok(A.structures.filter(s => !s.solid).every(s => s.kind === 'energy'));
 });
 
-test('the deck map: the trench, the rim deck around it, the energy floor beyond', () => {
+test('the deck map: the trench, the rim deck around it, the station\'s deck beyond', () => {
   let trench = 0, deck = 0;
   for (let i = 0; i < t.N; i += 7) for (const s of [-1, 1]) {
     const a = t.pointAt(i, s * (t.w[i] - 3), 0), c = t.pointAt(i, s * (t.w[i] + 12), t.h[i]);
     assert.equal(A.deckAt(a.x, a.z), 2, `sample ${i}: the corridor is trench`); assert.ok(A.trenchSample(a.x, a.z) >= 0); trench++;
     if (A.deckAt(c.x, c.z) === 1) deck++; }
   assert.ok(deck > trench * 0.6, `rim deck beside the trench: ${deck} of ${trench}`);
-  const v = voidPoint(); assert.equal(A.deckAt(v.x, v.z), 0); assert.equal(A.floorY(v.x, v.z), A.def.deck);
+  const v = deckPoint(); assert.equal(A.deckAt(v.x, v.z), 0); assert.equal(A.floorY(v.x, v.z), A.def.deck);
   const i = 500, p = t.pointAt(i, 0, 0); assert.ok(A.floorY(p.x, p.z) < t.pointAt(i, 0, -t.h[i]).y, 'in the trench the floor is the slag under the floor plates');
   assert.ok(A.inTrench(p.x, p.y, p.z) && !A.inTrench(v.x, v.y, v.z));
 });
 
-test('the energy floor beyond the rim deck holds a ship like a surface, without damage; in the trench a ship flies below the deck', () => {
-  const rd = solo(), r = rd.player || rd.racers[0], s = r.ship; r.ai = null; const v = voidPoint();
-  place(r, v, new Vec3(30, -260, 10)); const hull = s.hull; let low = 1e9;
-  for (let k = 0; k < 240; k++) { rd.step(SIM_DT, NOCTRL); low = Math.min(low, s.pos.y); }
-  assert.ok(low >= A.def.deck + s.def.radius - 1e-9, `lowest ${low.toFixed(3)}`); assert.equal(s.hull, hull, 'no damage from the floor');
-  assert.ok(r.edge < 25, 'close to the energy floor: the edge warning');
+test('the station\'s deck is solid everywhere in the field, and no edge; in the trench a ship flies below the deck', () => {
+  // a ship sinking onto the deck rests on it (its surface, not an invisible floor), with no edge warning there
+  const rd = solo(), r = rd.player || rd.racers[0], s = r.ship; r.ai = null; const v = deckPoint();
+  place(r, new Vec3(v.x, DECK_TOP + s.def.radius + 4, v.z), new Vec3(2, -20, 1)); let low = 1e9;
+  for (let k = 0; k < 240; k++) { s.vel.y = Math.min(s.vel.y, -15); rd.step(SIM_DT, NOCTRL); low = Math.min(low, s.pos.y); } // pressed down all the time (the ships' damping would stop them short)
+  assert.ok(low >= DECK_TOP + s.def.radius - 0.3 && low < DECK_TOP + s.def.radius + 0.5, `lowest ${low.toFixed(3)}`);
+  assert.ok(r.edge > 25, `no edge warning on the deck (${r.edge.toFixed(0)} m)`);
+  // the deck is there at every point of the field outside the trench: a ray straight down meets it at deck height
+  let n = 0; for (let k = 0; k < 400; k++) { const x = b.minX + 5 + (k * 73 % 1990), z = b.minZ + 5 + (k * 131 % 1990); if (A.deckAt(x, z) === 2) continue;
+    const h = A.world.raycast(x, 300, z, 0, -1, 0, 400); assert.ok(h >= 0 && 300 - h > DECK_TOP - 0.01, `(${x}, ${z}): ${h}`); n++; }
+  assert.ok(n > 250);
   // in the trench: well below the deck, and no edge warning from the field's box below the trench
   const i = 300, p = t.pointAt(i, 0, -t.h[i] * 0.3); place(r, p); rd.step(SIM_DT, NOCTRL);
   assert.ok(s.pos.y < A.def.deck - 5 && Math.abs(s.pos.y - p.y) < 0.5, `in the trench at ${s.pos.y.toFixed(1)}`); assert.ok(r.edge > 70, `edge ${r.edge.toFixed(0)} m`);
 });
 
-test('bolts end at the energy floor; the rim deck and the trench stop them where they are', () => {
-  const rd = solo(), r = rd.racers[0], s = r.ship; r.ai = null; const v = voidPoint(), q = new Quat();
+test('bolts end on the station\'s deck where they meet it', () => {
+  const rd = solo(), r = rd.racers[0], s = r.ship; r.ai = null; const v = deckPoint(), q = new Quat();
   place(r, v); s.quat.copy(q.setAxisAngle(1, 0, 0, 1.2)); s.prevQuat.copy(s.quat); rd.events.length = 0; rd.step(SIM_DT, { ...NOCTRL, fire: true });
   let end = null; for (let k = 0; k < 200 && !end; k++) { end = rd.events.find(e => e.type === 'boltEnd'); rd.events.length = 0; if (!end) rd.step(SIM_DT, NOCTRL); }
-  assert.ok(end && end.edge, 'absorbed by the floor'); assert.ok(Math.abs(end.pos.y - A.def.deck) < 6, `at ${end.pos.y.toFixed(1)}`);
+  assert.ok(end && !end.edge, 'on the deck, not by an edge'); assert.ok(Math.abs(end.pos.y - DECK_TOP) < 0.5, `at ${end.pos.y.toFixed(2)}`);
 });
 
 test('laser gates: the race\'s rule, on the round\'s clock, in the gate\'s half only, not through a shield', () => {

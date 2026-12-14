@@ -12,8 +12,8 @@ usage: python3 tests/v14-playtest.py [menus|fight|end|presets|pad|foundry|all] [
   presets  a round at every graphics preset (low, medium, high, ultra) in both arenas: frames drawn, no page or WebGL errors
   pad      the gamepad mapping of the mode (a standard gamepad simulated): RT thrust, A boost, X/RB fire, Y shield,
            LT brake, LB drift, left stick pitch and yaw, right stick roll, Start pause
-  foundry  Foundry Trench chosen in the menu -> a round there: in the trench, over the rim deck, between the towers; the
-           energy floor beyond the deck holds a ship without damage; a laser gate on and off with the round's clock and
+  foundry  Foundry Trench chosen in the menu -> a round there: in the trench, over the rim deck, between the towers, low
+           over the station's blocks; a ship diving at the station's deck is stopped on it; a laser gate on and off with the round's clock and
            its hit; a duel over the foundry with a hit; the map; the patrol craft drawn where it collides"""
 import sys, json, time, pathlib, os
 from playwright.sync_api import sync_playwright
@@ -161,12 +161,12 @@ with sync_playwright() as pw:
         # over the rim deck and among the towers
         page.evaluate(PUT, [-560, 70, 800, 1.57, 0.45, 0]); page.evaluate(STEP, 1); shot(page, 'v14-42-over-the-trench', 6)
         page.evaluate(PUT, [-900, 150, 200, 2.4, 0, 0]); page.evaluate(STEP, 1); shot(page, 'v14-43-towers', 6)
-        # the energy floor beyond the rim deck: a ship diving at it stays above it and takes no damage
+        # low over the station's blocks, and a dive at its deck: the ship is stopped on the deck's surface
         vp = page.evaluate("() => { const A = __game.br.round.arena; for (let k = 0; k < 4000; k++) { const x = A.bounds.minX + 100 + (k * 37 % 1800), z = A.bounds.minZ + 100 + (k * 61 % 1800); if (A.deckAt(x, z) === 0 && A.free(x, 60, z, 40)) return [x, 60, z]; } }")
-        page.evaluate(PUT, [vp[0], vp[1], vp[2], 0.6, 0.5, -120]); h0 = page.evaluate(ST)['hull']; page.evaluate(STEP, 120)
-        st = page.evaluate("() => { const r = __game.br.round, s = r.player.ship; return { y: s.pos.y, floor: r.arena.def.deck + s.def.radius, hull: s.hull, edge: r.player.edge }; }")
-        check(st['y'] >= st['floor'] - 1e-6 and abs(st['hull'] - h0) < 1e-6, f'the energy floor holds the ship without damage (y {st["y"]:.2f}, floor {st["floor"]:.2f}, hull {h0} -> {st["hull"]:.0f})')
-        warn = page.evaluate("() => { __game.br.drawHud && 0; return document.getElementById('brhud') ? true : false; }"); shot(page, 'v14-44-energy-floor', 6)
+        page.evaluate(PUT, [vp[0], 45, vp[2], 0.6, 0.12, 0]); page.evaluate(STEP, 1); shot(page, 'v14-44-blocks', 6)
+        page.evaluate(PUT, [vp[0], vp[1], vp[2], 0.6, 0.5, -120]); page.evaluate(STEP, 120)
+        st = page.evaluate("() => { const r = __game.br.round, s = r.player.ship, A = r.arena; return { y: s.pos.y, deck: 17 + s.def.radius, ray: A.world.raycast(s.pos.x, s.pos.y, s.pos.z, 0, -1, 0, 10) }; }")
+        check(st['y'] >= st['deck'] - 0.3 and st['ray'] >= 0, f'a dive at the deck ends on its surface (y {st["y"]:.2f}, the deck at {st["deck"]:.2f} under the ship\'s centre)')
         # a laser gate: on and off with the round's clock, and its hit (thrust held: without it the ship would slow to a
         # stop before the gate, 48 m on)
         L = page.evaluate("() => { const A = __game.br.round.arena, L = A.lasers[0]; return { i: L.i, side: L.side, w: L.w, h: L.h, period: L.period, on: L.on, phase: L.phase }; }")

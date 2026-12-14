@@ -5,10 +5,14 @@
 // lanes' vehicles; then the pickups, the field's energy edge, the zone's wall, the ion bolts, and the relief layer that
 // gives whichever building the camera is near its real facade depth (the race grows it only along the course).
 // V14 — Foundry Trench: the course's own scene without the race's corridor marks (trench.js: parts), the foundry's movers
-// on the round's clock, the laser gates switching with it, and the energy floor at deck level beyond the rim deck.
+// on the round's clock, the laser gates switching with it, and the orbital station around the course from the arena's
+// own data (foundrygen.js: the platform deck, the industrial blocks as culled, LOD-bucketed instanced sets, the platform's
+// edge and the station's far platforms), with smoke from its stacks and furnaces.
 import { Vec3, Quat, mat4, clamp } from '../math.js';
 import { Geo, QX, QY } from '../render/geo.js';
 import { heroRelief } from '../render/courses/citygen.js';
+import { buildFoundryWorld, stripGreebles } from '../render/courses/foundrygen.js';
+import { Frustum } from '../render/lod.js';
 import { fq } from '../render/courses/common.js';
 import { buildCrystal } from '../render/props.js';
 import { shipAxes } from '../sim/flight.js';
@@ -20,6 +24,9 @@ export class ArenaView {
   constructor(gfx, course, arena) {
     this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds, foundry = !!arena.deck, structProg = foundry ? 'pbrStruct' : 'pbrCity';
     this.base = parts.keep;
+    if (foundry) { this.fw = buildFoundryWorld(gfx, arena.flay, arena.fplat); this.ffr = new Frustum(); this.smokeT = 0;
+      // the race's rim and lit chunks without the greebles beyond the quay (the arena collides with the same)
+      const strip = stripGreebles(parts.bits, arena.track); this.base = parts.keep.map(it => { const g = parts.chunkGeo.get(it), f = g && strip.get(g); return f ? { ...it, mesh: gfx.mesh(f.build()) } : it; }); }
     // the arena's structures, drawn from the very geometry they collide with
     this.structs = arena.structures.map(s => { const bs = { x: s.c[0], y: s.c[1], z: s.c[2], r: s.r }, mesh = gfx.mesh(s.geo);
       if (s.kind === 'ring') return { s, it: { mesh, prog: 'unlit', intensity: 2, color: [1, 1, 1, 1], visible: true, bs, maxDist: 900 } };
@@ -51,17 +58,12 @@ export class ArenaView {
         for (let y = b.y0; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); } }
       return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
     if (!foundry) this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
-    else { // Foundry Trench: the walls from the deck up, the ceiling, and the energy floor at deck level with the trench left open
-      const lo = arena.def.deck - 0.6, deckGrid = () => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, step = 2;
-        for (const ax of [0, 1]) for (let u = (ax ? b.minZ : b.minX); u <= (ax ? b.maxZ : b.maxX) + 0.1; u += S) { let a0 = null; // runs of the line outside the trench
-          for (let v = (ax ? b.minX : b.minZ); v <= (ax ? b.maxX : b.maxZ) + step; v += step) { const x = ax ? v : u, z = ax ? u : v, open = v <= (ax ? b.maxX : b.maxZ) && arena.deckAt(x, z) !== 2;
-            if (open && a0 === null) a0 = v; if (!open && a0 !== null) { const m = (a0 + v - step) / 2, len = v - step - a0 + t; if (len > 0.5) { if (ax) g.at(m, lo, u).box(len, t, t, C); else g.at(u, lo, m).box(t, t, len, C); } a0 = null; } } }
-        return { ax: 'y', at: lo, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
-      const side = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, H = b.y1 - lo, yc = (b.y1 + lo) / 2;
+    else { // Foundry Trench: the walls from the deck up and the ceiling (the station's deck is the floor)
+      const lo = arena.def.deck - 0.6, side = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, H = b.y1 - lo, yc = (b.y1 + lo) / 2;
         for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
         for (let y = lo; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); }
         return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
-      this.edges = [side('x', b.minX), side('x', b.maxX), side('z', b.minZ), side('z', b.maxZ), deckGrid(), grid('y', b.y1)]; }
+      this.edges = [side('x', b.minX), side('x', b.maxX), side('z', b.minZ), side('z', b.maxZ), grid('y', b.y1)]; }
     // the zone: a glowing cylinder (unit radius and height, scaled to the zone each frame) with bright bands and ribs
     const zg = new Geo().mat(0, 0.4, 1, 0);
     zg.at(0, 0.5, 0, QX(-90)).cyl(1, 1, 1, 128, [0.35, 0.12, 0.06, 1], false);
@@ -73,7 +75,7 @@ export class ArenaView {
   }
   // everything to draw (the ships come from the round's own view)
   items() {
-    const out = this.base.slice();
+    const out = this.base.slice(); if (this.fw) for (const it of this.fw.items) out.push(it);
     for (const s of this.structs) out.push(s.it);
     for (const p of this.pods) out.push(p.it);
     for (const v of this.veh) out.push(v);
@@ -88,6 +90,7 @@ export class ArenaView {
   update(dt, t, round, fx, cam) {
     const A = this.arena, time = round.time, b = A.bounds, c = cam.pos;
     this.course.ambient(dt, t, fx, cam, time);
+    if (this.fw && (this.smokeT -= dt) < 0) { this.smokeT = 0.1; for (const s of A.flay.stacks) if (s.distSq(c) < 4e6 && Math.random() < 0.3) fx.spawn(s.x + (Math.random() - 0.5) * 6, s.y, s.z + (Math.random() - 0.5) * 6, 3, 8 + Math.random() * 5, 3, 5, 18, 70, 0.09, 0.075, 0.07, 0.5, false, 0.05); }
     for (const g of this.gates) { const live = round.state === 'fighting', on = live && A.laserOn(g.L, time), warn = live && !on && A.laserOn(g.L, time + 0.6); g.b.visible = on; g.s.visible = on || warn;
       g.s.intensity = on ? 0.5 + Math.random() * 0.2 : (Math.floor(t * 14) % 2 ? 0.25 : 0); if ((on || warn) && c.dist(g.strobe) < 500 && Math.floor(t * 8) % 2) fx.bbAdd.add(g.strobe.x, g.strobe.y, g.strobe.z, 3, 4, 0.5, 0.2, 1); }
     for (const p of this.pods) A.podPos(p.L, p.k, time, p.it.pos);
@@ -107,7 +110,7 @@ export class ArenaView {
       if (x.ring) { x.ring.pos.copy(p); x.ring.quat.setAxisAngle(0, 1, 0, t * 1.3).multiply(QX(70)); }
       if (p.distSq(c) < 4e6) { fx.bbAdd.add(p.x, p.y, p.z, 3.8, col[0] * 0.9, col[1] * 0.9, col[2], 0.35); fx.bbAdd.add(p.x, p.y, p.z, 6, col[0] * 0.5, col[1] * 0.5, col[2] * 0.6, 0.6, 0, 0, 0, -1); } }
     // the edge: brighter the nearer the camera is to a face
-    const open = !!A.deck; // Foundry Trench: open sky above, so its ceiling and floor brighten later and less
+    const open = !!A.deck; // Foundry Trench: open sky above, so its ceiling brightens later and less
     for (const e of this.edges) { const d = e.ax === 'x' ? Math.abs(c.x - e.at) : e.ax === 'z' ? Math.abs(c.z - e.at) : Math.abs(c.y - e.at), k = clamp(1 - d / (open && e.ax === 'y' ? 200 : 450), 0, 1);
       e.it.intensity = (e.ax === 'y' ? (open ? 0.07 : 0.12) : 0.22) + (open && e.ax === 'y' ? 1.8 : 2.6) * k * k * (0.85 + 0.15 * Math.sin(t * 5)); }
     // the zone's wall
@@ -131,7 +134,9 @@ export class ArenaView {
   // visibility: the course's buildings (frustum, occlusion, screen-size LOD, the same as in the race), and facade relief
   // on the buildings nearest to the camera, wherever it is, in the altitude band around it
   cull(cam, dt) {
-    const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos; if (!B) return; // Foundry Trench: its chunks are culled by the renderer, as in the race
+    const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos;
+    if (this.fw) { const f = this.ffr.set(cam, gfx); for (const S of this.fw.sets) S.update(f); } // Foundry Trench: the station's modules (frustum, size, LOD); its chunks and tiles are culled by the renderer
+    if (!B) return;
     fr.set(cam, gfx); ocl.begin(cam, gfx);
     for (const o of B.occl) { const dx = o.x - cp.x, dy = o.y - cp.y, dz = o.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 9e6 || !fr.sphere(o.x, o.y, o.z, Math.sqrt(o.a))) continue; ocl.offer(o.c, o.a / Math.max(d2, 100), o); }
     ocl.rasterize(48); for (const S of B.sets) S.update(fr);

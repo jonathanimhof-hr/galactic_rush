@@ -243,11 +243,10 @@ export class BattleRound {
       s.pos[ax] += sg * Math.min(d + 3, (d + 3) * RU.edgePull * dt); // drawn back to 3 m inside
       if (d > RU.edgeHard) { s.pos[ax] = p < lo[a] ? lo[a] - RU.edgeHard : hi[a] + RU.edgeHard; if (v * sg < 0) v = 0; }
       s.vel[ax] = v; }
-    // Foundry Trench: outside the trench the field ends at deck level (the deck itself, or the energy floor beyond it); the
-    // floor holds a ship like a surface, without damage (nothing to fly under). Only the energy floor counts as an edge, and
-    // only within 25 m of it (low flight over the foundry is normal).
-    const A = this.arena; if (A.deck) { const k = A.deckAt(s.pos.x, s.pos.z), fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; // (in the trench: the slag's level, under its floor plates)
-      if (k === 0 && s.pos.y - fy < 25) warn = Math.min(warn, s.pos.y - fy); if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; if (k !== 2) warn = 0; } }
+    // Foundry Trench: outside the trench the field ends at the station's deck, which is solid everywhere in the field; under
+    // it, just below its surface, the floor also holds a ship (without damage, never an edge). In the trench: the slag's
+    // level, under its floor plates.
+    const A = this.arena; if (A.deck) { const fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; } }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)
   }
   // laser gates (Foundry Trench): the race's rule, in either direction, on the round's clock: a ship that crosses a gate's

@@ -319,7 +319,7 @@ export function pelagosLayout(t, field, race, reach = 150) {
     shapes.push({ kind: 'deck', x, z, w, d, yaw }); return { x, z, y, w, d, yaw };
   };
   // the room a platform needs: its deck, its flare boom and crane booms out over the sea, a margin for ships
-  const platRoom = (w, d) => [w + 80, d + 36];
+  const platRoom = (w, d) => [w + 64, d + 30];
 
   // ------------------------------------------------------------------------------------------------- the sites
   const sites = { hab: 0, cluster: 0, towers: 0, tankers: 0, wind: 0, wave: 0, single: 0, islet: 0, open: 0, harbour: 0 };
@@ -342,15 +342,15 @@ export function pelagosLayout(t, field, race, reach = 150) {
       foam.push({ x: px, z: pz, r: cs / 2 + 1, k: 1 }); beacons.push({ x: px, y: 16 + h * 1.15, z: pz, c: [3.2, 0.3, 0.2], s: 6, blink: 1.2 }); shapes.push({ kind: 'round', x: px, z: pz, r: cs / 2 }); }
     if (n > 1 && !far) { const [ax, az] = T[0], [bx2, bz2] = T[1], dist = Math.hypot(bx2 - ax, bz2 - az), y = 16 + lerp(40, 70); put('bridge', (ax + bx2) / 2, y, (az + bz2) / 2, 9, 9, dist, Math.atan2(bx2 - ax, bz2 - az)); }
     sites.towers++; return true; };
-  const tankers = (x, z) => { // tankers at their loading buoys, every one swung round to face the wind
-    const n = 1 + (rng() < 0.4 ? 1 : 0); let got = 0;
+  const tankers = (x, z, far, nn = 0) => { // tankers at their loading buoys, every one swung round to face the wind
+    const n = nn || 1 + (rng() < 0.4 ? 1 : 0); let got = 0;
     for (let k = 0; k < n; k++) { const off = (k - (n - 1) / 2) * 90, H = WIND + Math.PI, [px, pz] = W(x, z, H, off, 0); if (!free(px, pz, 60, 330, H)) continue; take(px, pz, 60, 330, H);
       put('hull', px, SEA - 9, pz, 46, 26, 250, H); const [hx, hz] = W(px, pz, H, 0, -100); put('house', hx, SEA + 17.3, hz, 34, 30, 22, H, null, 30);
       const [sx, sz] = W(px, pz, H, 0, 160); put('spm', sx, SEA - 2, sz, 12, 6, 12, 0); foam.push({ x: px, z: pz, r: 60, k: 0.6 }, { x: sx, z: sz, r: 7, k: 0.9 });
       shapes.push({ kind: 'ship', x: px, z: pz, w: 46, d: 250, yaw: H }); got++; }
     if (got) sites.tankers++; return got > 0; };
-  const wind = (x, z) => { // a row of turbines parked in the storm, rotors into the wind
-    const n = 2 + Math.floor(rng() * 3), dir = WIND + Math.PI / 2 + (rng() - 0.5) * 0.6; let got = 0;
+  const wind = (x, z, far, nn = 0) => { // a row of turbines parked in the storm, rotors into the wind
+    const n = nn || 2 + Math.floor(rng() * 3), dir = WIND + Math.PI / 2 + (rng() - 0.5) * 0.6; let got = 0;
     for (let k = 0; k < n; k++) { const off = (k - (n - 1) / 2) * 240, px = x + Math.sin(dir) * off, pz = z + Math.cos(dir) * off; if (!free(px, pz, 124, 124, 0)) continue; take(px, pz, 124, 124, 0);
       put('tpile', px, SEA - 12, pz, 7, 26, 7, WIND + Math.PI); put('wtg', px, 12.6, pz, 8, 110, 8, WIND + Math.PI, null, 58); foam.push({ x: px, z: pz, r: 4.5, k: 1 });
       const [nx, nz] = W(px, pz, WIND + Math.PI, 0, -2.5); beacons.push({ x: nx, y: 12.6 + 105.6, z: nz, c: [3.2, 0.25, 0.15], s: 5, blink: 1.6 }); shapes.push({ kind: 'round', x: px, z: pz, r: 5 }); got++; }
@@ -399,6 +399,10 @@ export function pelagosLayout(t, field, race, reach = 150) {
       foam.push({ x: tx, z: tz, r: 60, k: 0.6 }); shapes.push({ kind: 'deck', x: px, z: pz, w: pierW, d: pierL, yaw }, { kind: 'ship', x: tx, z: tz, w: 46, d: 250, yaw }, { kind: 'deck', x: bwx, z: bwz, w: 12, d: 240, yaw });
       sites.harbour++; done = true; }
   }
+  // first, in the field: tankers at their buoys and turbines in rows, which need the most room of open sea
+  { const nIn = k => L.filter(e => e[0] === k && e[1] > field.minX && e[1] < field.maxX && e[3] > field.minZ && e[3] < field.maxZ).length;
+    for (let k = 0; k < 200 && nIn('hull') < 3; k++) tankers(lerp(field.minX + 150, field.maxX - 150), lerp(field.minZ + 150, field.maxZ - 150), false, 1);
+    for (let k = 0; k < 200 && nIn('wtg') < 4; k++) wind(lerp(field.minX + 100, field.maxX - 100), lerp(field.minZ + 100, field.maxZ - 100), false, 2); }
   // the rest: site centres on a jittered grid (170 m apart in the field, 220 m round it), each a kind of site by weight,
   // falling back to smaller kinds where the larger does not fit; then a pass that fills what room is left with single
   // platforms, towers and buoys (more installations near the field, more turbines, tankers and open sea farther out)
@@ -407,13 +411,13 @@ export function pelagosLayout(t, field, race, reach = 150) {
   const pick = P => { const tot = P.reduce((a, p) => a + p[1], 0); let r = rng() * tot; for (const [p, w] of P) if ((r -= w) < 0) return p; return 'open'; };
   const GEN = { hab, cluster, towers, tankers, wind, wave, single, islet, open }, FALL = ['single', 'towers', 'open'];
   const grid = [];
-  for (const [D, inside] of [[150, true], [220, false]]) for (let gz = z0 + D / 2; gz < z1; gz += D) for (let gx = x0 + D / 2; gx < x1; gx += D) {
+  for (const [D, inside] of [[140, true], [220, false]]) for (let gz = z0 + D / 2; gz < z1; gz += D) for (let gx = x0 + D / 2; gx < x1; gx += D) {
     const o = outside(gx, gz); if (inside !== (o < 60)) continue; grid.push([gx + (rng() - 0.5) * D * 0.5, gz + (rng() - 0.5) * D * 0.5, o]); }
   for (let k = grid.length - 1; k > 0; k--) { const j = Math.floor(rng() * (k + 1)); const tmp = grid[k]; grid[k] = grid[j]; grid[j] = tmp; } // in random order, so no corner of the area is filled first
   for (const [x, z, o] of grid) { const far = o > reach + 120, prog = pick(o > 0 ? PROG_OUT : PROG_IN);
     if (GEN[prog](x, z, far)) continue; for (const f of FALL) if (f !== prog && GEN[f](x, z, far)) break; }
-  for (let k = 0; k < 1600; k++) { const inF = k % 3 !== 2, x = inF ? lerp(field.minX, field.maxX) : lerp(x0 + 60, x1 - 60), z = inF ? lerp(field.minZ, field.maxZ) : lerp(z0 + 60, z1 - 60), o = outside(x, z), far = o > reach + 120, r = rng();
-    if (r < 0.45) single(x, z, far, true); else if (r < 0.92) towers(x, z, far, 1); else if (sites.open < 260) open(x, z); }
+  for (let k = 0; k < 2400; k++) { const inF = k % 3 !== 2, x = inF ? lerp(field.minX, field.maxX) : lerp(x0 + 60, x1 - 60), z = inF ? lerp(field.minZ, field.maxZ) : lerp(z0 + 60, z1 - 60), o = outside(x, z), far = o > reach + 120, r = rng();
+    if (r < 0.5) single(x, z, far, true); else if (r < 0.78) towers(x, z, far, 1); else if (r < 0.84) tankers(x, z, far, 1); else if (r < 0.92) wind(x, z, far, 1); else if (sites.open < 260) open(x, z); }
   // farther out, in the haze: big shapes only (platform clusters, towers, turbines, tankers), sparser with distance
   const far = []; for (let k = 0; k < 70; k++) { const a = rng() * Math.PI * 2, r = lerp(2300, 5200), x = cx + Math.cos(a) * r, z = cz + Math.sin(a) * r;
     if (x > x0 - 100 && x < x1 + 100 && z > z0 - 100 && z < z1 + 100) continue; if (far.some(p => Math.hypot(p[0] - x, p[1] - z) < 420)) continue;

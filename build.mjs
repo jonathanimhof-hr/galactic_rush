@@ -67,7 +67,9 @@ await mkdir(join(root, 'dist/site'), { recursive: true });
 await writeFile(join(root, 'dist/galactic-rush-v14.html'), full); // V14: Battle Royale's second arena, Foundry Trench; the V5-V13 files in dist/ are never rewritten (the V11, V12 and V13 site pages are kept in dist/site-v11, -v12 and -v13)
 // Artifact variant: page content only (the host supplies doctype/head/body)
 const art = page().replace(/<!doctype html>\s*<html[^>]*>\s*<head>\s*/i, '').replace(/<meta charset[^>]*>\s*<meta name="viewport"[^>]*>\s*/i, '')
-  .replace(/<\/head>\s*<body>\s*/i, '').replace(/<\/body>\s*<\/html>\s*$/i, '');
+  .replace(/<\/head>\s*<body>\s*/i, '').replace(/<\/body>\s*<\/html>\s*$/i, '')
+  // the artifact gallery's search text, after the title
+  .replace('</title>', () => '</title>\n<meta name="claude:search" content="A 3D space racing game in the browser: pilot a starship over eight courses, tune it in the garage and race rival pilots, ghosts or the clock. A Battle Royale mode adds a last-ship-flying dogfight with an ion cannon in two arenas, a neon megacity and the trench of an orbital foundry. Dark sci-fi look: a full-screen 3D view with a corner HUD. An arcade space racer and flight game.">');
 await writeFile(join(root, 'dist/galactic-rush-v14-artifact.html'), art);
 // GitHub Pages site: the same page plus config.js, which the build writes from GR_MP_SERVER (the Pages workflow passes the
 // repository variable of that name) or, when that is empty, from the config.js in the repository root

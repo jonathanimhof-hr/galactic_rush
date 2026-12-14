@@ -15,11 +15,21 @@
 // plinths under the race's own big structures and a skirt down the rim deck's edge, all collided with from the very
 // geometry that is drawn. The field's floor is that deck (the trench goes down to its own floor). The laser gates switch
 // with the round's clock; the patrol craft and the haulers are traffic on the round's clock (trench.js: foundryPaths).
+// V15 — Pelagos: the course's scenery (the installations beside the corridor, the loops and their towers, the truss
+// bridges, decks, risers, racks, the island and its lighthouse, the buoys) is the race's own: the race's builder runs
+// with a recording renderer (pelagos.js, o.arena) and the arena collides with the very triangles it hands over. Around
+// it the arena stands in the whole extraction field and sea city (pelagosgen.js): platform clusters with bridges,
+// floating city blocks, habitat towers, tankers at their buoys, parked wind turbines, wave farms, islets, a harbour on
+// the island, all instanced modules collided with from the very geometry that is drawn. The floor is the sea's surface;
+// the patrol craft are traffic on the round's clock (the race's own paths), and the course's spar buoys and the crane
+// barge's load move with it as in the race (pelagos.js: bobOffset, swingQuat), solid as capsules round what is drawn.
 import { Vec3, Quat, makeRng, clamp } from '../math.js';
 import { getTrack } from '../sim/tracks.js';
 import { cityLayout, cityModule, ARCH } from '../render/courses/citygen.js';
 import { trenchGeometry, foundryPaths, rimOut, TRENCH_DEPTH } from '../render/courses/trench.js';
 import { foundryLayout, platformGeometry, stripGreebles, FMOD, DECK_TOP } from '../render/courses/foundrygen.js';
+import { buildPelagos, bobOffset, swingQuat } from '../render/courses/pelagos.js';
+import { pelagosLayout, seaTiles, unitGeo, isletGeo, SEA, SEA_TOP } from '../render/courses/pelagosgen.js';
 import { buildPatrol, buildHauler } from '../render/props.js';
 import { Geo, QX, QY, QZ, DET } from '../render/geo.js';
 import { World, meshFromGeo } from './collide.js';
@@ -30,7 +40,10 @@ export const SHIP_R = 2.2; // the ships' collision radius, as in the race (sim/r
 // Half of the depth of the relief the renderer can grow on a facade (citygen.js: RELIEF, REVR), by the shader's detail
 // id: the collision surface then lies within 0.8 m of what is drawn, with the relief (higher presets) and without it.
 const FACADE_SKIN = { 5: 0.25, 6: 0.75, 7: 0.31, 8: 0.4, 9: 0.28, 20: 0.25, 22: 0.31, 23: 0.7 };
-const MODULE_SKIN = { cooling: () => 0.8 }; // the cooling tower's ribs, cornice and base columns (up to 1.6 m)
+const MODULE_SKIN = { cooling: () => 0.8 };
+// V15: a renderer that only keeps what it is handed (Pelagos's scenery is built with it, o.arena): every mesh as its arrays
+const RECORDER = { P: {}, w: 960, h: 540, cfg: {}, prog: () => ({}), mesh: (d, n = 0) => ({ d, n: 0, cap: n, data: n ? new Float32Array(n * 20) : null }), uploadInstances() {}, setInstance() {}, freeMesh() {} };
+const SOLID_PROG = new Set([undefined, 'v11metal', 'v11metalWet', 'pbrStruct', 'pbrCity', 'v11coast']); // drawn as solid surfaces (the rest: the sea, the sky, rain, light beams) // the cooling tower's ribs, cornice and base columns (up to 1.6 m)
 
 export const ARENAS = {
   spire: {
@@ -53,6 +66,16 @@ export const ARENAS = {
     centre: [-525, 557.5], half: 1000, floor: -160, ceil: 280, deck: DECK_TOP - 0.1,
     pickups: { seed: 5527, energy: 14, shield: 5, spacing: 230, clearance: 14 },
     spawns: { radius: 700, heights: [70, 170, 110, 220, 60, 140], clearance: 30 },
+    zone: { finalRadius: 150, margin: 180 },
+  },
+  pelagos: {
+    id: 'pelagos', name: 'Pelagos', sub: 'Ocean World', track: 'pelagos', theme: 'ocean', ground: SEA,
+    // the volume: centred on the course's extent (x -1475..0, z -380..1907), 2000 m x 2000 m; the floor is the sea's
+    // surface (SEA_TOP, the swell's crests; deck: just under it, the backstop), the ceiling at 300 m keeps the second
+    // and third patrol craft (310 m, 380 m) and the haulers (700 m up) above the field; the loops rise through it
+    centre: [-737.5, 763.5], half: 1000, floor: SEA_TOP - 0.1, ceil: 300, deck: SEA_TOP - 0.1,
+    pickups: { seed: 6131, energy: 14, shield: 5, spacing: 230, clearance: 14 },
+    spawns: { radius: 700, heights: [80, 170, 110, 200, 70, 140], clearance: 30 },
     zone: { finalRadius: 150, margin: 180 },
   },
 };
@@ -132,6 +155,15 @@ function buildStructures(t, o = {}) { // o.arch: pads as arches standing on the 
     for (const s of [-1, 1]) { const ep = hor ? t.pointAt(gt.i, sx + s * (w / 2 + 1.2), 0) : t.pointAt(gt.i, s * (w + 1.2), sy);
       g.mat(0.7, 0.4, 1, DET.hull).at(ep.x, ep.y, ep.z, q).bbox(2.4, hor ? 2 * h : h, 4, 0.5, [0.16, 0.16, 0.18, 0]); lit.at(ep.x, ep.y, ep.z, q).box(0.4, hor ? 2 * h - 2 : h - 2, 0.6, [1, 0.3, 0.12, 1]); }
     add(`laser${k}`, 'emitter', true, g); add(`laserlit${k}`, 'lit', true, lit); });
+  // V15 (Pelagos): the checkpoint gates the race's stilts carry, as the race draws them (common.js: gates): a frame of
+  // four bars with corner blocks and lit strips round the corridor; the start gantry with its top beam
+  if (o.gates) t.cpIdx.forEach((i, k) => { const st = k === 0, W = t.w[i] + (st ? 1.5 : 1.2), H = t.h[i] + (st ? 1.5 : 1.2), th = st ? 4 : 2.6, depth = st ? 5 : 3.2, q = frame(t, i), g = new Geo(), lit = new Geo().mat(0, 0.4, 4, 0), glow = st ? [1, 0.75, 0.3, 1] : [0.35, 0.85, 1, 1];
+    const put = (x, y, sx, sy, sz, c) => { const p = t.pointAt(i, x, y); g.at(p.x, p.y, p.z, q).bbox(sx, sy, sz, Math.min(sx, sy, sz) * 0.2, c); }, col = st ? [0.36, 0.34, 0.3, 0] : [0.3, 0.31, 0.34, 0];
+    g.mat(0.7, 0.42, 1, DET.struct); put(0, H + th / 2, 2 * W + 2 * th, th, depth, col); put(0, -H - th / 2, 2 * W + 2 * th, th, depth, col); put(W + th / 2, 0, th, 2 * H, depth, col); put(-W - th / 2, 0, th, 2 * H, depth, col);
+    for (const [x, y] of [[W + th / 2, H + th / 2], [-W - th / 2, H + th / 2], [W + th / 2, -H - th / 2], [-W - th / 2, -H - th / 2]]) put(x, y, th * 1.6, th * 1.6, depth * 1.3, [0.18, 0.19, 0.21, 0]);
+    if (st) { const p = t.pointAt(i, 0, H + 8); g.at(p.x, p.y, p.z, q).bbox(2 * W + 16, 8, 6, 1, [0.24, 0.25, 0.27, 0]); }
+    for (const [x, y, sx, sy] of [[0, H + 0.05, 2 * W - 2, 0.25], [0, -H - 0.05, 2 * W - 2, 0.25], [W + 0.05, 0, 0.25, 2 * H - 2], [-W - 0.05, 0, 0.25, 2 * H - 2]]) { const p = t.pointAt(i, x, y); lit.at(p.x, p.y, p.z, q).box(sx, sy, 0.35, glow); }
+    add(`gate${k}`, 'frame', true, g); add(`gatelit${k}`, 'lit', true, lit); });
   // signal posts beside the traffic lanes that cross the course
   t.traffic.forEach((lane, k) => { const q = frame(t, lane.i), g = new Geo().mat(0, 0.4, 4, 0);
     for (const s of [-1, 1]) for (let j = 1; j <= 6; j++) { const p = t.pointAt(lane.i, s * (t.w[lane.i] + j * 7), lane.y + 5.5); g.at(p.x, p.y, p.z, q).box(1.2, 0.5, 0.5, [1, 0.75, 0.2, 1]); }
@@ -153,8 +185,8 @@ class Arena {
     const t = this.track = getTrack(def.track), H = def.half, [cx, cz] = def.centre;
     // yAir: the lowest open air of the field (Foundry Trench: the deck; below it only the trench is open)
     this.bounds = { cx, cz, half: H, minX: cx - H, maxX: cx + H, minZ: cz - H, maxZ: cz + H, y0: def.floor, y1: def.ceil, yAir: def.deck ?? def.floor };
-    this.flyers = []; this.lasers = []; this.deckAt = null;
-    if (def.theme === 'foundry') this.buildFoundry(def); else this.buildCity(def);
+    this.flyers = []; this.lasers = []; this.deckAt = null; this.caps = [];
+    if (def.theme === 'foundry') this.buildFoundry(def); else if (def.theme === 'ocean') this.buildOcean(def); else this.buildCity(def);
   }
   buildCity(def) {
     const t = this.track, H = def.half, [cx, cz] = def.centre;
@@ -216,6 +248,49 @@ class Arena {
     this.cells = this.placeCells(def.pickups);
     this.spawns = this.placeSpawns(def.spawns);
   }
+  buildOcean(def) {
+    const t = this.track, b = this.bounds, M = 150, add = (built, kind, k) => { const I = this.world.add(meshFromGeo(built, det => FACADE_SKIN[Math.round(det)] || 0), 0, 0, 0, 0, 1, 1, 1, { kind, k }); if (I) this.buildings.push(I); return I; };
+    this.world = new World({ minX: b.minX - M, maxX: b.maxX + M, minZ: b.minZ - M, maxZ: b.maxZ + M, cell: 50 }); this.buildings = [];
+    // the course's scenery as the race builds it (a recording renderer: every mesh is kept as the arrays it is made of):
+    // every item that stands still and is drawn as a solid surface (the sea steel, the lamps, the facades, the islands)
+    const cap = this.pcap = buildPelagos(RECORDER, t, { arena: true }), near = bs => !bs || (bs.x + bs.r > b.minX - M && bs.x - bs.r < b.maxX + M && bs.z + bs.r > b.minZ - M && bs.z - bs.r < b.maxZ + M);
+    this.raceSolids = [];
+    cap.items.forEach((it, n) => { if (it.pos || it.blend || !SOLID_PROG.has(it.prog) || !it.mesh.d.idx.length) return; const d = it.mesh.d; this.raceSolids.push({ n, it, d, coast: it.prog === 'v11coast' });
+      if (near(it.bs)) add(d, it.prog === 'v11coast' ? 'island' : 'course', 'race' + n); });
+    // the sea's surface: the floor (collision only; the ocean shader draws it, its crests below this plane)
+    for (const tl of seaTiles(b, M)) add(tl.geo.build(), 'sea', 'sea' + tl.key);
+    // the extraction field and sea city around the course (pelagosgen.js): every module placed within reach, from the
+    // same unit meshes the renderer instances; the islets
+    const lay = this.play = pelagosLayout(t, b, { solids: this.raceSolids.filter(r => !r.coast).map(r => r.d), isl: cap.isl }, M);
+    const mods = this.pmeshes = new Map(); this.modules = [];
+    for (const e of lay.L) { if (e[9] !== 0) continue; const [k, x, y, z, w, h, d, yaw] = e; if (!mods.has(k)) mods.set(k, meshFromGeo(unitGeo(k, false).build()));
+      const I = this.world.add(mods.get(k), x, y, z, yaw, w, h, d, { kind: 'module', k, e }); if (I) { this.buildings.push(I); this.modules.push(I); } }
+    for (const I of lay.islets) if (I.f === 0) add(isletGeo(I.x, I.z, I.R, I.H, I.seed).build(), 'island', 'islet' + I.seed);
+    // the course's own structures: the boost pads, the girders in the corridor (the columns of the narrows, the rack),
+    // the checkpoint gates on their stilts
+    this.structures = buildStructures(t, { gates: true });
+    for (const s of this.structures) if (s.solid) this.world.add(meshFromGeo(s.geo), 0, 0, 0, 0, 1, 1, 1, { kind: s.kind, k: s.key });
+    this.podLanes = []; this.lanes = [];
+    this.pads = t.pads.map(p => ({ p: t.pointAt(p.i, p.x, p.y), n: new Vec3().copy(t.tan[p.i]), r: p.r }));
+    // the patrol craft and the haulers on the race's own paths, each an oriented box fitted to its model
+    const boxOf = (built, k = 1) => { const P = built.pos, mn = [1e9, 1e9, 1e9], mx = [-1e9, -1e9, -1e9];
+      for (let i = 0; i < P.length; i += 3) for (let a = 0; a < 3; a++) { mn[a] = Math.min(mn[a], P[i + a] * k); mx[a] = Math.max(mx[a], P[i + a] * k); } return { mn: mn.map(v => v - 0.01), mx: mx.map(v => v + 0.01) }; };
+    const pb = boxOf(buildPatrol()), hbm = buildHauler(), FP0 = new Vec3(), FQ0 = new Quat();
+    this.flyers = cap.paths.map(f => { const bx = f.model === 'hauler' ? boxOf(hbm, f.scale) : pb; f.path(0, FP0, FQ0); return { name: f.model, path: f.path, ...bx, yLo: FP0.y + bx.mn[1], yHi: FP0.y + bx.mx[1] }; });
+    for (const f of this.flyers) f.r = Math.hypot(Math.max(-f.mn[0], f.mx[0]), Math.max(-f.mn[1], f.mx[1]), Math.max(-f.mn[2], f.mx[2]));
+    // the spar buoys riding the swell and the crane barge's swinging load: capsules round what is drawn, in the pose the
+    // race gives them at the round's time
+    for (const m of cap.moving) {
+      if (m.kind === 'bob') { const rec = (t.solids || []).find(r => r.spheres[0] === m.o), a = rec.pts[0], top = rec.pts[1], r = rec.rad[0], X = a.x, Z = a.z, o = m.o;
+        this.caps.push({ kind: 'buoy', pose: (time, P, Q) => { bobOffset(t, o, time, P); Q.set(0, 0, 0, 1); }, parts: [[X, a.y, Z, X, top.y, Z, r], [X, SEA - 0.6, Z, X, SEA + 2.4, Z, r * 1.25], [X, top.y, Z, X, top.y + 4.6, Z, 0.9], [X, top.y + 4.8, Z, X, top.y + 4.8, Z, 1.3]] }); }
+      else { const rec = m.rec, L = rec.L0, R = rec.r1, q0 = m.q0, piv = m.it.pos.clone();
+        this.caps.push({ kind: 'load', pose: (time, P, Q) => { P.copy(piv); swingQuat(rec, q0, time, Q); }, parts: [[0, 0, 0, 0, 0, 0, 1.25], [0, 0, 0, L - R - 1.6, 0, 0, 0.3], [L - R - 1.6, 0, 0, L - R - 1.6, 0, 0, 1.25], [L, 0, 0, L, 0, 0, R * 0.97 + 0.18]] }); } }
+    for (const G of this.caps) { let rr = 0; for (const c of G.parts) rr = Math.max(rr, Math.hypot(c[0], c[1], c[2]) + c[6], Math.hypot(c[3], c[4], c[5]) + c[6]); G.r = G.kind === 'buoy' ? 0 : rr;
+      if (G.kind === 'buoy') { const c = G.parts[0]; G.c = [c[0], (G.parts[0][1] + G.parts[3][4]) / 2, c[2]]; G.r = (G.parts[3][4] - G.parts[0][1]) / 2 + 2; } else G.c = [0, 0, 0]; }
+    this.nav = new NavGrid(this);
+    this.cells = this.placeCells(def.pickups);
+    this.spawns = this.placeSpawns(def.spawns);
+  }
   // A map of the deck seen from above, 2 m cells: 2 where the trench is (its walls' machinery included, with the course
   // sample it belongs to), 1 where the rim deck is, 0 where there is only the energy floor at deck level.
   deckMap(G) {
@@ -271,7 +346,7 @@ class Arena {
   // the course sample of the trench at (x, z), or -1 outside it
   trenchSample(x, z) { const D = this.deck; if (!D) return -1; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? -1 : D.idx[ck * D.nx + ci]; }
   // the field's floor at (x, z) (Foundry Trench): the deck's level outside the trench, the slag's level in it
-  floorY(x, z) { const D = this.deck, ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
+  floorY(x, z) { const D = this.deck; if (!D) return this.def.deck; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
   inTrench(x, y, z) { return this.deck ? y < this.def.deck - 1 && this.trenchSample(x, z) >= 0 : false; }
   inField(x, y, z, pad = 0) { if (this.deck && y < this.floorY(x, z) + pad) return false; const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
   // true when a sphere of radius r at p touches no static geometry
@@ -329,6 +404,12 @@ class Arena {
         N3.set(m === 0 ? -1 : m === 1 ? 1 : 0, m === 2 ? -1 : m === 3 ? 1 : 0, m === 4 ? -1 : m === 5 ? 1 : 0); pen = r + fa[m]; }
       if (pen > best) { best = pen; N3.applyQuat(FQ); out.nx = N3.x; out.ny = N3.y; out.nz = N3.z; out.px = px - out.nx * (r - pen); out.py = py - out.ny * (r - pen); out.pz = pz - out.nz * (r - pen); out.kind = 'flyer';
         f.path(time + 0.05, V3, FQ2); out.fvx = (V3.x - P.x) / 0.05; out.fvy = (V3.y - P.y) / 0.05; out.fvz = (V3.z - P.z) / 0.05; this.flyerPose(f, time); } }
+    for (const G of this.caps) { G.pose(time, FP, FQ); CB.set(G.c[0], G.c[1], G.c[2]).applyQuat(FQ).add(FP); if (Math.hypot(px - CB.x, py - CB.y, pz - CB.z) > G.r + r) continue; // V15: the moving capsules (Pelagos's buoys, the crane's load)
+      for (const c of G.parts) { CA.set(c[0], c[1], c[2]).applyQuat(FQ).add(FP); CB.set(c[3], c[4], c[5]).applyQuat(FQ).add(FP); const ex = CB.x - CA.x, ey = CB.y - CA.y, ez = CB.z - CA.z, ee = ex * ex + ey * ey + ez * ez;
+        const u = ee > 1e-9 ? clamp(((px - CA.x) * ex + (py - CA.y) * ey + (pz - CA.z) * ez) / ee, 0, 1) : 0, qx = CA.x + ex * u, qy = CA.y + ey * u, qz = CA.z + ez * u, dx = px - qx, dy = py - qy, dz = pz - qz, d = Math.hypot(dx, dy, dz), pen = r + c[6] - d;
+        if (pen <= best || d < 1e-6) continue; best = pen; out.nx = dx / d; out.ny = dy / d; out.nz = dz / d; out.px = qx + out.nx * c[6]; out.py = qy + out.ny * c[6]; out.pz = qz + out.nz * c[6]; out.kind = 'flyer';
+        L3.set(out.px, out.py, out.pz).sub(FP); FQI.copy(FQ); FQI.x = -FQI.x; FQI.y = -FQI.y; FQI.z = -FQI.z; L3.applyQuat(FQI); G.pose(time + 0.05, V3, FQ2); N3.copy(L3).applyQuat(FQ2).add(V3);
+        out.fvx = (N3.x - out.px) / 0.05; out.fvy = (N3.y - out.py) / 0.05; out.fvz = (N3.z - out.pz) / 0.05; G.pose(time, FP, FQ); } }
     out.pen = best; return best > 0;
   }
   // The first hit of the segment o + d·[0, tMax] with the traffic at round time `time` (ion bolts). Returns the distance or -1.
@@ -351,6 +432,11 @@ class Arena {
       L3.set(-mx, -my, -mz).applyQuat(FQI); N3.set(dx, dy, dz).applyQuat(FQI); let t0 = 0, t1 = tMax, ok = true; const o = [L3.x, L3.y, L3.z], d = [N3.x, N3.y, N3.z];
       for (let a = 0; a < 3 && ok; a++) { if (Math.abs(d[a]) < 1e-12) { if (o[a] < f.mn[a] || o[a] > f.mx[a]) ok = false; continue; } let u = (f.mn[a] - o[a]) / d[a], w = (f.mx[a] - o[a]) / d[a]; if (u > w) { const k = u; u = w; w = k; } if (u > t0) t0 = u; if (w < t1) t1 = w; if (t0 > t1) ok = false; }
       if (ok && (best < 0 || t0 < best)) best = t0; }
+    for (const G of this.caps) { G.pose(time, FP, FQ); CB.set(G.c[0], G.c[1], G.c[2]).applyQuat(FQ).add(FP); const mx = CB.x - ox, my = CB.y - oy, mz = CB.z - oz, al = mx * dx + my * dy + mz * dz; // V15: the moving capsules, as spheres along them
+      if (al < -G.r || al > tMax + G.r || mx * mx + my * my + mz * mz - al * al > G.r * G.r) continue;
+      for (const c of G.parts) { CA.set(c[0], c[1], c[2]).applyQuat(FQ).add(FP); CB.set(c[3], c[4], c[5]).applyQuat(FQ).add(FP); const L = CA.dist(CB), n = Math.max(1, Math.ceil(L / Math.max(0.15, c[6] * 0.5)));
+        for (let k = 0; k <= n; k++) { const sx = CA.x + (CB.x - CA.x) * k / n - ox, sy = CA.y + (CB.y - CA.y) * k / n - oy, sz = CA.z + (CB.z - CA.z) * k / n - oz, b = sx * dx + sy * dy + sz * dz, cc = sx * sx + sy * sy + sz * sz - c[6] * c[6];
+          if (cc > 0 && b < 0) continue; const disc = b * b - cc; if (disc < 0) continue; const tt = Math.max(0, b - Math.sqrt(disc)); if (tt <= tMax && (best < 0 || tt < best)) best = tt; } } }
     return best;
   }
 
@@ -392,6 +478,9 @@ class Arena {
       const tt = ((L.c.x - px) * L.n.x + (L.c.y - py) * L.n.y + (L.c.z - pz) * L.n.z) / dn; if (tt < 0 || tt > len || (best >= 0 && tt >= best)) continue;
       if (!this.laserCovers(L, px + dx * tt, py + dy * tt, pz + dz * tt)) continue; const ta = time + tt / v;
       if (this.laserOn(L, ta) || this.laserOn(L, ta + 0.35) || this.laserOn(L, Math.max(0, ta - 0.25))) best = Math.max(0, tt - 4); }
+    for (const G of this.caps) { G.pose(time, FP, FQ); CB.set(G.c[0], G.c[1], G.c[2]).applyQuat(FQ).add(FP); // V15: the moving capsules: their bounding sphere where it is (they move a metre or two)
+      const mx = CB.x - px, my = CB.y - py, mz = CB.z - pz, RR = (r + G.r) * (r + G.r), b = mx * dx + my * dy + mz * dz, c = mx * mx + my * my + mz * mz - RR;
+      if (c <= 0) return 0; if (b <= 0) continue; const disc = b * b - c; if (disc < 0) continue; const tt = b - Math.sqrt(disc); if (tt <= len && (best < 0 || tt < best)) best = tt; }
     return best;
   }
 
@@ -423,7 +512,7 @@ class Arena {
     return out;
   }
 }
-const TMP = {}, V3 = new Vec3(), A3 = [0, 0, 0], FP = new Vec3(), FQ = new Quat(), FQI = new Quat(), FQ2 = new Quat(), L3 = new Vec3(), N3 = new Vec3();
+const CA = new Vec3(), CB = new Vec3(), TMP = {}, V3 = new Vec3(), A3 = [0, 0, 0], FP = new Vec3(), FQ = new Quat(), FQI = new Quat(), FQ2 = new Quat(), L3 = new Vec3(), N3 = new Vec3();
 
 const cache = new Map();
 export function getArena(id = 'spire') { if (!cache.has(id)) { const def = ARENAS[id]; if (!def) throw new Error('unknown arena ' + id); cache.set(id, new Arena(def)); } return cache.get(id); }

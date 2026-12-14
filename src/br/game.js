@@ -12,13 +12,13 @@ import { brPilots } from './field.js';
 import { ArenaView } from './view.js';
 import { BRHud } from './hud.js';
 
-const STATS_KEY = 'galactic-rush.v14.br'; // V14's own key (V13's statistics are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
+const STATS_KEY = 'galactic-rush.v15.br'; // V15's own key (V14's statistics, else V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
 const LEVEL_IDS = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.', pro: 'Steadier aim, some evasion.', ace: 'Leads its shots, dodges, uses cover.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };
-// the arenas offered (a definition in src/br/arena.js makes one playable): Neon Spire (V13) and Foundry Trench (V14)
+// the arenas offered (a definition in src/br/arena.js makes one playable): Neon Spire (V13), Foundry Trench (V14) and Pelagos (V15)
 const MAPS = [{ id: 'spire', name: 'Neon Spire', sub: 'Mega City', text: 'A free 2 km arena between the towers, highways and megastructures of the megacity.' },
-  { id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'A 2 km arena on an orbital foundry station: the slot canyon, smelters, tank farms, stacks and cooling towers, laser gates.' }, { id: null, name: 'Pelagos', sub: 'Ocean World', text: 'Coming soon.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
+  { id: 'foundry', name: 'Foundry Trench', sub: 'Orbital Foundry', text: 'A 2 km arena on an orbital foundry station: the slot canyon, smelters, tank farms, stacks and cooling towers, laser gates.' }, { id: 'pelagos', name: 'Pelagos', sub: 'Ocean World', text: 'A 2 km arena over a storm-tossed sea: offshore rigs and bridges, a floating city, tankers, a harbour, two vertical loops.' }, { id: null, name: 'Orbital Nexus', sub: 'Station Ring', text: 'Coming soon.' }];
 export const BR_CONTROLS = [
   ['Thrust (hold)', 'R', 'RT'], ['Boost (thrust of its own)', 'Space', 'A'], ['Pitch / turn', 'W A S D or arrows', 'Left stick'], ['Roll', 'Q E', 'Right stick'],
   ['Brake (slow reverse)', 'X', 'LT'], ['Drift', 'Shift', 'LB'], ['Fire (hold)', 'J or left mouse', 'X or RB'], ['Shield', 'K', 'Y'],
@@ -129,7 +129,7 @@ export class BattleRoyale {
     g.fx.clear(); this.flashes.length = 0; this.sighted.clear(); this.lastSeen.clear(); this.hud.feed.length = 0;
     this.scene = g.scene = { kind: 'br', round, view, rv, arena, course: { cull: (cam, dt) => view.cull(cam, dt) } };
     this.acc = 0; this.focus = round.player; this.spectating = false; this.endT = -1; this.helpT = 7; this.camMode = g.settings.cam || 'chase'; g.rig.snap = true; g.rig.trauma = 0;
-    g.state = 'brPlay'; g.input.capture = true; g.ui.hide(); g.ui.clearMessages(); g.hud.show(false); this.hud.show(true); g.audio.music('race'); g.audio.setEnv(arena.deck ? 'trench' : 'city');
+    g.state = 'brPlay'; g.input.capture = true; g.ui.hide(); g.ui.clearMessages(); g.hud.show(false); this.hud.show(true); g.audio.music('race'); g.audio.setEnv(arena.deck ? 'trench' : arena.def.theme === 'ocean' ? 'open' : 'city');
     this.stats.lastDiff = this.sel.diff; saveBRStats(this.stats);
     g.ui.root.innerHTML = `<div class="brhelp"><div class="big">HOLD R TO THRUST</div>${BR_CONTROLS.slice(0, 7).map(([a, k, p]) => `<div class="key"><span>${a}</span><span><kbd>${k}</kbd> · <kbd style="color:var(--cyan)">${p}</kbd></span></div>`).join('')}</div>`;
   }

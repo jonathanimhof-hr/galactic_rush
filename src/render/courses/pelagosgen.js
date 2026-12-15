@@ -20,7 +20,7 @@ import { truss, fbm2, ridged2 } from './v9kit.js';
 import { bar, pipe, railing, ladder, stair, lattice } from './v11kit.js';
 
 export const SEA = 0;
-export const SEA_TOP = 2.0; // the sea's surface as the arena's floor: the swell's crests reach about this high (v9kit.js: WAVES, uSea 1.35)
+export const SEA_TOP = 2.0; // the sea as the AI pilots and their navigation grid keep clear of it (a plane: the swell's crests rise above it at about 2.5 % of places and times); the ships and bolts meet the swell itself (swell(), below)
 const STEEL = [[0.36, 0.37, 0.39, 0], [0.3, 0.31, 0.33, 0], [0.42, 0.4, 0.37, 0], [0.26, 0.27, 0.29, 0]];
 const PAINT = [[0.78, 0.36, 0.12, 0], [0.82, 0.68, 0.16, 0], [0.86, 0.86, 0.84, 0], [0.18, 0.36, 0.52, 0], [0.62, 0.16, 0.12, 0]];
 const CONT = [[0.6, 0.22, 0.1, 0], [0.14, 0.3, 0.46, 0], [0.62, 0.5, 0.16, 0], [0.42, 0.44, 0.42, 0], [0.7, 0.7, 0.66, 0], [0.22, 0.36, 0.24, 0]];
@@ -432,12 +432,44 @@ export function pelagosLayout(t, field, race, reach = 150) {
   return { plat, L, flames, foam, beacons, shapes, islets, sites, occ, occ0: { x0, z0, os, nx: onx, nz: onz } };
 }
 
-// The sea's surface as the arena's floor, in tiles of 200 m over the field and the collision reach (a flat plane at
-// SEA_TOP; drawn by the ocean shader, whose crests stay below it): collision only.
-export function seaTiles(field, reach = 150) {
-  const out = [], T = 200; for (let x = Math.floor((field.minX - reach) / T) * T; x < field.maxX + reach; x += T) for (let z = Math.floor((field.minZ - reach) / T) * T; z < field.maxZ + reach; z += T) {
-    const g = new Geo(), a = g.v(x, SEA_TOP, z, 0, 1, 0, [0, 0, 0, 0]), b = g.v(x, SEA_TOP, z + T, 0, 1, 0, [0, 0, 0, 0]), c = g.v(x + T, SEA_TOP, z + T, 0, 1, 0, [0, 0, 0, 0]), d = g.v(x + T, SEA_TOP, z, 0, 1, 0, [0, 0, 0, 0]); g.quad(a, b, c, d); out.push({ key: x + ',' + z, geo: g }); }
-  return out;
+// The sea's surface, solid where it is drawn: the swell exactly as the ocean shader displaces the sea within 500 m of
+// the camera (v9kit.js: WAVES with att 1; uSea 1.35 as pelagos.js sets it), on the round's clock (the arena's ocean is
+// drawn on the round's clock too: pelagos.js, ambient). The shader moves each point p of its grid to p + d(p), so the
+// surface over (x, z) is found by solving p + d.xz(p) = (x, z): a contraction (the waves' steepness Q keeps the step
+// below a half), so five steps leave well under a millimetre. A pure function of position and time.
+const WV = [[0.960, 0.280, 160, 1.0], [0.639, 0.769, 113, 0.72], [0.982, -0.186, 79, 0.52], [0.271, 0.963, 57, 0.38], [0.841, -0.541, 41, 0.27], [0.855, 0.519, 29, 0.19], [0.577, -0.817, 21, 0.13], [-0.144, 0.990, 15, 0.085], [0.997, 0.074, 10, 0.055]];
+export const USEA = 1.35;
+const WK = WV.map(([wx, wz, L, a], i) => { const k = 6.2832 / L; return { wx, wz, k, c: Math.sqrt(9.8 / k), a: a * USEA, ph: i * 1.7 }; });
+// the highest crest (and deepest trough) the swell can make: every wave at its crest where the swell is strongest
+export const SWELL_MAX = WV.reduce((s, w) => s + w[3], 0) * USEA * 1.12;
+// the surface is never steeper than this (rise over run): the waves' slopes added up, doubled for the Gerstner crowding
+const SLOPE = 2 * WK.reduce((s, w) => s + w.k * w.a * 1.12, 0);
+const SW = { dx: 0, dz: 0, y: 0, nx: 0, ny: 1, nz: 0 };
+function gerstner(px, pz, t, full) {
+  const att = 0.72 + 0.28 * Math.sin(px * 0.0023 + 1.3 + t * 0.02) * Math.sin(pz * 0.0019 - 0.7) + 0.12 * Math.sin((px + pz) * 0.0061 + 2);
+  let dx = 0, dz = 0, y = 0, nx = 0, ny = 1, nz = 0;
+  for (let i = 0; i < 9; i++) { const w = WK[i], A = w.a * att, Q = Math.min(0.5 / (w.k * A * 9 + 1e-4), 1), f = w.k * (w.wx * px + w.wz * pz - w.c * t) + w.ph, cf = Math.cos(f);
+    dx += Q * A * w.wx * cf; dz += Q * A * w.wz * cf; if (full) { const sf = Math.sin(f); y += A * sf; nx -= w.wx * w.k * A * cf; nz -= w.wz * w.k * A * cf; ny -= Q * w.k * A * sf; } }
+  SW.dx = dx; SW.dz = dz; SW.y = y; SW.nx = nx; SW.ny = ny; SW.nz = nz; return SW;
+}
+// the sea's surface over (x, z) at time t: its height; in out (if given) its unit normal
+export function swell(x, z, t, out) {
+  let px = x, pz = z; for (let k = 0; k < 5; k++) { const g = gerstner(px, pz, t, false); px = x - g.dx; pz = z - g.dz; }
+  const g = gerstner(px, pz, t, true); if (out) { const l = Math.hypot(g.nx, g.ny, g.nz); out.x = g.nx / l; out.y = g.ny / l; out.z = g.nz / l; } return SEA + g.y;
+}
+// the first point of the segment o + d·[0, tMax] (d a unit vector) at or under the sea's surface at time t, or -1: only
+// where the segment is within the swell's reach, in steps no longer than the gap to the surface allows (the surface is
+// never steeper than SLOPE, so no crest is stepped over), then bisected to a millimetre
+export function swellRay(ox, oy, oz, dx, dy, dz, tMax, t) {
+  const hi = SEA + SWELL_MAX, lo = SEA - SWELL_MAX; let t0 = 0, t1 = tMax;
+  if (dy < 0) { t0 = Math.max(0, (oy - hi) / -dy); t1 = Math.min(tMax, (oy - lo) / -dy); } else if (oy > hi) return -1; else if (dy > 0) t1 = Math.min(tMax, (hi - oy) / dy);
+  if (t0 > t1) return -1;
+  const gap = u => oy + dy * u - swell(ox + dx * u, oz + dz * u, t), L = Math.abs(dy) + SLOPE * Math.hypot(dx, dz) + 1e-6;
+  let u = t0, g = gap(u); if (g <= 0) return u;
+  while (u < t1) { const v = Math.min(t1, u + Math.max(0.02, g / L)), gv = gap(v);
+    if (gv <= 0) { let a = u, c = v; while (c - a > 1e-3) { const m = (a + c) / 2; if (gap(m) > 0) a = m; else c = m; } return c; }
+    u = v; g = gv; }
+  return -1;
 }
 
 // ---------------------------------------------------------------------------------------------------------------

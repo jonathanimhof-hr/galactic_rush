@@ -7,7 +7,8 @@ import { LEVELS } from '../src/br/ai.js';
 import { brPilots, rivalDef } from '../src/br/field.js';
 import { meshFromGeo } from '../src/br/collide.js';
 import { buildPelagos, bobOffset, swingQuat } from '../src/render/courses/pelagos.js';
-import { pelagosLayout, seaTiles, unitGeo, isletGeo, SEA, SEA_TOP } from '../src/render/courses/pelagosgen.js';
+import { pelagosLayout, unitGeo, isletGeo, swell, SEA, SEA_TOP, SWELL_MAX } from '../src/render/courses/pelagosgen.js';
+import { seaReport } from './v15-sea.mjs';
 import { getTrack } from '../src/sim/tracks.js';
 import { SIM_DT } from '../src/config.js';
 import { Vec3, Quat } from '../src/math.js';
@@ -23,7 +24,7 @@ const solo = (seed = 3) => { const rd = new BattleRound({ arena: A, pilots: brPi
 const place = (r, p, v = new Vec3()) => { const s = r.ship; s.pos.copy(p); s.prevPos.copy(p); s.vel.copy(v); s.ang.set(0, 0, 0); r.safe.copy(p); s.invuln = 0; s.shield = 0; s.stun = 0; };
 const hash = T => { let h = 2166136261 >>> 0; const u = new Uint32Array(T.buffer, T.byteOffset, T.length); for (let k = 0; k < u.length; k++) h = Math.imul(h ^ u[k], 16777619) >>> 0; return h + ':' + T.length; };
 // a point 30 m over open sea with 30 m of free air around it and nothing under it
-const seaPoint = (k0 = 0) => { for (let k = k0; k < k0 + 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.free(x, SEA_TOP + 32, z, 30) && A.world.raycast(x, 300, z, 0, -1, 0, 400) > 300 - SEA_TOP - 0.01) return new Vec3(x, SEA_TOP + 32, z); } throw new Error('no open sea'); };
+const seaPoint = (k0 = 0) => { for (let k = k0; k < k0 + 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.free(x, SEA_TOP + 32, z, 30) && A.world.raycast(x, 300, z, 0, -1, 0, 400) < 0) return new Vec3(x, SEA_TOP + 32, z); } throw new Error('no open sea'); };
 
 test('the arena collides with the very triangles the race draws Pelagos with, and with the ocean world around it', () => {
   // the race's own scene, built as the game builds it (a recording renderer, with the corridor kit): every item that
@@ -36,13 +37,13 @@ test('the arena collides with the very triangles the race draws Pelagos with, an
   assert.equal(have.size, want.size); for (const h of want) assert.ok(have.has(h)); assert.ok(want.size > 60, `${want.size} items of the race's scenery`);
   // what the arena leaves out of the race's scene is the corridor kit only (energy walls, gates, pickups, hazard marks, route lights)
   assert.ok(kit.size > 0 && [...kit].every(it => race.items.includes(it)));
-  // every module within reach is placed as the layout says, with its unit mesh (full level); the islets and the sea's tiles
+  // every module within reach is placed as the layout says, with its unit mesh (full level); the islets; the sea is no mesh
   const lay = pelagosLayout(T, b, { solids: A.raceSolids.filter(r => !r.coast).map(r => r.d), isl: A.pcap.isl }, 150), mods = A.buildings.filter(I => I.tag.kind === 'module');
   assert.equal(mods.length, lay.L.filter(e => e[9] === 0).length); assert.deepEqual(lay.L, A.play.L, 'the layout is a function of the course and the field');
   for (const I of mods) { const [k, x, y, z, w, h, d] = I.tag.e; assert.ok(I.x === x && I.y === y && I.z === z && I.sx === w && I.sy === h && I.sz === d && I.tag.k === k); assert.equal(hash(I.mesh.tri), hash(meshFromGeo(unitGeo(k, false).build()).tri)); }
   const isl = A.buildings.filter(I => I.tag.kind === 'island' && I.tag.k.startsWith('islet')); assert.equal(isl.length, lay.islets.filter(I => I.f === 0).length);
   for (const I of lay.islets.filter(I => I.f === 0)) assert.ok(isl.some(J => hash(J.mesh.tri) === hash(meshFromGeo(isletGeo(I.x, I.z, I.R, I.H, I.seed).build()).tri)));
-  const sea = A.buildings.filter(I => I.tag.kind === 'sea'); assert.equal(sea.length, seaTiles(b, 150).length);
+  assert.equal(A.buildings.filter(I => !['course', 'island', 'module'].includes(I.tag.kind)).length, 0);
   assert.ok(mods.length > 800 && A.world.tris > 800000, `${mods.length} modules, ${A.world.tris} triangles`);
   // the course's structures: pads, the girders in the corridor and the checkpoint gates are solid; the pads' energy film is not
   assert.ok(A.structures.some(s => s.kind === 'girder' && s.solid) && A.structures.some(s => s.kind === 'pad' && s.solid) && A.structures.filter(s => s.kind === 'frame').length === t.cpIdx.length);
@@ -60,26 +61,31 @@ test('the ocean world fills the field and goes on beyond it; nothing of it stand
   for (let i = 0; i < t.N; i += 3) { const p = t.pointAt(i, 0, 0); assert.ok(A.free(p.x, p.y, p.z, 2.2) || !A.modules.some(I => p.x > I.x0 - 3 && p.x < I.x1 + 3 && p.z > I.z0 - 3 && p.z < I.z1 + 3 && p.y > I.y0 - 3 && p.y < I.y1 + 3), `sample ${i}`); }
 });
 
-test('the sea is the floor: a ship pressed onto it rests on its surface; it is there everywhere; no edge warning over it', () => {
+test('the sea is solid where it is drawn: the swell as the ocean shader draws it, ships ride on it, bolts end on it', () => {
+  // the arena's sea against the drawn one (the ocean's mesh around the camera, displaced by the shader's swell): within
+  // 3 cm near the camera, 0.3 m at 50-150 m, 1 m at 150-500 m (the mesh's rings are coarser farther out)
+  const R = seaReport(300, 11); assert.deepEqual(R.bands.map(B => B.missing), [0, 0, 0]);
+  assert.ok(R.bands[0].worstMetres < 0.05 && R.bands[1].worstMetres < 0.35 && R.bands[2].worstMetres < 1.0, JSON.stringify(R.bands));
+  assert.ok(R.highest < SWELL_MAX && R.lowest > -SWELL_MAX && R.highest > SEA_TOP && R.lowest < SEA - 2, `${R.lowest}..${R.highest}`); assert.equal(R.rayMissed, 0); assert.ok(R.rayWorstMetres < 0.02);
+  // a ship pressed onto the sea comes to rest on the swell under it (its bottom within 0.3 m of the surface), never below it
   const rd = solo(), r = rd.racers[0], s = r.ship; r.ai = null; const v = seaPoint();
-  place(r, new Vec3(v.x, SEA_TOP + s.def.radius + 4, v.z), new Vec3(2, -20, 1)); let low = 1e9;
-  for (let k = 0; k < 240; k++) { s.vel.y = Math.min(s.vel.y, -15); rd.step(SIM_DT, NOCTRL); low = Math.min(low, s.pos.y); }
-  assert.ok(low >= SEA_TOP + s.def.radius - 0.3 && low < SEA_TOP + s.def.radius + 0.5, `lowest ${low.toFixed(3)}`);
+  place(r, new Vec3(v.x, SEA + SWELL_MAX + s.def.radius + 2, v.z), new Vec3(2, -20, 1)); let worst = -1e9, rest = 1e9;
+  for (let k = 0; k < 360; k++) { s.vel.y = Math.min(s.vel.y, -15); rd.step(SIM_DT, NOCTRL); const gap = s.pos.y - s.def.radius - swell(s.pos.x, s.pos.z, rd.time); worst = Math.max(worst, -gap); if (k > 240) rest = Math.min(rest, Math.abs(gap)); }
+  assert.ok(worst < 0.3, `at most ${worst.toFixed(3)} m into the sea`); assert.ok(rest < 0.3, `resting ${rest.toFixed(3)} m from it`);
   assert.ok(r.edge > 25, `no edge warning over the sea (${r.edge.toFixed(0)} m)`);
-  // a ray straight down meets the sea (or something standing in it) at every point of the field
-  let n = 0; for (let k = 0; k < 400; k++) { const x = b.minX + 5 + (k * 73 % 1990), z = b.minZ + 5 + (k * 131 % 1990), h = A.world.raycast(x, 299, z, 0, -1, 0, 400);
-    assert.ok(h >= 0 && 299 - h >= SEA_TOP - 0.01, `(${x}, ${z}): ${h}`); if (Math.abs(299 - h - SEA_TOP) < 0.01) n++; }
+  // the sea is everywhere: a ray straight down meets the swell (or something standing in it) at every point of the field
+  let n = 0; for (let k = 0; k < 400; k++) { const x = b.minX + 5 + (k * 73 % 1990), z = b.minZ + 5 + (k * 131 % 1990), hs = A.seaRay(x, 299, z, 0, -1, 0, 400, 7), hw = A.world.raycast(x, 299, z, 0, -1, 0, 400);
+    assert.ok(hs >= 0 && Math.abs(299 - hs - swell(x, z, 7)) < 0.01, `(${x}, ${z}): ${hs}`); if (hw < 0 || hw > hs) n++; }
   assert.ok(n > 250, `${n} of 400 on open sea`);
-  // the swell's crests stay below the floor: the sea shader's waves at full strength (v9kit.js: WAVES, uSea 1.35)
-  const WV = [1.0, 0.72, 0.52, 0.38, 0.27, 0.19, 0.13, 0.09, 0.06], peak = WV.reduce((a, w) => a + w, 0) * 1.35 * (0.72 + 0.28 + 0.12);
-  assert.ok(peak > SEA_TOP && SEA_TOP > peak * 0.35, `crest sum ${peak.toFixed(2)} m (all nine waves in phase), the floor at ${SEA_TOP} m`);
+  // the AI pilots and their grid keep clear of it as of a plane at SEA_TOP: their feelers stop there
+  assert.ok(Math.abs(A.tube(v.x, v.y, v.z, 0, -1, 0, 100) - (v.y - SEA_TOP - Math.hypot(2.9, 2))) < 4.5);
 });
 
-test('bolts end on the sea where they meet it', () => {
+test('bolts end on the sea where they meet it, on the swell as it is at that moment', () => {
   const rd = solo(), r = rd.racers[0], s = r.ship; r.ai = null; const v = seaPoint(), q = new Quat();
   place(r, v); s.quat.copy(q.setAxisAngle(1, 0, 0, 1.2)); s.prevQuat.copy(s.quat); rd.events.length = 0; rd.step(SIM_DT, { ...NOCTRL, fire: true });
   let end = null; for (let k = 0; k < 200 && !end; k++) { end = rd.events.find(e => e.type === 'boltEnd'); rd.events.length = 0; if (!end) rd.step(SIM_DT, NOCTRL); }
-  assert.ok(end && !end.edge && end.solid, 'on the sea, not by an edge'); assert.ok(Math.abs(end.pos.y - SEA_TOP) < 0.5, `at ${end.pos.y.toFixed(2)}`);
+  assert.ok(end && !end.edge && end.solid, 'on the sea, not by an edge'); const h = swell(end.pos.x, end.pos.z, rd.time); assert.ok(Math.abs(end.pos.y - h) < 0.05, `at ${end.pos.y.toFixed(3)}, the sea at ${h.toFixed(3)}`);
 });
 
 test('the patrol craft fly the race\'s paths on the round\'s clock; the buoys and the crane\'s load move as the race draws them and collide round what is drawn', () => {
@@ -116,11 +122,11 @@ test('spawns, pickups and the zone: free, in open air, over the sea', () => {
   for (const seed of [1, 2, 3, 4, 5]) { const rd = solo(seed), z = rd.zone; assert.ok(A.nav.reachable(z.fx, (b.yAir + b.y1) / 2, z.fz), `seed ${seed}: the final zone's centre in open air`); }
 });
 
-test('a Pelagos round is a function of its seed; nobody is ever below the sea or inside anything', () => {
+test('a Pelagos round is a function of its seed; nobody is ever under the swell or inside anything', () => {
   const run = () => { const pilots = SH.map((shipId, k) => ({ name: 'P' + k, shipId, def: rivalDef('ace', shipId), level: LEVELS.ace, isPlayer: k === 0 }));
     const rd = new BattleRound({ arena: A, pilots, seed: 31, handling: 'classic', autopilot: true }), fp = [], C = {};
     while (rd.state !== 'finished' && rd.time < 600) { rd.step(SIM_DT); rd.events.length = 0;
-      for (const r of rd.racers) if (!r.wrecked) { assert.ok(r.ship.pos.y >= SEA_TOP + r.ship.def.radius - 0.5, 'above the sea'); assert.ok(!A.world.contact(r.ship.pos.x, r.ship.pos.y, r.ship.pos.z, r.ship.def.radius, C) || C.pen < 0.6, 'never inside'); }
+      for (const r of rd.racers) if (!r.wrecked) { assert.ok(r.ship.pos.y - r.ship.def.radius >= swell(r.ship.pos.x, r.ship.pos.z, rd.time) - 0.5, 'above the sea'); assert.ok(!A.world.contact(r.ship.pos.x, r.ship.pos.y, r.ship.pos.z, r.ship.def.radius, C) || C.pen < 0.6, 'never inside'); }
       if (rd.tick % 600 === 0) fp.push(rd.fingerprint()); }
     return { fp, end: rd.time, w: rd.winner && rd.winner.name }; };
   const a = run(), c = run(); assert.deepEqual(a.fp, c.fp); assert.equal(a.end, c.end); assert.ok(a.w, 'a winner');

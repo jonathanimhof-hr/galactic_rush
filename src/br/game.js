@@ -211,7 +211,7 @@ export class BattleRoyale {
   cockpit(v, me) { const g = this.g, c = g.cockpit, s = me.ship; for (const it of c.items) { it.pos.copy(g.rig.cam.pos); it.quat.copy(v.q); }
     if ((this.ckT = (this.ckT || 0) + 1) % 3 === 0) { c.inst.draw(s.vel.len() * 3.6, s.boost / s.def.boostCap, Math.max(0, s.hull / s.def.hull), this.round.alive, 1, 1, me.overheat > 0 ? 'HEAT' : s.hull < s.def.hull * 0.3 ? 'HULL' : s.stun > 0 ? 'ION' : ''); g.gfx.updateTexture(c.tex, c.inst.canvas); }
     return c.items; }
-  // the chase cameras of this mode: the world's vertical is up (rolled a little with the ship), never inside a building
+  // the chase cameras of this mode: the world's vertical is up (rolled a little with the ship), never inside a building (nor under the sea)
   follow(dt, v, mode, lookBack, r) {
     const g = this.g, rig = g.rig, cam = rig.cam, s = g.settings, W = this.round.arena.world; rig.t += dt;
     shipAxes(v.q, F, U, R); const sp = v.vel.len();
@@ -223,7 +223,7 @@ export class BattleRoyale {
       if (rig.snap) { rig.off.copy(T); rig.offV.set(0, 0, 0); }
       else { const k = 70, c = 2 * Math.sqrt(k) * 0.95; T2.subVectors(T, rig.off).scale(k).addScaled(rig.offV, -c); rig.offV.addScaled(T2, Math.min(dt, 0.05)); rig.off.addScaled(rig.offV, Math.min(dt, 0.05)); }
       // never behind a wall: the camera comes in along its arm to just before the first solid surface
-      const L = rig.off.len(); if (L > 1e-3) { T.copy(rig.off).scale(1 / L); const hit = W.raycast(v.p.x, v.p.y, v.p.z, T.x, T.y, T.z, L + 0.9); cam.pos.copy(v.p).addScaled(T, hit >= 0 ? Math.max(0.7, hit - 0.9) : L); } else cam.pos.copy(v.p);
+      const L = rig.off.len(); if (L > 1e-3) { T.copy(rig.off).scale(1 / L); let hit = W.raycast(v.p.x, v.p.y, v.p.z, T.x, T.y, T.z, L + 0.9); const hs = this.round.arena.seaRay(v.p.x, v.p.y, v.p.z, T.x, T.y, T.z, L + 0.9, this.round.time); if (hs >= 0 && (hit < 0 || hs < hit)) hit = hs; cam.pos.copy(v.p).addScaled(T, hit >= 0 ? Math.max(0.7, hit - 0.9) : L); } else cam.pos.copy(v.p);
       T.copy(v.vel); const vl = T.len(); if (vl > 4) T.scale(1 / vl); else T.copy(F); if (lookBack) T.copy(F).scale(-1);
       rig.look.copy(v.p).addScaled(T, lookBack ? -14 : 9 + sp * 0.03).addScaled(UPB, lookBack ? 1.2 : 0.7);
       cam.fwd.subVectors(rig.look, cam.pos).normalize();
@@ -274,7 +274,7 @@ export class BattleRoyale {
           else if (e.by === me) { this.hud.hitMarker(false); this.sfx(2400, 3300); } // the hit marker's own sound
           else if (this.near(e.pos) > 0.3) A.play('ionHit', 0.4 * this.near(e.pos), e.pos); break; }
         case 'shieldBlock': fx.burst(e.pos, 22, 25, 0.4, 0.35, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 7, 0.3, [0.6, 1.6, 2.8, 0.9]); if (e.by === me) ui.message('Blocked by a shield', '', 0.8); break;
-        case 'boltEnd': if (e.edge) { fx.ring(e.pos, 0.5, 9, 0.35, [0.5, 1.4, 2.6, 0.8]); fx.burst(e.pos, 12, 16, 0.4, 0.25, [0.6, 1.5, 2.6]); } else if (e.solid && rd.arena.def.theme === 'ocean' && e.pos.y < rd.arena.def.deck + 1.5) { const p = e.pos; for (let n = 0; n < 18; n++) fx.spawn(p.x + (Math.random() - 0.5) * 2, p.y, p.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 9, 7 + Math.random() * 13, (Math.random() - 0.5) * 9, 0.7 + Math.random() * 0.6, 1.1, 5, 0.62, 0.68, 0.72, 0.4, false, 1.1, 0, 9.8); fx.ring(p, 0.5, 7, 0.4, [0.6, 0.8, 1, 0.5]); } // V15: a bolt into the sea throws up a splash
+        case 'boltEnd': if (e.edge) { fx.ring(e.pos, 0.5, 9, 0.35, [0.5, 1.4, 2.6, 0.8]); fx.burst(e.pos, 12, 16, 0.4, 0.25, [0.6, 1.5, 2.6]); } else if (e.solid && rd.arena.def.swell && e.pos.y < rd.arena.seaY(e.pos.x, e.pos.z, rd.time) + 0.3) { const p = e.pos; for (let n = 0; n < 18; n++) fx.spawn(p.x + (Math.random() - 0.5) * 2, p.y, p.z + (Math.random() - 0.5) * 2, (Math.random() - 0.5) * 9, 7 + Math.random() * 13, (Math.random() - 0.5) * 9, 0.7 + Math.random() * 0.6, 1.1, 5, 0.62, 0.68, 0.72, 0.4, false, 1.1, 0, 9.8); fx.ring(p, 0.5, 7, 0.4, [0.6, 0.8, 1, 0.5]); } // V15: a bolt into the sea throws up a splash
           else if (e.solid) { fx.burst(e.pos, 14, 22, 0.35, 0.3, this.accentOf(e.by).map(c => c * 2.4), { streak: 0.02 }); fx.sparks(e.pos, 30); this.flash(e.pos, this.accentOf(e.by).map(c => c * 2.5), 24, 0.18); } else fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } else if (this.near(e.r.ship.pos) > 0.3) A.play('shield'); break;
         case 'overheat': if (mine) { ui.message('Cannon overheated', 'warn', 1.4); A.play('warn'); } break;

@@ -50,7 +50,7 @@ export class BattleRound {
       return r;
     });
     if (this.state === 'fighting') for (const r of this.racers) r.ship.invuln = this.rules.spawnProtect; // no countdown (tests): the spawn protection from the start
-    const bb = this.arena.bounds; this.lo = [bb.minX, bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ];
+    const bb = this.arena.bounds; this.lo = [bb.minX, this.arena.def.bottom ?? bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ]; // Pelagos: the field reaches down under the swell's deepest trough
     this.player = this.racers.find(r => r.isPlayer) || null; this.alive = this.racers.length; this.winner = null; this.order = []; // order: eliminated pilots, first out first
     this.cells = this.arena.cells.map((c, k) => ({ k, p: c.p, kind: c.kind, active: true, timer: 0 }));
     // the zone's final centre: by the seed, inside the field, over mostly free air
@@ -215,7 +215,7 @@ export class BattleRound {
     for (let k = 1; k <= n && !touched; k++) { const u = k / n; let px = s.prevPos.x + mx * u, py = s.prevPos.y + my * u, pz = s.prevPos.z + mz * u;
       for (let it = 0; it < 5; it++) {
         const solid = W.contact(px, py, pz, rad, C); let pen = solid ? C.pen : 0, kind = 'wall', nx = C.nx, ny = C.ny, nz = C.nz, vx = 0, vy = 0, vz = 0;
-        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } else if (C.kind === 'flyer') { vx = C.fvx; vy = C.fvy; vz = C.fvz; } }
+        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = C.kind === 'sea' ? 'wall' : 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } else if (C.kind === 'flyer') { vx = C.fvx; vy = C.fvy; vz = C.fvz; } }
         if (pen <= 1e-4) break;
         touched = true; px += nx * (pen + 1e-3); py += ny * (pen + 1e-3); pz += nz * (pen + 1e-3);
         // response: the race's wall rule against solids, its obstacle rule against traffic (relative to the vehicle's own speed)

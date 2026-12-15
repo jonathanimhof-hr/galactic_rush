@@ -29,7 +29,7 @@ import { cityLayout, cityModule, ARCH } from '../render/courses/citygen.js';
 import { trenchGeometry, foundryPaths, rimOut, TRENCH_DEPTH } from '../render/courses/trench.js';
 import { foundryLayout, platformGeometry, stripGreebles, FMOD, DECK_TOP } from '../render/courses/foundrygen.js';
 import { buildPelagos, bobOffset, swingQuat } from '../render/courses/pelagos.js';
-import { pelagosLayout, seaTiles, unitGeo, isletGeo, SEA, SEA_TOP } from '../render/courses/pelagosgen.js';
+import { pelagosLayout, unitGeo, isletGeo, swell, swellRay, SEA, SEA_TOP, SWELL_MAX } from '../render/courses/pelagosgen.js';
 import { buildPatrol, buildHauler } from '../render/props.js';
 import { Geo, QX, QY, QZ, DET } from '../render/geo.js';
 import { World, meshFromGeo } from './collide.js';
@@ -71,9 +71,11 @@ export const ARENAS = {
   pelagos: {
     id: 'pelagos', name: 'Pelagos', sub: 'Ocean World', track: 'pelagos', theme: 'ocean', ground: SEA,
     // the volume: centred on the course's extent (x -1475..0, z -380..1907), 2000 m x 2000 m; the floor is the sea's
-    // surface (SEA_TOP, the swell's crests; deck: just under it, the backstop), the ceiling at 300 m keeps the second
-    // and third patrol craft (310 m, 380 m) and the haulers (700 m up) above the field; the loops rise through it
-    centre: [-737.5, 763.5], half: 1000, floor: SEA_TOP - 0.1, ceil: 300, deck: SEA_TOP - 0.1,
+    // surface, solid where it is drawn: the swell itself (swell: the ships and bolts meet it), while the AI pilots and
+    // their navigation grid keep clear of it as of a plane at SEA_TOP (sea; deck: the grid's base) and a backstop lies
+    // under its deepest trough (bottom); the ceiling at 300 m keeps the second and third patrol craft (310 m, 380 m) and
+    // the haulers (700 m up) above the field; the loops rise through it
+    centre: [-737.5, 763.5], half: 1000, floor: SEA_TOP - 0.1, ceil: 300, deck: SEA_TOP - 0.1, sea: SEA_TOP, swell: true, bottom: SEA - SWELL_MAX - 1,
     pickups: { seed: 6131, energy: 14, shield: 5, spacing: 230, clearance: 14 },
     spawns: { radius: 700, heights: [80, 170, 110, 200, 70, 140], clearance: 30 },
     zone: { finalRadius: 150, margin: 180 },
@@ -257,8 +259,7 @@ class Arena {
     this.raceSolids = [];
     cap.items.forEach((it, n) => { if (it.pos || it.blend || !SOLID_PROG.has(it.prog) || !it.mesh.d.idx.length) return; const d = it.mesh.d; this.raceSolids.push({ n, it, d, coast: it.prog === 'v11coast' });
       if (near(it.bs)) add(d, it.prog === 'v11coast' ? 'island' : 'course', 'race' + n); });
-    // the sea's surface: the floor (collision only; the ocean shader draws it, its crests below this plane)
-    for (const tl of seaTiles(b, M)) add(tl.geo.build(), 'sea', 'sea' + tl.key);
+    // the sea's surface is no mesh: the ships and bolts meet the swell as the ocean shader draws it (trafficContact, trafficRay)
     // the extraction field and sea city around the course (pelagosgen.js): every module placed within reach, from the
     // same unit meshes the renderer instances; the islets
     const lay = this.play = pelagosLayout(t, b, { solids: this.raceSolids.filter(r => !r.coast).map(r => r.d), isl: cap.isl }, M);
@@ -346,7 +347,7 @@ class Arena {
   // the course sample of the trench at (x, z), or -1 outside it
   trenchSample(x, z) { const D = this.deck; if (!D) return -1; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); return ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz ? -1 : D.idx[ck * D.nx + ci]; }
   // the field's floor at (x, z) (Foundry Trench): the deck's level outside the trench, the slag's level in it
-  floorY(x, z) { const D = this.deck; if (!D) return this.def.deck; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
+  floorY(x, z) { const D = this.deck; if (!D) return this.def.bottom ?? this.def.deck; const ci = Math.floor((x - D.x0) / D.C), ck = Math.floor((z - D.z0) / D.C); if (ci < 0 || ck < 0 || ci >= D.nx || ck >= D.nz) return this.def.deck; const id = ck * D.nx + ci; return D.type[id] === 2 ? D.slag[D.idx[id]] : this.def.deck; }
   inTrench(x, y, z) { return this.deck ? y < this.def.deck - 1 && this.trenchSample(x, z) >= 0 : false; }
   inField(x, y, z, pad = 0) { if (this.deck && y < this.floorY(x, z) + pad) return false; const b = this.bounds; return x > b.minX + pad && x < b.maxX - pad && z > b.minZ + pad && z < b.maxZ - pad && y > b.y0 + pad && y < b.y1 - pad; }
   // true when a sphere of radius r at p touches no static geometry
@@ -410,6 +411,9 @@ class Arena {
         if (pen <= best || d < 1e-6) continue; best = pen; out.nx = dx / d; out.ny = dy / d; out.nz = dz / d; out.px = qx + out.nx * c[6]; out.py = qy + out.ny * c[6]; out.pz = qz + out.nz * c[6]; out.kind = 'flyer';
         L3.set(out.px, out.py, out.pz).sub(FP); FQI.copy(FQ); FQI.x = -FQI.x; FQI.y = -FQI.y; FQI.z = -FQI.z; L3.applyQuat(FQI); G.pose(time + 0.05, V3, FQ2); N3.copy(L3).applyQuat(FQ2).add(V3);
         out.fvx = (N3.x - out.px) / 0.05; out.fvy = (N3.y - out.py) / 0.05; out.fvz = (N3.z - out.pz) / 0.05; G.pose(time, FP, FQ); } }
+    if (this.def.swell && py - r < SEA + SWELL_MAX) { // V15: the sea's surface, where the swell has it at this moment (the plane tangent to it under the sphere)
+      const h = swell(px, pz, time, N3), pen = r - (py - h) * N3.y;
+      if (pen > best) { best = pen; out.nx = N3.x; out.ny = N3.y; out.nz = N3.z; out.px = px - N3.x * (r - pen); out.py = py - N3.y * (r - pen); out.pz = pz - N3.z * (r - pen); out.kind = 'sea'; } }
     out.pen = best; return best > 0;
   }
   // The first hit of the segment o + d·[0, tMax] with the traffic at round time `time` (ion bolts). Returns the distance or -1.
@@ -437,8 +441,13 @@ class Arena {
       for (const c of G.parts) { CA.set(c[0], c[1], c[2]).applyQuat(FQ).add(FP); CB.set(c[3], c[4], c[5]).applyQuat(FQ).add(FP); const L = CA.dist(CB), n = Math.max(1, Math.ceil(L / Math.max(0.15, c[6] * 0.5)));
         for (let k = 0; k <= n; k++) { const sx = CA.x + (CB.x - CA.x) * k / n - ox, sy = CA.y + (CB.y - CA.y) * k / n - oy, sz = CA.z + (CB.z - CA.z) * k / n - oz, b = sx * dx + sy * dy + sz * dz, cc = sx * sx + sy * sy + sz * sz - c[6] * c[6];
           if (cc > 0 && b < 0) continue; const disc = b * b - cc; if (disc < 0) continue; const tt = Math.max(0, b - Math.sqrt(disc)); if (tt <= tMax && (best < 0 || tt < best)) best = tt; } } }
+    if (this.def.swell) { const tt = swellRay(ox, oy, oz, dx, dy, dz, best >= 0 ? best : tMax, time); if (tt >= 0) best = tt; } // V15: the sea's surface
     return best;
   }
+  // V15: the sea's surface over (x, z) at round time `time` (Pelagos; elsewhere no sea: -Infinity)
+  seaY(x, z, time) { return this.def.swell ? swell(x, z, time) : -Infinity; }
+  // the first point of a segment at or under the sea's surface (-1: none, or no sea)
+  seaRay(ox, oy, oz, dx, dy, dz, tMax, time) { return this.def.swell ? swellRay(ox, oy, oz, dx, dy, dz, tMax, time) : -1; }
 
   // --- room to fly (the AI's feelers) ---
   // How far a ship can fly from p along the unit direction d before it would touch something solid, up to len: a tube
@@ -448,7 +457,7 @@ class Arena {
     const nav = this.nav, W = this.world, R = Math.hypot(r, step / 2); let t = Math.min(len, R * 0.9);
     while (t < len) { const x = px + dx * t, y = py + dy * t, z = pz + dz * t, run = nav.freeRun(x, y, z, dx, dy, dz, len - t);
       if (run > 0) { t += run + 0.05; continue; }
-      if (W.contact(x, y, z, R, TMP) || (this.deck && y < this.floorY(x, z) + R + 1)) return Math.max(0, t - step);
+      if (W.contact(x, y, z, R, TMP) || (this.deck && y < this.floorY(x, z) + R + 1) || y < this.def.sea + R) return Math.max(0, t - step);
       t += step; }
     return len;
   }

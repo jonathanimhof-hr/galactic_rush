@@ -207,21 +207,24 @@ with sync_playwright() as pw:
         # a view toward a shape of the ocean world (kind: deck, round, ship): from `off` metres away at height y, looking at it
         TOWARD = """([kind, minD, off, y, nth]) => { const A = __game.br.round.arena, b = A.bounds; let n = 0;
           for (const s of A.play.shapes) { if (s.kind !== kind || (s.d || 0) < minD || s.x < b.minX + 200 || s.x > b.maxX - 200 || s.z < b.minZ + 200 || s.z > b.maxZ - 200) continue;
-            for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, x = s.x + Math.cos(a) * off, z = s.z + Math.sin(a) * off; if (!A.free(x, y, z, 12) || !A.inField(x, y, z, 30)) continue; if (n++ < nth) break; return [x, y, z, Math.atan2(s.x - x, s.z - z)]; } } return null; }"""
+            for (let k = 0; k < 24; k++) { const a = k / 24 * 6.283, x = s.x + Math.cos(a) * off, z = s.z + Math.sin(a) * off; if (!A.free(x, y, z, 12) || !A.inField(x, y, z, 5) || x < b.minX + 60 || x > b.maxX - 60 || z < b.minZ + 60 || z > b.maxZ - 60) continue; if (n++ < nth) break; return [x, y, z, Math.atan2(s.x - x, s.z - z)]; } } return null; }"""
         v = page.evaluate(TOWARD, ['deck', 30, 140, 26, 2]); page.evaluate(PUT, [v[0], v[1], v[2], v[3], 0.05, 0]); page.evaluate(STEP, 1); check(v, 'low over the sea, toward a platform'); shot(page, 'v15-51-platforms', 6)
         v = page.evaluate(TOWARD, ['round', 0, 110, 70, 1]); page.evaluate(PUT, [v[0], v[1], v[2], v[3], -0.15, 0]); page.evaluate(STEP, 1); shot(page, 'v15-52-towers', 6)
         v = page.evaluate(TOWARD, ['deck', 160, 230, 60, 0]); page.evaluate(PUT, [v[0], v[1], v[2], v[3], 0.12, 0]); page.evaluate(STEP, 1); shot(page, 'v15-53-harbour', 6)
         lp = page.evaluate("() => { const A = __game.br.round.arena, t = A.track, L = t.loops[0]; let iT = L.i0; for (let i = L.i0; i <= L.i1; i++) if (t.pos[i].y > t.pos[iT].y) iT = i; const p = t.pos[iT]; for (let k = 0; k < 36; k++) { const a = k / 36 * 6.283, x = p.x + Math.cos(a) * 320, z = p.z + Math.sin(a) * 320; if (A.free(x, 180, z, 20)) return [x, 180, z, Math.atan2(p.x - x, p.z - z)]; } }")
         page.evaluate(PUT, [lp[0], lp[1], lp[2], lp[3], -0.25, 0]); page.evaluate(STEP, 1); shot(page, 'v15-54-loop', 6)
         # a dive at the sea: the ship is stopped on its surface
-        vp = page.evaluate("() => { const A = __game.br.round.arena, b = A.bounds; for (let k = 0; k < 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.free(x, 40, z, 40) && A.world.raycast(x, 40, z, 0, -1, 0, 60) > 37.9) return [x, 40, z]; } }")
+        vp = page.evaluate("() => { const A = __game.br.round.arena, b = A.bounds; for (let k = 0; k < 4000; k++) { const x = b.minX + 100 + (k * 37 % 1800), z = b.minZ + 100 + (k * 61 % 1800); if (A.free(x, 40, z, 40) && A.world.raycast(x, 40, z, 0, -1, 0, 60) < 0) return [x, 40, z]; } return null; }")
         page.evaluate(PUT, [vp[0], vp[1], vp[2], 0.6, 0.5, -120]); page.evaluate(STEP, 120)
-        st = page.evaluate("() => { const r = __game.br.round, s = r.player.ship, A = r.arena; return { y: s.pos.y, sea: A.def.deck + 0.1 + s.def.radius, ray: A.world.raycast(s.pos.x, s.pos.y, s.pos.z, 0, -1, 0, 10) }; }")
-        check(st['y'] >= st['sea'] - 0.3 and st['ray'] >= 0, f'a dive at the sea ends on its surface (y {st["y"]:.2f}, the surface at {st["sea"]:.2f} under the ship\'s centre)'); shot(page, 'v15-55-on-the-sea', 4)
+        st = page.evaluate("() => { const r = __game.br.round, s = r.player.ship, A = r.arena; return { bottom: s.pos.y - s.def.radius, sea: A.seaY(s.pos.x, s.pos.z, r.time) }; }")
+        check(abs(st['bottom'] - st['sea']) < 0.3, f'a dive at the sea ends on the swell (the ship\'s bottom at {st["bottom"]:.2f}, the swell under it at {st["sea"]:.2f})'); shot(page, 'v15-55-on-the-sea', 4)
+        # the sea is drawn on the round's clock, so the swell the ship rests on is the one on screen
+        ut = page.evaluate("() => { const b = __game.br; b.view.update(0, 0, b.round, __game.fx, __game.rig.cam); const it = b.view.base.find(i => i.prog === 'v9ocean'); return it ? [it.uniforms.uTime, b.round.time] : null; }")
+        check(ut and abs(ut[0] - ut[1]) < 1e-9, f'the ocean is drawn on the round\'s clock ({ut})')
         # a bolt fired down into the sea ends there, with a splash
         page.evaluate(PUT, [vp[0], 30, vp[2], 0.6, 0.6, 0]); page.evaluate(STEP, 1)
-        be = page.evaluate("() => { const b = __game.br, r = b.round; r.player.fireCd = 0; r.player.heat = 0; r.fire(r.player); let e = null; for (let k = 0; k < 240 && !e; k++) { r.step(1 / 120, null); e = r.events.find(x => x.type === 'boltEnd'); b.events(r, false); } return e ? { y: e.pos.y, solid: !!e.solid, edge: !!e.edge } : null; }")
-        check(be and be['solid'] and not be['edge'] and abs(be['y'] - 2.0) < 0.6, f'a bolt into the sea ends on it ({be})'); shot(page, 'v15-56-splash', 2)
+        be = page.evaluate("() => { const b = __game.br, r = b.round; r.player.fireCd = 0; r.player.heat = 0; r.fire(r.player); let e = null; for (let k = 0; k < 240 && !e; k++) { r.step(1 / 120, null); e = r.events.find(x => x.type === 'boltEnd'); b.events(r, false); } return e ? { y: e.pos.y, sea: r.arena.seaY(e.pos.x, e.pos.z, r.time), solid: !!e.solid, edge: !!e.edge } : null; }")
+        check(be and be['solid'] and not be['edge'] and abs(be['y'] - be['sea']) < 0.05, f'a bolt into the sea ends on the swell ({be})'); shot(page, 'v15-56-splash', 2)
         # a duel over the sea: the rival's bolt hits the player
         page.evaluate(STAGE, [1, 150]); page.evaluate(STEP, 1); page.evaluate("() => { const r = __game.br.round; r.fire(r.racers[1]); __game.br.events(r, false); }")
         hd = page.evaluate("() => { const r = __game.br.round, me = r.player, h0 = me.ship.hull; let k = 0; while (me.ship.hull === h0 && k++ < 200) { r.step(1 / 120, null); __game.br.events(r, false); } return [h0, me.ship.hull]; }")

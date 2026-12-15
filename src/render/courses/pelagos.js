@@ -516,6 +516,7 @@ export function buildPelagos(gfx, t, o = {}) {
     mv.update(dt, rt, fx);
     for (const m of v12moving) { if (m.kind === 'bob') bobOffset(t, m.o, rt, m.it.pos); else swingQuat(m.rec, m.q0, rt, m.it.quat); }
     const c = cam.pos; ocean.pos.set(Math.round(c.x / 4) * 4, 0, Math.round(c.z / 4) * 4); dome.pos.set(c.x, 0, c.z);
+    U.uTime = rt; // the swell on the round's clock: the arena's ships and bolts meet it where it is drawn (pelagosgen.js: swell)
     if (extraFoam !== arenaFoamSrc) { arenaFoamSrc = extraFoam; arenaFoam = foamList.map(f => ({ ...f })).concat((extraFoam || []).map(f => ({ ...f, d: 0 }))); }
     { const F = U.uFoamSrc; for (const f of arenaFoam) f.d = Math.hypot(f.x - c.x, f.z - c.z) - f.r; arenaFoam.sort((a, b) => a.d - b.d);
       let n = 0; for (let k = 0; k < 8; k++) { const f = arenaFoam[k], on = f && f.d < 700; if (on) n = k + 1; F[k * 4] = on ? f.x : 0; F[k * 4 + 1] = on ? f.z : 0; F[k * 4 + 2] = on ? f.r : 0; F[k * 4 + 3] = on ? f.k * Math.min(1, (700 - f.d) / 150) : 0; } U.uFoamN = n; }

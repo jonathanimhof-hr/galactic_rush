@@ -129,7 +129,8 @@ export class ArenaView {
   // with the course's own, the flare flames and their smoke, the warning beacons blinking
   ambientOcean(dt, t, round, fx, cam) {
     const A = this.arena, c = cam.pos, L = A.play, ships = []; for (const r of round.racers) if (!r.wrecked) ships.push(r.ship);
-    this.course.ambient(dt, t, fx, cam, round.time, ships, this.foam);
+    // the round's clock (the swell, the buoys and the movers collide on it); in the countdown, when nothing flies, it runs up to 0 so the sea is not still
+    this.course.ambient(dt, t, fx, cam, round.state === 'countdown' ? -Math.max(0, round.countdown) : round.time, ships, this.foam);
     if ((this.flameT -= dt) < 0) { this.flameT = 0.05; for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 2e7) continue; const s = f.s;
       fx.spawn(f.x, f.y, f.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6); if (Math.random() < 0.5) fx.spawn(f.x, f.y + 8 * s, f.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
     for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 8.1e7) continue; const fl = 0.75 + 0.25 * Math.sin(t * 23 + f.x) * Math.sin(t * 7.1 + f.z), s = f.s;

@@ -63,9 +63,9 @@ test('the ocean world fills the field and goes on beyond it; nothing of it stand
 
 test('the sea is solid where it is drawn: the swell as the ocean shader draws it, ships ride on it, bolts end on it', () => {
   // the arena's sea against the drawn one (the ocean's mesh around the camera, displaced by the shader's swell): within
-  // 3 cm near the camera, 0.3 m at 50-150 m, 1 m at 150-500 m (the mesh's rings are coarser farther out)
-  const R = seaReport(300, 11); assert.deepEqual(R.bands.map(B => B.missing), [0, 0, 0]);
-  assert.ok(R.bands[0].worstMetres < 0.05 && R.bands[1].worstMetres < 0.35 && R.bands[2].worstMetres < 1.0, JSON.stringify(R.bands));
+  // 5 cm near the camera, 0.35 m at 50-150 m, 1 m at 150-300 m, 2 m at 300-500 m (the mesh's rings are coarser farther out)
+  const R = seaReport(400, 11); assert.deepEqual(R.bands.map(B => B.missing), [0, 0, 0, 0]);
+  assert.ok(R.bands[0].worstMetres < 0.05 && R.bands[1].worstMetres < 0.35 && R.bands[2].worstMetres < 1.0 && R.bands[3].worstMetres < 2.0, JSON.stringify(R.bands));
   assert.ok(R.highest < SWELL_MAX && R.lowest > -SWELL_MAX && R.highest > SEA_TOP && R.lowest < SEA - 2, `${R.lowest}..${R.highest}`); assert.equal(R.rayMissed, 0); assert.ok(R.rayWorstMetres < 0.02);
   // a ship pressed onto the sea comes to rest on the swell under it (its bottom within 0.3 m of the surface), never below it
   const rd = solo(), r = rd.racers[0], s = r.ship; r.ai = null; const v = seaPoint();

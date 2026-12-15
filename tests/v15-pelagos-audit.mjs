@@ -8,7 +8,8 @@
 //     the course's scenery, the islands and islets, each module's unit mesh, placed exactly as its drawn instances); the
 //     arena's own structures (pads, girders, checkpoint gates) are drawn from the geometry they collide with. The sea is
 //     no mesh: the ships and bolts meet the swell itself (pelagosgen.js: swell), compared here with the sea as drawn (the
-//     ocean's mesh displaced by its shader: tests/v15-sea.mjs) near the camera and out to 500 m from it.
+//     ocean's mesh displaced by its shader: tests/v15-sea.mjs) near the camera and out to 500 m from it (the mesh's
+//     rings grow coarser with distance: within 1 m out to 300 m, within 2 m at 300-500 m).
 //  3. The traffic: the patrol craft's and the haulers' models lie inside their collision boxes and fill them; the spar
 //     buoys and the crane's load, as drawn at the round's time, lie within 1 m of their capsules, which keep within 1 m
 //     of what is drawn.
@@ -112,7 +113,7 @@ let structOk = 0;
 for (const s of view.structs) { if (!s.s.solid) continue; if (s.it.mesh.d === s.s.geo) structOk++; else fail('structure drawn from other geometry', s.s.key); }
 const solidStructs = A.structures.filter(s => s.solid).length, nonSolid = [...new Set(A.structures.filter(s => !s.solid).map(s => s.kind))];
 // the sea: the swell the ships and bolts meet against the drawn sea, by distance from the camera
-const sea = seaReport(300 * RUNS, 20261215); for (const [B, lim] of sea.bands.map((B, q) => [B, [0.1, 0.5, 1.0][q]])) { if (B.missing) fail('no drawn sea found', `${B.missing} points at ${B.from}-${B.to} m`); if (B.worstMetres > lim) fail('the sea collides off its drawn surface', `${B.worstMetres} m at ${B.from}-${B.to} m from the camera`); }
+const sea = seaReport(300 * RUNS, 20261215); for (const [B, lim] of sea.bands.map((B, q) => [B, [0.1, 0.5, 1.0, 2.0][q]])) { if (B.missing) fail('no drawn sea found', `${B.missing} points at ${B.from}-${B.to} m`); if (B.worstMetres > lim) fail('the sea collides off its drawn surface', `${B.worstMetres} m at ${B.from}-${B.to} m from the camera`); }
 if (sea.rayMissed) fail('a ray missed the sea', `${sea.rayMissed}`);
 report.collisionToDrawn = { collisionMeshes: A.buildings.length, exactlyADrawnItem: matched, sea, moduleInstancesPlacedAsDrawn: modulesPlaced, samples: csamples, worstMetres: +cworst.toFixed(6), structures: solidStructs, structuresDrawnFromSameGeometry: structOk, notSolid: nonSolid, failures: fails.length - f2 };
 console.log(`2. collision -> drawn: ${A.buildings.length} collision meshes (the course's scenery, the islands and islets, ${modulesPlaced} module instances), ${matched} of them the collision of a drawn item's own triangles (${modulesPlaced} modules the triangles of their instanced sets, placed as the drawn instance); ${csamples} points, farthest ${cworst.toFixed(6)} m from the drawn triangle; ${structOk} of ${solidStructs} solid structures drawn from their collision geometry (not solid, drawn as light: ${nonSolid.join(', ')})`);

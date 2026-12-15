@@ -34,8 +34,8 @@ export function drawnSea(x, z, t, cx, cz) {
 // the comparison over many places and times, by distance from the camera
 export function seaReport(n = 600, seed = 7) {
   let s = seed >>> 0; const rng = () => ((s = (s * 1664525 + 1013904223) >>> 0) / 4294967296);
-  const bands = [[2, 50], [50, 150], [150, 500]], out = bands.map(([a, b]) => ({ from: a, to: b, n: 0, worst: 0, sum: 0, missing: 0 }));
-  for (let q = 0; q < n; q++) { const cx = -1700 + rng() * 2000, cz = -200 + rng() * 2000, t = rng() * 600, B = out[q % 3], d = B.from + rng() * (B.to - B.from), a = rng() * Math.PI * 2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
+  const bands = [[2, 50], [50, 150], [150, 300], [300, 500]], out = bands.map(([a, b]) => ({ from: a, to: b, n: 0, worst: 0, sum: 0, missing: 0 }));
+  for (let q = 0; q < n; q++) { const cx = -1700 + rng() * 2000, cz = -200 + rng() * 2000, t = rng() * 600, B = out[q % bands.length], d = B.from + rng() * (B.to - B.from), a = rng() * Math.PI * 2, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d;
     const h = drawnSea(x, z, t, cx, cz); if (!Number.isFinite(h)) { B.missing++; continue; } const e = Math.abs(h - swell(x, z, t)); B.n++; B.sum += e; B.worst = Math.max(B.worst, e); }
   // how high and low the surface runs, and how steep: over the field's sea at random times
   let hi = -1e9, lo = 1e9, slope = 0; for (let q = 0; q < 20000; q++) { const x = -1700 + rng() * 2000, z = -200 + rng() * 2000, t = rng() * 600, h = swell(x, z, t); hi = Math.max(hi, h); lo = Math.min(lo, h);

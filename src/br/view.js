@@ -8,10 +8,15 @@
 // on the round's clock, the laser gates switching with it, and the orbital station around the course from the arena's
 // own data (foundrygen.js: the platform deck, the industrial blocks as culled, LOD-bucketed instanced sets, the platform's
 // edge and the station's far platforms), with smoke from its stacks and furnaces.
+// V15 — Pelagos: the course's own scene without the race's corridor kit (pelagos.js: parts) and its ambient life on the
+// round's clock (lightning, rain, flares, the patrol craft, the buoys and the crane's load, spray where ships skim the
+// waves), and the extraction field and sea city from the arena's own data (pelagosgen.js: culled, LOD-bucketed instanced
+// sets, the islets), their flare flames, the foam round everything standing in the sea and the warning beacons.
 import { Vec3, Quat, mat4, clamp } from '../math.js';
 import { Geo, QX, QY } from '../render/geo.js';
 import { heroRelief } from '../render/courses/citygen.js';
 import { buildFoundryWorld, stripGreebles } from '../render/courses/foundrygen.js';
+import { buildPelagosWorld } from '../render/courses/pelagosgen.js';
 import { Frustum } from '../render/lod.js';
 import { fq } from '../render/courses/common.js';
 import { buildCrystal } from '../render/props.js';
@@ -22,8 +27,9 @@ export const CELL_COL = { energy: [0.3, 0.95, 1], ion: [1, 0.3, 1], shield: [0.4
 
 export class ArenaView {
   constructor(gfx, course, arena) {
-    this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds, foundry = !!arena.deck, structProg = foundry ? 'pbrStruct' : 'pbrCity';
-    this.base = parts.keep;
+    this.gfx = gfx; this.course = course; this.arena = arena; this.env = course.env; const parts = course.parts, b = arena.bounds, foundry = !!arena.deck, ocean = arena.def.theme === 'ocean', structProg = foundry || ocean ? 'pbrStruct' : 'pbrCity';
+    this.base = parts.keep; this.ocean = ocean;
+    if (ocean) { this.pw = buildPelagosWorld(gfx, arena.play, parts.SU); this.pfr = new Frustum(); this.flameT = 0; this.foam = arena.play.foam; }
     if (foundry) { this.fw = buildFoundryWorld(gfx, arena.flay, arena.fplat); this.ffr = new Frustum(); this.smokeT = 0;
       // the race's rim and lit chunks without the greebles beyond the quay (the arena collides with the same)
       const strip = stripGreebles(parts.bits, arena.track); this.base = parts.keep.map(it => { const g = parts.chunkGeo.get(it), f = g && strip.get(g); return f ? { ...it, mesh: gfx.mesh(f.build()) } : it; }); }
@@ -57,9 +63,9 @@ export class ArenaView {
         for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
         for (let y = b.y0; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); } }
       return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
-    if (!foundry) this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
-    else { // Foundry Trench: the walls from the deck up and the ceiling (the station's deck is the floor)
-      const lo = arena.def.deck - 0.6, side = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, H = b.y1 - lo, yc = (b.y1 + lo) / 2;
+    if (!foundry && !ocean) this.edges = [grid('x', b.minX), grid('x', b.maxX), grid('z', b.minZ), grid('z', b.maxZ), grid('y', b.y0), grid('y', b.y1)];
+    else { // Foundry Trench: the walls from the deck up and the ceiling (the station's deck is the floor); Pelagos: from the sea up
+      const lo = ocean ? 0 : arena.def.deck - 0.6, side = (ax, at) => { const g = new Geo().mat(0, 0.4, 1, 0), C = [1, 1, 1, 1], S = 50, t = 0.7, H = b.y1 - lo, yc = (b.y1 + lo) / 2;
         for (let u = -b.half; u <= b.half + 0.1; u += S) { if (ax === 'x') g.at(at, yc, b.cz + u).box(t, H, t, C); else g.at(b.cx + u, yc, at).box(t, H, t, C); }
         for (let y = lo; y <= b.y1 + 0.1; y += S) { if (ax === 'x') g.at(at, y, b.cz).box(t, t, 2 * b.half, C); else g.at(b.cx, y, at).box(2 * b.half, t, t, C); }
         return { ax, at, it: { mesh: gfx.mesh(g.build()), prog: 'unlit', blend: 'add', intensity: 0.3, color: [0.35, 0.75, 1, 1], visible: true, layer: 1 } }; };
@@ -75,7 +81,7 @@ export class ArenaView {
   }
   // everything to draw (the ships come from the round's own view)
   items() {
-    const out = this.base.slice(); if (this.fw) for (const it of this.fw.items) out.push(it);
+    const out = this.base.slice(); if (this.fw) for (const it of this.fw.items) out.push(it); if (this.pw) for (const it of this.pw.items) out.push(it);
     for (const s of this.structs) out.push(s.it);
     for (const p of this.pods) out.push(p.it);
     for (const v of this.veh) out.push(v);
@@ -89,7 +95,7 @@ export class ArenaView {
   // per frame: the moving traffic at the round's clock, pickups, the edge and the zone, the city's ambient life
   update(dt, t, round, fx, cam) {
     const A = this.arena, time = round.time, b = A.bounds, c = cam.pos;
-    this.course.ambient(dt, t, fx, cam, time);
+    if (this.ocean) this.ambientOcean(dt, t, round, fx, cam); else this.course.ambient(dt, t, fx, cam, time);
     if (this.fw && (this.smokeT -= dt) < 0) { this.smokeT = 0.1; for (const s of A.flay.stacks) if (s.distSq(c) < 4e6 && Math.random() < 0.3) fx.spawn(s.x + (Math.random() - 0.5) * 6, s.y, s.z + (Math.random() - 0.5) * 6, 3, 8 + Math.random() * 5, 3, 5, 18, 70, 0.09, 0.075, 0.07, 0.5, false, 0.05); }
     for (const g of this.gates) { const live = round.state === 'fighting', on = live && A.laserOn(g.L, time), warn = live && !on && A.laserOn(g.L, time + 0.6); g.b.visible = on; g.s.visible = on || warn;
       g.s.intensity = on ? 0.5 + Math.random() * 0.2 : (Math.floor(t * 14) % 2 ? 0.25 : 0); if ((on || warn) && c.dist(g.strobe) < 500 && Math.floor(t * 8) % 2) fx.bbAdd.add(g.strobe.x, g.strobe.y, g.strobe.z, 3, 4, 0.5, 0.2, 1); }
@@ -119,6 +125,18 @@ export class ArenaView {
     zi.intensity = (0.35 + 0.65 * clamp(1 - dz / 600, 0, 1)) * (z.shrinking ? 1.25 + 0.25 * Math.sin(t * 6) : 1) * (z.dps > 0 ? 1.2 : 0.7);
     zi.bs = { x: z.x, y: (b.y0 + b.y1) / 2, z: z.z, r: z.r + 600 };
   }
+  // Pelagos: the course's ambient life (the ships that skim the waves throw spray), the foam of the field's installations
+  // with the course's own, the flare flames and their smoke, the warning beacons blinking
+  ambientOcean(dt, t, round, fx, cam) {
+    const A = this.arena, c = cam.pos, L = A.play, ships = []; for (const r of round.racers) if (!r.wrecked) ships.push(r.ship);
+    // the round's clock (the swell, the buoys and the movers collide on it); in the countdown, when nothing flies, it runs up to 0 so the sea is not still
+    this.course.ambient(dt, t, fx, cam, round.state === 'countdown' ? -Math.max(0, round.countdown) : round.time, ships, this.foam);
+    if ((this.flameT -= dt) < 0) { this.flameT = 0.05; for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 2e7) continue; const s = f.s;
+      fx.spawn(f.x, f.y, f.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6); if (Math.random() < 0.5) fx.spawn(f.x, f.y + 8 * s, f.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
+    for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 8.1e7) continue; const fl = 0.75 + 0.25 * Math.sin(t * 23 + f.x) * Math.sin(t * 7.1 + f.z), s = f.s;
+      fx.bbAdd.add(f.x, f.y + 1, f.z, 3.2 * s, 3.4, 2.2, 0.9, fl); fx.bbAdd.add(f.x + 2 * s, f.y + 9 * s, f.z + s, 4 * s, 2.8, 1.1, 0.25, 0.8 * fl, 0.22, 1, 0.1, 20 * s * (0.8 + 0.3 * fl)); fx.bbAdd.add(f.x, f.y + 4, f.z, 22 * s, 0.5, 0.22, 0.06, 0.4 * fl); }
+    for (const l of L.beacons) { if (l.blink && Math.floor((t + l.x * 0.001) / l.blink) % 2) continue; const dx = l.x - c.x, dz = l.z - c.z; if (dx * dx + dz * dz > 3.6e7) continue; fx.bbAdd.add(l.x, l.y, l.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+  }
   // ion bolts: a white-hot core, a glow and a long trail in the shooter's accent colour, never smaller than a few
   // pixels on screen; muzzle flashes are effects (see game.js)
   bolts(round, fx, cam, accentOf, H) {
@@ -136,6 +154,7 @@ export class ArenaView {
   cull(cam, dt) {
     const C = this.course, B = C.blocks, fr = C.fr, ocl = C.ocl, gfx = this.gfx, cp = cam.pos;
     if (this.fw) { const f = this.ffr.set(cam, gfx); for (const S of this.fw.sets) S.update(f); } // Foundry Trench: the station's modules (frustum, size, LOD); its chunks and tiles are culled by the renderer
+    if (this.pw) { const f = this.pfr.set(cam, gfx); for (const S of this.pw.sets) S.update(f); this.course.cull(cam); } // Pelagos: the field's modules; the course's installations' fine detail (as in the race)
     if (!B) return;
     fr.set(cam, gfx); ocl.begin(cam, gfx);
     for (const o of B.occl) { const dx = o.x - cp.x, dy = o.y - cp.y, dz = o.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 9e6 || !fr.sphere(o.x, o.y, o.z, Math.sqrt(o.a))) continue; ocl.offer(o.c, o.a / Math.max(d2, 100), o); }

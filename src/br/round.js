@@ -50,7 +50,7 @@ export class BattleRound {
       return r;
     });
     if (this.state === 'fighting') for (const r of this.racers) r.ship.invuln = this.rules.spawnProtect; // no countdown (tests): the spawn protection from the start
-    const bb = this.arena.bounds; this.lo = [bb.minX, bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ];
+    const bb = this.arena.bounds; this.lo = [bb.minX, this.arena.def.bottom ?? bb.y0, bb.minZ]; this.hi = [bb.maxX, bb.y1, bb.maxZ]; // Pelagos: the field reaches down under the swell's deepest trough
     this.player = this.racers.find(r => r.isPlayer) || null; this.alive = this.racers.length; this.winner = null; this.order = []; // order: eliminated pilots, first out first
     this.cells = this.arena.cells.map((c, k) => ({ k, p: c.p, kind: c.kind, active: true, timer: 0 }));
     // the zone's final centre: by the seed, inside the field, over mostly free air
@@ -167,7 +167,7 @@ export class BattleRound {
       // a bolt's life ends after 1.6 s, and the field's energy edge absorbs it 60 m outside (beyond any ship; every building
       // nearer than that is hit first: the colliders reach 150 m out)
       if (p.life <= 0) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner }); P.splice(k, 1); }
-      else if (this.arena.deck && p.pos.y < this.arena.floorY(p.pos.x, p.pos.z)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); } // Foundry Trench: the energy floor at deck level
+      else if (this.arena.def.deck != null && p.pos.y < this.arena.floorY(p.pos.x, p.pos.z)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); } // Foundry Trench: the energy floor at deck level
       else if (!this.arena.inField(p.pos.x, p.pos.y, p.pos.z, -RU.boltEdge)) { this.emit('boltEnd', null, { pos: p.pos.clone(), by: p.owner, edge: true }); P.splice(k, 1); }
     }
   }
@@ -215,7 +215,7 @@ export class BattleRound {
     for (let k = 1; k <= n && !touched; k++) { const u = k / n; let px = s.prevPos.x + mx * u, py = s.prevPos.y + my * u, pz = s.prevPos.z + mz * u;
       for (let it = 0; it < 5; it++) {
         const solid = W.contact(px, py, pz, rad, C); let pen = solid ? C.pen : 0, kind = 'wall', nx = C.nx, ny = C.ny, nz = C.nz, vx = 0, vy = 0, vz = 0;
-        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } else if (C.kind === 'flyer') { vx = C.fvx; vy = C.fvy; vz = C.fvz; } }
+        if (A.trafficContact(px, py, pz, rad, this.time, C) && C.pen > pen) { pen = C.pen; kind = C.kind === 'sea' ? 'wall' : 'traffic'; nx = C.nx; ny = C.ny; nz = C.nz; if (C.kind === 'vehicle') { if (C.ax) vz = C.vel; else vx = C.vel; } else if (C.kind === 'flyer') { vx = C.fvx; vy = C.fvy; vz = C.fvz; } }
         if (pen <= 1e-4) break;
         touched = true; px += nx * (pen + 1e-3); py += ny * (pen + 1e-3); pz += nz * (pen + 1e-3);
         // response: the race's wall rule against solids, its obstacle rule against traffic (relative to the vehicle's own speed)
@@ -235,7 +235,7 @@ export class BattleRound {
   // drawn back by a share of its depth every second); never further out than edgeHard; no damage
   edge(r, dt) {
     const s = r.ship, RU = this.rules, lo = this.lo, hi = this.hi; let warn = 1e9, out = 0;
-    const deckFloor = !!this.arena.deckAt; // Foundry Trench: the floor of the box lies under the trench's own floor; the deck counts instead (below)
+    const deckFloor = this.arena.def.deck != null; // Foundry Trench: the floor of the box lies under the trench's own floor; the deck counts instead (below); Pelagos: the sea's surface
     for (let a = 0; a < 3; a++) { const ax = AXES[a], p = s.pos[ax]; warn = deckFloor && a === 1 ? Math.min(warn, hi[a] - p) : Math.min(warn, p - lo[a], hi[a] - p);
       const d = p < lo[a] ? lo[a] - p : p > hi[a] ? p - hi[a] : 0; if (d <= 0) continue;
       const sg = p < lo[a] ? 1 : -1; if (d > out) out = d;
@@ -246,7 +246,7 @@ export class BattleRound {
     // Foundry Trench: outside the trench the field ends at the station's deck, which is solid everywhere in the field; under
     // it, just below its surface, the floor also holds a ship (without damage, never an edge). In the trench: the slag's
     // level, under its floor plates.
-    const A = this.arena; if (A.deck) { const fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; } }
+    const A = this.arena; if (A.def.deck != null) { const fy = A.floorY(s.pos.x, s.pos.z) + s.def.radius; if (s.pos.y < fy) { s.pos.y = fy; if (s.vel.y < 0) s.vel.y = 0; } }
     r.edge = out > 0 ? -out : warn; // metres to the edge (negative: outside)
   }
   // laser gates (Foundry Trench): the race's rule, in either direction, on the round's clock: a ship that crosses a gate's

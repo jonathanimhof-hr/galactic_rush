@@ -24,6 +24,8 @@ export class NavGrid {
         for (let v = 0; v < 9; v += 3) { const lx = T[t * 9 + v] * I.sx, ly = T[t * 9 + v + 1] * I.sy, lz = T[t * 9 + v + 2] * I.sz, wx = I.x + lx * c + lz * s, wy = I.y + ly, wz = I.z - lx * s + lz * c;
           if (wx < x0) x0 = wx; if (wx > x1) x1 = wx; if (wy < y0) y0 = wy; if (wy > y1) y1 = wy; if (wz < z0) z0 = wz; if (wz > z1) z1 = wz; }
         this.mark(x0 - PAD, y0 - PAD, z0 - PAD, x1 + PAD, y1 + PAD, z1 + PAD, 1); } }
+    // V15: the sea (Pelagos), as the AI pilots keep clear of it: a plane at its usual crest height
+    if (arena.def.sea != null) this.mark(this.x0, -1e9, this.z0, this.x0 + this.nx * CS, arena.def.sea + PAD, this.z0 + this.nz * CS, 1);
     // below the deck (Foundry Trench): not open air
     if (deck != null) { const jTop = Math.round((deck + PAD - this.y0) / CH); for (let k = 0; k < this.nz; k++) for (let j = 0; j < jTop; j++) { const o = (k * this.ny + j) * this.nx; for (let i = 0; i < this.nx; i++) occ[o + i] = 1; } }
     // traffic: the lanes' tubes

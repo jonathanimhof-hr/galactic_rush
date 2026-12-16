@@ -24,8 +24,22 @@ const LAMP = [1, 0.82, 0.55, 1], RED = [1, 0.12, 0.08, 1], GRN = [0.2, 1, 0.35, 
 const LEGC = [0.42, 0.4, 0.36, 0], SPLASH = [0.62, 0.32, 0.12, 0], YEL = [0.8, 0.64, 0.14, 0], GRATE = [0.3, 0.31, 0.32, 0], DARKWIN = [0.05, 0.06, 0.07, 0];
 const SEA = 0;
 void GRN; void mat4; void rod;
+// V15: where the V12 moving obstacles are at time `time`, as functions of the clock alone (the arena's collision and its
+// view use these; the race moves them the same way, Track.updateObstacles): a spar buoy's offset from where it was built
+// (the bob of its spheres), and the crane load's turn about its pivot
+export function bobOffset(t, o, time, out) { const m = o.move, a = time * m.w + m.ph, B = t.bin[o.i], N = t.nrm[o.i], dx = Math.sin(a) * m.ax, dy = Math.cos(a * 0.8) * m.ay;
+  return out.set(B.x * dx + N.x * dy, B.y * dx + N.y * dy, B.z * dx + N.z * dy); }
+export function swingQuat(rec, q0, time, out) { const R = rec.rot, th = R.th0 + (R.amp != null ? R.amp * Math.sin(time * R.w + (R.ph || 0)) : time * R.w);
+  return out.copy(q0).multiply(SWQ.setAxisAngle(0, 0, 1, th)); }
+const SWQ = new Quat();
 
-export function buildPelagos(gfx, t) {
+// V15: o.arena: Battle Royale's Pelagos arena (src/br/arena.js) builds the course's scenery with a recording renderer to
+// collide with the very triangles the race draws; it skips the race's corridor kit (energy walls, gates, pickups,
+// hazard marks, route lights) and the planet, which the arena does not use, and returns what it needs (below). The race
+// (o.arena unset) builds exactly what it built in V14; it also returns the scene without the corridor kit and the
+// ambient life on the round's clock for the arena's view.
+export function buildPelagos(gfx, t, o = {}) {
+  const arenaMode = !!o.arena;
   ensurePrograms(gfx); ensureV11Programs(gfx);
   const rng = makeRng(t.def.seed * 19 + 7), items = [], N = t.N, clear = new Clearance(t);
   const ch = new Chunks(t, 96), big = new Geo(), bigLit = new Geo().mat(0, 0.4, 4, 0), lights = []; // big: the skyline's facades (one mesh)
@@ -292,7 +306,7 @@ export function buildPelagos(gfx, t) {
   { // one inside the sweeper around the island turn, more out to sea, kept clear of the course
     const i = mid('island'), p = t.pos[i], s = Math.sign(t.kLat[i]) || 1, ctr = beside(i, s * 520), spots = [[ctr.x, ctr.z, 260, 140], [cx + 2600, cz + 1800, 520, 210], [cx - 3200, cz - 900, 700, 260], [cx + 900, cz - 3300, 380, 150], [cx - 2100, cz + 3600, 460, 190], [cx + 3800, cz - 1600, 300, 120]];
     void p; spots.forEach(([x, z, R, H], k) => { let ok = true; for (let j = 0; j < N; j += 4) if (Math.hypot(t.pos[j].x - x, t.pos[j].z - z) < R * 1.25 + t.w[j] + 40) { ok = false; break; } if (!ok) return;
-      const ig = island(x, z, R, H, 40 + k * 7), b = ig.bounds(); items.push({ mesh: gfx.mesh(ig.build()), prog: 'v11coast', visible: true, cast: k === 0, uniforms: SU, bs: { x: b.c.x, y: b.c.y, z: b.c.z, r: b.r } }); isl.push({ x, z, R, H }); });
+      const ig = island(x, z, R, H, 40 + k * 7), b = ig.bounds(); items.push({ mesh: gfx.mesh(ig.build()), prog: 'v11coast', visible: true, cast: k === 0, uniforms: SU, bs: { x: b.c.x, y: b.c.y, z: b.c.z, r: b.r } }); isl.push({ x, z, R, H, seed: 40 + k * 7 }); }); // V15: the seed too (the arena finds the island's shore from it)
   }
   const beacon = { p: null, a: 0 };
   if (isl.length) { const I = isl[0], b = v3(I.x, SEA + I.H * 0.95, I.z); big.mat(0.2, 0.6, 1, DET.struct).at(b.x, b.y + 16, b.z, QX(90)).cyl(4.2, 3, 32, 20, [0.88, 0.88, 0.86, 0], false);
@@ -345,11 +359,12 @@ export function buildPelagos(gfx, t) {
   const freighterParts = seaSteel(gfx, freighter, 12.5, {}); // the hull (which rides 1.5 m deep and heaves) with the splash zone, the rest without
   for (let k = 0; k < 4; k++) { const a = k * 1.7 + 0.4, R0 = 2600 + k * 700, pos = new Vec3(), quat = new Quat(), parts = freighterParts.map(fp => ({ mesh: fp.mesh, prog: fp.prog, uniforms: SU, pos, quat, scale: 1, visible: true, br: 100, cast: false })), it = parts[0], il = { mesh: freighterLit, prog: 'pbrStruct', pos, quat, scale: 1, visible: true, br: 100 }; items.push(...parts, il); boats.push({ it, a, R0, w: (k % 2 ? 1 : -1) * 0.004 / (1 + k * 0.3) }); }
   const patrol = gfx.mesh(buildPatrol()), hauler = gfx.mesh(buildHauler());
-  const mv = movers([
+  const flyerDefs = [ // V15: kept as a list, so the arena flies the very same paths (o.arena: returned)
     ...[0, 1, 2].map(k => ({ mesh: patrol, br: 20, path: (time, p, q) => { const a = time * (0.07 + k * 0.02) + k * 2.1, R = 900 + k * 260; p.set(cx + Math.cos(a) * R, 240 + k * 70, cz + Math.sin(a) * R); q.setAxisAngle(0, 1, 0, -a); },
       lights: [{ x: 7.2, y: 0, z: -6, s: 2.4, c: [4, 0.4, 0.3], blink: 1.4, ph: k }, { x: -7.2, y: 0, z: -6, s: 2.4, c: [0.4, 4, 0.6], blink: 1.4, ph: k + 0.4 }] })),
     ...[0, 1].map(k => ({ mesh: hauler, scale: 2.5, br: 140, path: (time, p, q) => { const a = time * 0.02 * (k ? 1 : -1) + k * 2.6, R = 2200 + k * 600; p.set(cx + Math.cos(a) * R, 700 + k * 160, cz + Math.sin(a) * R); q.setAxisAngle(0, 1, 0, -a + (k ? 0 : Math.PI)); },
-      lights: [{ x: 9, y: 0, z: -40, s: 5, c: [4, 0.5, 0.3], blink: 1.1, ph: k }] }))]);
+      lights: [{ x: 9, y: 0, z: -40, s: 5, c: [4, 0.5, 0.3], blink: 1.1, ph: k }] }))];
+  const mv = movers(flyerDefs);
   items.push(...mv.items);
 
   // ---------------------------------------------------------------- V12: the extraction field's new obstacles
@@ -441,11 +456,13 @@ export function buildPelagos(gfx, t) {
 
   // ---------------------------------------------------------------- the course kit: energy walls, gates on stilts, pickups,
   // the platform columns in the narrows, route lights
-  const hex = hexField(gfx, t, (i, f) => t.loopId[i] < 0 || f === 'T', [0.35, 0.85, 1]); // in the loops the rails and the keel mark the walls; only the inner face glows
-  const gt = gates(gfx, t), pk = pickups(gfx, t), hz = hazards(gfx, t), rg = routeGuides(gfx, t, { colL: [1, 0.72, 0.3], colR: [0.3, 0.9, 1] });
+  let hex = null, gt = null, pk = null, hz = null, rg = null; const kitStart = items.length;
+  if (!arenaMode) { hex = hexField(gfx, t, (i, f) => t.loopId[i] < 0 || f === 'T', [0.35, 0.85, 1]); // in the loops the rails and the keel mark the walls; only the inner face glows
+    gt = gates(gfx, t); pk = pickups(gfx, t); hz = hazards(gfx, t); rg = routeGuides(gfx, t, { colL: [1, 0.72, 0.3], colR: [0.3, 0.9, 1] }); }
   for (const i of t.cpIdx) { const W = t.w[i] + 1.2, H = t.h[i] + 1.2; for (const s of [-1, 1]) { const top = P(t, i, s * (W + 1.3), -H - 1.3), foot = top.clone(); foot.y = SEA - 6; if (top.y - foot.y < 6) continue;
     const g = stCh.get(i, 'stl'); truss(g.mat(0.6, 0.5, 1, 0), foot, top, 3.2, 6, [0.32, 0.32, 0.33, 0]); g.at(foot.x, SEA + 1, foot.z).bbox(7, 5, 7, 0.8, [0.6, 0.3, 0.12, 0]); foamSrc.push({ x: foot.x, z: foot.z, r: 4, k: 0.8 }); } }
-  items.push(...hex.items, ...gt.items, ...pk.items, ...hz.items, ...rg.items);
+  const kit = arenaMode ? [] : [...hex.items, ...gt.items, ...pk.items, ...hz.items, ...rg.items]; void kitStart;
+  items.push(...kit);
   items.push(...seaSteelChunks(gfx, ch, 'loop', SEA + 9.5, { cast: true, uniforms: SU, maxDist: 6000, tag: 'loop' }), ...ch.items(gfx, 'loopLit', { prog: 'pbrStruct', maxDist: 6000 }));
   items.push(...seaSteelChunks(gfx, stCh, 'stl', SEA + 9.5, { cast: true, uniforms: SU, maxDist: 9000, tag: 'steel' }));
   if (steel.i.length) { const b = steel.bounds(); items.push(...seaSteel(gfx, steel, SEA + 9.5, { uniforms: SU, visible: true, cast: true, bs: { x: b.c.x, y: b.c.y, z: b.c.z, r: b.r }, tag: 'steel' })); }
@@ -463,7 +480,7 @@ export function buildPelagos(gfx, t) {
     dirt: 0.35, streak: 0.55, flare: 0.65, envInt: 0.95, expo: 1.06, shafts: 0.55, reverb: 'open',
     nebA: [0.2, 0.3, 0.4], nebB: [0.3, 0.4, 0.5], nebC: [0.8, 0.9, 1], base: [0.02, 0.025, 0.03], neb: 0, seed: 7.7, sat: 0.94, lift: [0.004, 0.008, 0.012], gain: [0.98, 1.0, 1.03],
     planet: { dir: v3(-0.45, 0.42, -0.79), dist: 42000, r: 7000, type: 2, a: [0.74, 0.8, 0.86], b: [0.5, 0.58, 0.68], c: [0.94, 0.97, 1], atmo: [0.55, 0.72, 1], bright: 0.55 } };
-  items.push(...planetItems(gfx, env, t.def.seed));
+  if (!arenaMode) items.push(...planetItems(gfx, env, t.def.seed));
 
   // V11: sea mist low over the water round the course (soft haze sprites, nearest first)
   const mist = []; { const R4 = makeRng(t.def.seed * 61 + 5); for (let k = 0; k < 260; k++) { const x = minX - 1800 + R4() * (maxX - minX + 3600), z = minZ - 1800 + R4() * (maxZ - minZ + 3600), p = v3(x, SEA + 14 + R4() * 36, z), s = 140 + R4() * 220;
@@ -485,7 +502,55 @@ export function buildPelagos(gfx, t) {
   const pickFoam = (c) => { const F = U.uFoamSrc; for (const f of foamList) f.d = Math.hypot(f.x - c.x, f.z - c.z) - f.r; foamList.sort((a, b) => a.d - b.d);
     let n = 0; for (let k = 0; k < 8; k++) { const f = foamList[k], on = f && f.d < 700; if (on) n = k + 1; F[k * 4] = on ? f.x : 0; F[k * 4 + 1] = on ? f.z : 0; F[k * 4 + 2] = on ? f.r : 0; F[k * 4 + 3] = on ? f.k * Math.min(1, (700 - f.d) / 150) : 0; } U.uFoamN = n; }; // the foam fades in as its source comes into reach
   release(ch, stCh, big, bigLit, steel, beams); // every mesh is made: the vertex lists go (v11kit)
-  return { items, env, cull(cam) { fr.set(cam, gfx);
+  // V15: for the arena (o.arena): the scene's items (their meshes as the recording renderer kept them), the movers'
+  // own paths, the moving obstacles with their drawn meshes, the islands, the foam sources and the course's centre
+  if (arenaMode) return { items, paths: flyerDefs.map(f => ({ path: f.path, scale: f.scale || 1, model: f.mesh === hauler ? 'hauler' : 'patrol' })),
+    moving: v12moving.map(m => ({ it: m.it, kind: m.kind, o: m.o, rec: m.rec, q0: m.q0 })), isl, foam: foamSrc, cx, cz, beacon: beacon.p };
+  // V15: the arena's view (src/br/view.js): the scene without the race's corridor kit, the foam of the arena's own
+  // installations, and the ambient life of the course on the round's clock (the movers, the buoys and the crane's load
+  // where the arena has them, lightning, flares, rain, spray where the arena's ships skim the waves)
+  const kitSet = new Set(kit);
+  const parts = { keep: items.filter(it => !kitSet.has(it)), SU, isl, cx, cz };
+  let arenaFoam = null, arenaFoamSrc = null; // the course's foam sources and the arena's own (the race's list is left as it is)
+  const ambient = (dt, time, fx, cam, rt, ships, extraFoam) => {
+    mv.update(dt, rt, fx);
+    for (const m of v12moving) { if (m.kind === 'bob') bobOffset(t, m.o, rt, m.it.pos); else swingQuat(m.rec, m.q0, rt, m.it.quat); }
+    const c = cam.pos; ocean.pos.set(Math.round(c.x / 4) * 4, 0, Math.round(c.z / 4) * 4); dome.pos.set(c.x, 0, c.z);
+    U.uTime = rt; // the swell on the round's clock: the arena's ships and bolts meet it where it is drawn (pelagosgen.js: swell)
+    if (extraFoam !== arenaFoamSrc) { arenaFoamSrc = extraFoam; arenaFoam = foamList.map(f => ({ ...f })).concat((extraFoam || []).map(f => ({ ...f, d: 0 }))); }
+    { const F = U.uFoamSrc; for (const f of arenaFoam) f.d = Math.hypot(f.x - c.x, f.z - c.z) - f.r; arenaFoam.sort((a, b) => a.d - b.d);
+      let n = 0; for (let k = 0; k < 8; k++) { const f = arenaFoam[k], on = f && f.d < 700; if (on) n = k + 1; F[k * 4] = on ? f.x : 0; F[k * 4 + 1] = on ? f.z : 0; F[k * 4 + 2] = on ? f.r : 0; F[k * 4 + 3] = on ? f.k * Math.min(1, (700 - f.d) / 150) : 0; } U.uFoamN = n; }
+    if ((nextBolt -= dt) < 0 && !flash) { strike(cam); nextBolt = 3 + Math.random() * 6; }
+    U.uFlash[2] = 0;
+    if (flash) { flash.t += dt; const f = flash, on = f.fl.some(s => f.t > s && f.t < s + 0.05) ? 1 : Math.max(0, 1 - f.t / f.life) * 0.25;
+      U.uFlash[0] = f.x; U.uFlash[1] = f.z; U.uFlash[2] = on * (f.sheet ? 1.8 : 2.4); U.uFlash[3] = f.sheet ? 1500 : 1100;
+      if (on > 0.5 && !f.sheet) { drawBolt(fx, f.main, 5, 26, 1); for (const b of f.br) drawBolt(fx, b, 3, 14, 0.7); const e = f.main[f.main.length - 1]; fx.bbAdd.add(e.x, e.y + 8, e.z, 70, 1.6, 1.8, 2.4, 0.8); }
+      if (f.t > f.life) flash = null; }
+    if ((flameT -= dt) < 0) { flameT = 0.05; for (const f of flares) if (f.p.dist(c) < 4500) { const s = f.s; fx.spawn(f.p.x, f.p.y, f.p.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6);
+      if (Math.random() < 0.5) fx.spawn(f.p.x, f.p.y + 8 * s, f.p.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
+    for (const f of flares) if (f.p.dist(c) < 9000) { const fl = 0.75 + 0.25 * Math.sin(time * 23 + f.p.x) * Math.sin(time * 7.1 + f.p.z); fx.bbAdd.add(f.p.x, f.p.y + 1, f.p.z, 3.2 * f.s, 3.4, 2.2, 0.9, fl);
+      fx.bbAdd.add(f.p.x + 2 * f.s, f.p.y + 9 * f.s, f.p.z + 1 * f.s, 4 * f.s, 2.8, 1.1, 0.25, 0.8 * fl, 0.22, 1, 0.1, 20 * f.s * (0.8 + 0.3 * fl)); fx.bbAdd.add(f.p.x, f.p.y + 4, f.p.z, 22 * f.s, 0.5, 0.22, 0.06, 0.4 * fl); }
+    if ((sprayT -= dt) < 0) { sprayT = 0.03; for (const s of ships || []) { const p = s.pos, alt = p.y - SEA; if (alt > 13 || p.dist(c) > 600) continue;
+      const v = s.vel, sp = v.len(); if (sp < 40) continue; const k = (13 - alt) / 13;
+      for (let n = 0; n < 3; n++) fx.spawn(p.x - v.x * 0.03 + (Math.random() - 0.5) * 3, SEA + 1, p.z - v.z * 0.03 + (Math.random() - 0.5) * 3, -v.x * 0.08 + (Math.random() - 0.5) * 8, 6 + Math.random() * 10 * k, -v.z * 0.08 + (Math.random() - 0.5) * 8, 0.9 + Math.random() * 0.6, 1.2, 6 + 6 * k, 0.6, 0.66, 0.7, 0.32 * k, false, 1.2, 0, 9.8); } }
+    { const rk = Math.max(0, Math.min(1, 0.25 + 0.9 * (vnoise2(c.x * 0.0004 + time * 0.004, c.z * 0.0004, 31) - 0.35))); U.uFoamK[3] = 0.25 + 0.6 * rk;
+      rainAcc += dt * 900 * rk; let n = Math.min(70, Math.floor(rainAcc)); rainAcc -= n; const f = cam.fwd;
+      while (n-- > 0) { const ahead = 6 + Math.random() * 70, lat = (Math.random() - 0.5) * 70, x = c.x + f.x * ahead - f.z * lat, z = c.z + f.z * ahead + f.x * lat, y = c.y - 12 + Math.random() * 40;
+        fx.spawn(x, y, z, 6, -32, 2.5, 0.9, 0.035, 0.035, 0.5, 0.55, 0.62, 0.32, true, 0, 0.055); } }
+    if (Math.random() < dt * 14) { const f = cam.fwd, ahead = 40 + Math.random() * 260, lat = (Math.random() - 0.5) * 300, x = c.x + f.x * ahead - f.z * lat, z = c.z + f.z * ahead + f.x * lat;
+      for (let k = 0; k < 3; k++) fx.spawn(x + (Math.random() - 0.5) * 6, SEA + 0.8, z + (Math.random() - 0.5) * 6, 7 + Math.random() * 4, 2 + Math.random() * 3, 2 + Math.random() * 2, 1.6 + Math.random(), 1.5, 9, 0.62, 0.66, 0.7, 0.22, false, 0.6, 0, 1.5); }
+    { const Rr = 2200 * (gfx.cfg.hazeDist ?? 1), hcap = Math.min(40, gfx.cfg.hazeCap ?? 120); let nh = 0;
+      for (const m of mist) { const d = m.p.dist(c); if (d > Rr || nh >= hcap) continue; const a = 0.16 * Math.min(1, (Rr - d) / (Rr * 0.3)) * Math.min(1, d / (m.s * 0.7)); if (a < 0.01) continue;
+        nh++; fx.bbHaze.add(m.p.x, m.p.y, m.p.z, m.s, 0.16, 0.19, 0.22, a, m.rot, m.sd[0], m.sd[1], m.sd[2]); } }
+    for (const b of boats) { const a = b.a + time * b.w, p = b.it.pos; p.set(cx + Math.cos(a) * b.R0, SEA - 1.5 + Math.sin(time * 0.6 + b.R0) * 0.6, cz + Math.sin(a) * b.R0);
+      const dir = v3(-Math.sin(a) * Math.sign(b.w), 0, Math.cos(a) * Math.sign(b.w)); b.it.quat.copy(qLook(dir)).multiply(new Quat().setAxisAngle(0, 0, 1, Math.sin(time * 0.4 + b.R0) * 0.02));
+      if (p.dist(c) < 5000 && Math.random() < dt * 8) { const st = p.clone().addScaled(dir, -88); fx.spawn(st.x + (Math.random() - 0.5) * 20, SEA + 1, st.z + (Math.random() - 0.5) * 20, 0, 1, 0, 6, 10, 40, 0.5, 0.55, 0.58, 0.25, false, 0.3); }
+      if (p.dist(c) < 5000 && Math.random() < dt * 6) { const bw = p.clone().addScaled(dir, 92); fx.spawn(bw.x + (Math.random() - 0.5) * 10, SEA + 1.5, bw.z + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6, 2.5, 4, 16, 0.6, 0.64, 0.68, 0.3, false, 0.5); } }
+    for (const it of rotors) it.quat.setAxisAngle(0, 0, 1, time * 0.8 + it.ph);
+    for (const l of lights) { if (l.blink && Math.floor((time + (l.ph || 0)) / l.blink) % 2) continue; if (l.p.dist(c) > 9000) continue; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+    if (beacon.p) { const a = time * 1.6, d = v3(Math.cos(a), -0.04, Math.sin(a)); fx.bbAdd.add(beacon.p.x, beacon.p.y, beacon.p.z, 9, 3, 2.8, 2.2, 1); fx.bbAdd.add(beacon.p.x + d.x * 600, beacon.p.y + d.y * 600, beacon.p.z + d.z * 600, 22, 0.5, 0.48, 0.4, 0.5, d.x, d.y, d.z, 1200); }
+  };
+  return { items, env, parts, ambient, cull(cam) { fr.set(cam, gfx);
       for (const p of plats) { const px = fr.px(p.bs.x, p.bs.y, p.bs.z, p.bs.r), on = p.on ? px > 150 * 0.89 : px > 150; p.on = on; for (const it of p.det) it.visible = on; } }, // the installation's fine detail while it is over 150 px across
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {

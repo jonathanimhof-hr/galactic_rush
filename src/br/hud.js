@@ -44,6 +44,19 @@ export class BRHud {
       x.strokeStyle = 'rgba(111, 216, 255, 0.7)'; x.lineWidth = 2; x.strokeRect(1, 1, S - 2, S - 2);
       return (this.mapBase = cv);
     }
+    if (arena.play) { // Pelagos: the sea, the islands, the installations (the race's and the field's), the course's line
+      const L = arena.play, O = L.occ0, img = x.createImageData(S, S), px = img.data;
+      for (let j = 0; j < S; j++) for (let i = 0; i < S; i++) { const ci = Math.floor((b.minX + (i + 0.5) / k - O.x0) / O.os), ck = Math.floor((b.minZ + (j + 0.5) / k - O.z0) / O.os), v = ci >= 0 && ck >= 0 && ci < O.nx && ck < O.nz ? L.occ[ck * O.nx + ci] : 0, o = (j * S + i) * 4;
+        if (v === 2) { px[o] = 160; px[o + 1] = 210; px[o + 2] = 255; px[o + 3] = 40; } }
+      const tmp = document.createElement('canvas'); tmp.width = tmp.height = S; tmp.getContext('2d').putImageData(img, 0, 0); x.drawImage(tmp, 0, 0);
+      x.fillStyle = 'rgba(120, 190, 120, 0.45)'; for (const I of [...(arena.pcap.isl || []), ...L.islets]) { x.beginPath(); x.arc((I.x - b.minX) * k, (I.z - b.minZ) * k, Math.max(2, I.R * 0.92 * k), 0, Math.PI * 2); x.fill(); }
+      for (const sh of L.shapes) { const cx = (sh.x - b.minX) * k, cz = (sh.z - b.minZ) * k; if (cx < -40 || cz < -40 || cx > S + 40 || cz > S + 40) continue;
+        if (sh.kind === 'round' || sh.kind === 'isle') { if (sh.kind === 'isle') continue; x.fillStyle = 'rgba(160, 210, 255, 0.32)'; x.beginPath(); x.arc(cx, cz, Math.max(1.5, sh.r * k), 0, Math.PI * 2); x.fill(); continue; }
+        x.fillStyle = sh.kind === 'ship' ? 'rgba(200, 200, 210, 0.28)' : 'rgba(160, 210, 255, 0.22)'; x.save(); x.translate(cx, cz); x.rotate(-sh.yaw); x.fillRect(-sh.w * k / 2, -sh.d * k / 2, Math.max(1, sh.w * k), Math.max(1, sh.d * k)); x.restore(); }
+      const t = arena.track; x.strokeStyle = 'rgba(255, 150, 70, 0.85)'; x.lineWidth = Math.max(1.5, S / 110); x.beginPath(); for (let i = 0; i <= t.N; i += 4) { const p = t.pos[i % t.N], X = (p.x - b.minX) * k, Z = (p.z - b.minZ) * k; if (i) x.lineTo(X, Z); else x.moveTo(X, Z); } x.stroke();
+      x.strokeStyle = 'rgba(111, 216, 255, 0.7)'; x.lineWidth = 2; x.strokeRect(1, 1, S - 2, S - 2);
+      return (this.mapBase = cv);
+    }
     x.fillStyle = 'rgba(160, 210, 255, 0.16)';
     for (const I of arena.buildings) { if (I.y1 < b.y0 + 40) continue; const x0 = (I.x0 - b.minX) * k, z0 = (I.z0 - b.minZ) * k, w = (I.x1 - I.x0) * k, h = (I.z1 - I.z0) * k; if (x0 > S || z0 > S || x0 + w < 0 || z0 + h < 0) continue; x.fillRect(x0, z0, Math.max(1, w), Math.max(1, h)); }
     x.fillStyle = 'rgba(160, 210, 255, 0.28)';

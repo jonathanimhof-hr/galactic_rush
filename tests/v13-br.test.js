@@ -11,7 +11,7 @@ import { brPilots } from '../src/br/field.js';
 import { createShipState, stepFlight, shipAxes } from '../src/sim/flight.js';
 import { shipById, SIM_DT } from '../src/config.js';
 import { Vec3, Quat } from '../src/math.js';
-import { v15Key, installSaveKeys, SAVE_KEY } from '../src/savekeys.js';
+import { v16Key, installSaveKeys, SAVE_KEY } from '../src/savekeys.js';
 
 const A = getArena('spire');
 // the same arena without anything to fly into (flight and weapon rules on their own)
@@ -151,29 +151,30 @@ test('traffic moves only with the round\'s clock', () => {
   assert.ok(c1.pen > 0); assert.deepEqual(c1, c2);
 });
 
-test('V15 keeps its own save keys: V14\'s saves (else V13\'s, else V12\'s) are copied once, and none is ever written', () => {
-  assert.equal(v15Key('galactic-rush.v12'), 'galactic-rush.v15'); assert.equal(v15Key('galactic-rush.profile.v12.bak'), 'galactic-rush.profile.v15.bak');
-  assert.equal(v15Key('galactic-rush.v12.acct.u1.career'), 'galactic-rush.v15.acct.u1.career'); assert.equal(v15Key('galactic-rush.mp'), 'galactic-rush.v15.mp'); assert.equal(v15Key('galactic-rush.mp.session'), 'galactic-rush.v15.mp.session');
-  assert.equal(v15Key('galactic-rush.v1'), 'galactic-rush.v1'); assert.equal(v15Key('galactic-rush.profile'), 'galactic-rush.profile'); assert.equal(v15Key(SAVE_KEY), SAVE_KEY); assert.equal(v15Key('galactic-rush.v15.br'), 'galactic-rush.v15.br');
-  assert.equal(v15Key('galactic-rush.v13'), 'galactic-rush.v13', 'V13\'s keys are never V15\'s'); assert.equal(v15Key('galactic-rush.v14'), 'galactic-rush.v14', 'V14\'s keys are never V15\'s');
+test('V16 keeps its own save keys: V15\'s saves (else V14\'s, V13\'s, V12\'s) are copied once, and none is ever written', () => {
+  assert.equal(v16Key('galactic-rush.v12'), 'galactic-rush.v16'); assert.equal(v16Key('galactic-rush.profile.v12.bak'), 'galactic-rush.profile.v16.bak');
+  assert.equal(v16Key('galactic-rush.v12.acct.u1.career'), 'galactic-rush.v16.acct.u1.career'); assert.equal(v16Key('galactic-rush.mp'), 'galactic-rush.v16.mp'); assert.equal(v16Key('galactic-rush.mp.session'), 'galactic-rush.v16.mp.session');
+  assert.equal(v16Key('galactic-rush.v1'), 'galactic-rush.v1'); assert.equal(v16Key('galactic-rush.profile'), 'galactic-rush.profile'); assert.equal(v16Key(SAVE_KEY), SAVE_KEY); assert.equal(v16Key('galactic-rush.v16.br'), 'galactic-rush.v16.br');
+  for (const v of [13, 14, 15]) assert.equal(v16Key(`galactic-rush.v${v}`), `galactic-rush.v${v}`, `V${v}'s keys are never V16's`);
   const mkStorage = () => class Storage { constructor(o) { this.m = new Map(Object.entries(o)); this.writes = []; } get length() { return this.m.size; } key(i) { return [...this.m.keys()][i] ?? null; }
     getItem(k) { return this.m.has(k) ? this.m.get(k) : null; } setItem(k, v) { this.writes.push(k); this.m.set(k, String(v)); } removeItem(k) { this.writes.push('-' + k); this.m.delete(k); } }, Storage = mkStorage();
-  // a browser with V12's, V13's and V14's saves: V14's are the newest and win; what only V13 saved comes from V13, what only V12 saved from V12
+  // a browser with V12's to V15's saves: V15's are the newest and win; what only an older version saved comes from the newest that saved it
   const ls = new Storage({ 'galactic-rush.v12': '{"best":1}', 'galactic-rush.profile.v12': '{"p":12}', 'galactic-rush.mp': '{"name":"ACE"}', 'galactic-rush.v1': '{"old":1}',
     'galactic-rush.v13': '{"best":13}', 'galactic-rush.profile.v13': '{"p":13}', 'galactic-rush.v13.mp': '{"name":"V13ACE"}', 'galactic-rush.v13.br': '{"rounds":4}', 'galactic-rush.v13.v12-copied': '{}',
     'galactic-rush.v14': '{"best":14}', 'galactic-rush.profile.v14': '{"p":14}', 'galactic-rush.v14.br': '{"rounds":9}', 'galactic-rush.v14.v13-copied': '{}',
-    'galactic-rush.v12.acct.u1.career': '{"c":12}' });
+    'galactic-rush.v15': '{"best":15}', 'galactic-rush.profile.v15': '{"p":15}', 'galactic-rush.v15.br': '{"rounds":11}', 'galactic-rush.v15.v14-copied': '{}',
+    'galactic-rush.v12.acct.u1.career': '{"c":12}', 'galactic-rush.v14.acct.u1.career': '{"c":14}' });
   const g = { Storage, localStorage: ls }; assert.equal(installSaveKeys(g), true);
-  assert.equal(ls.m.get('galactic-rush.v15'), '{"best":14}'); assert.equal(ls.m.get('galactic-rush.profile.v15'), '{"p":14}'); assert.equal(ls.m.get('galactic-rush.v15.mp'), '{"name":"V13ACE"}', 'only V13 had it (V14 had none)');
-  assert.equal(ls.m.get('galactic-rush.v15.br'), '{"rounds":9}'); assert.equal(ls.m.get('galactic-rush.v15.acct.u1.career'), '{"c":12}', 'only V12 had it');
-  assert.ok(!ls.m.has('galactic-rush.v15.v12-copied') && !ls.m.has('galactic-rush.v15.v13-copied'), 'the older versions\' own markers are not copied');
+  assert.equal(ls.m.get('galactic-rush.v16'), '{"best":15}'); assert.equal(ls.m.get('galactic-rush.profile.v16'), '{"p":15}'); assert.equal(ls.m.get('galactic-rush.v16.mp'), '{"name":"V13ACE"}', 'only V13 had it (V15 and V14 had none)');
+  assert.equal(ls.m.get('galactic-rush.v16.br'), '{"rounds":11}'); assert.equal(ls.m.get('galactic-rush.v16.acct.u1.career'), '{"c":14}', 'V14 had it (V15 had none), V14\'s beats V12\'s');
+  assert.ok(['v12', 'v13', 'v14'].every(v => !ls.m.has(`galactic-rush.v16.${v}-copied`)), 'the older versions\' own markers are not copied');
   const before = ls.writes.length;
-  ls.setItem('galactic-rush.v12', '{"best":2}'); ls.setItem('galactic-rush.profile.v12', '{"p":15}'); ls.removeItem('galactic-rush.mp');
-  assert.equal(ls.m.get('galactic-rush.v14'), '{"best":14}', 'V14\'s own record stays'); assert.equal(ls.m.get('galactic-rush.v13'), '{"best":13}', 'V13\'s own record stays'); assert.equal(ls.m.get('galactic-rush.v12'), '{"best":1}', 'V12\'s own record stays');
-  assert.equal(ls.m.get('galactic-rush.profile.v14'), '{"p":14}'); assert.equal(ls.m.get('galactic-rush.profile.v13'), '{"p":13}'); assert.equal(ls.m.get('galactic-rush.v13.mp'), '{"name":"V13ACE"}'); assert.equal(ls.m.get('galactic-rush.mp'), '{"name":"ACE"}');
-  assert.equal(ls.getItem('galactic-rush.v12'), '{"best":2}', 'V15 reads its own');
-  assert.ok(!ls.writes.some(k => /v1[234](\.|$)|profile\.v1[234]|^-?galactic-rush\.mp$/.test(k)), `no write to a V12, V13 or V14 key: ${ls.writes}`); assert.ok(ls.writes.length > before);
-  // the copy happens once: a later V14 save does not overwrite V15's
-  const S2 = mkStorage(), ls2 = new S2({ 'galactic-rush.v14': 'a' }), g2 = { Storage: S2, localStorage: ls2 };
-  installSaveKeys(g2); assert.equal(ls2.m.get('galactic-rush.v15'), 'a'); ls2.m.set('galactic-rush.v14', 'b'); assert.equal(installSaveKeys(g2), false, 'installed once'); assert.equal(ls2.getItem('galactic-rush.v12'), 'a');
+  ls.setItem('galactic-rush.v12', '{"best":2}'); ls.setItem('galactic-rush.profile.v12', '{"p":16}'); ls.removeItem('galactic-rush.mp');
+  for (const v of [15, 14, 13]) assert.equal(ls.m.get(`galactic-rush.v${v}`), `{"best":${v}}`, `V${v}'s own record stays`); assert.equal(ls.m.get('galactic-rush.v12'), '{"best":1}', 'V12\'s own record stays');
+  assert.equal(ls.m.get('galactic-rush.profile.v15'), '{"p":15}'); assert.equal(ls.m.get('galactic-rush.profile.v14'), '{"p":14}'); assert.equal(ls.m.get('galactic-rush.v13.mp'), '{"name":"V13ACE"}'); assert.equal(ls.m.get('galactic-rush.mp'), '{"name":"ACE"}');
+  assert.equal(ls.getItem('galactic-rush.v12'), '{"best":2}', 'V16 reads its own');
+  assert.ok(!ls.writes.some(k => /v1[2345](\.|$)|profile\.v1[2345]|^-?galactic-rush\.mp$/.test(k)), `no write to a V12-V15 key: ${ls.writes}`); assert.ok(ls.writes.length > before);
+  // the copy happens once: a later V15 save does not overwrite V16's
+  const S2 = mkStorage(), ls2 = new S2({ 'galactic-rush.v15': 'a' }), g2 = { Storage: S2, localStorage: ls2 };
+  installSaveKeys(g2); assert.equal(ls2.m.get('galactic-rush.v16'), 'a'); ls2.m.set('galactic-rush.v15', 'b'); assert.equal(installSaveKeys(g2), false, 'installed once'); assert.equal(ls2.getItem('galactic-rush.v12'), 'a');
 });

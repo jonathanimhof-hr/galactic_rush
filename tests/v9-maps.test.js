@@ -38,11 +38,11 @@ function fingerprint(t) {
 // the same function run on the V8 source tree (published V8 build) gave these values
 const V8_FINGERPRINTS = { foundry: '47f46046', belt: 'a7a1a731', spire: '9c0349a3', ring: 'f27b448e' };
 
-test('V9: six courses, the four original ones first and with exactly the V8 course data, then Pelagos and Ignara (V10 appends two more after them)', () => {
+test('V9: six courses, the four original ones first and with exactly the V8 course data, then Pelagos and Ignara (V10 appends two more after them, V16 one more)', () => {
   assert.deepEqual(TRACK_DEFS.slice(0, 6).map(d => d.id), ['foundry', 'belt', 'spire', 'ring', 'pelagos', 'ignara']);
   for (const [id, fp] of Object.entries(V8_FINGERPRINTS)) assert.equal(fingerprint(getTrack(id)), fp, `${id} unchanged since V8`);
   assert.deepEqual(CHAMPIONSHIP, ['foundry', 'belt', 'spire', 'ring', 'pelagos', 'ignara'], 'championship rounds 5 and 6');
-  assert.deepEqual(ALL_TRACKS, TRACK_DEFS.map(d => d.id), 'the multiplayer server may pick every course');
+  assert.deepEqual(ALL_TRACKS, TRACK_DEFS.filter(d => !d.offline).map(d => d.id), 'the multiplayer server may pick every course that every live version knows (all but V16\'s offline Eden Prime)');
   for (const id of NEW) { const d = TRACK_DEFS.find(x => x.id === id); assert.ok(d.name && d.short && d.tagline && d.theme, `${id} has its menu texts`); }
 });
 

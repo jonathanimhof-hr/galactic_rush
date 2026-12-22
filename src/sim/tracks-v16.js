@@ -77,11 +77,11 @@ export const V16_TRACKS = [
       // The columns, pillars, spires and stones stand at 0.55 of the half-width on the side the racing line leaves free
       // there (measured: AI fields of every skill in both handling modes, tests/v16-eden.test.js), so a pilot on the line
       // flies past them and one who strays wide has to dodge.
-      // ---- the city: a column of the boulevard's colonnade in the first bend, a glass sky bridge between two towers across
-      // the straight, a second column in the next bend
-      column(t, 111, -0.55 * W(111), 2.4, 'column');
+      // ---- the city: an ancient tree kept standing in the boulevard in each bend (their trunks lean with the banked
+      // corridor), a glass sky bridge between two towers across the straight between them
+      column(t, 111, -0.55 * W(111), 2.4, 'tree');
       lintel(t, 137, 0.45 * H(137), 2.0, 'skybridge');
-      column(t, 171, 0.55 * W(171), 2.4, 'column');
+      column(t, 171, 0.55 * W(171), 2.4, 'tree');
       // ---- the lake: two pillars of a drowned temple standing out of the water
       column(t, 190, 0.55 * W(190), 3.0, 'pillar'); column(t, 360, 0.55 * W(360), 3.0, 'pillar');
       // ---- the valley: rock spires on the river's banks, and a natural rock arch over the course

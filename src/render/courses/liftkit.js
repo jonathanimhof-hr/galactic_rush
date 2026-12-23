@@ -75,7 +75,7 @@ void main(){
     col = alb*(uSunCol*max(dot(sn, uSunDir), 0.)*.25 + uEnvInt*.15) + sky*f*(1. - space*.6) + uSunCol*g*mix(3., .8, smoothstep(5000., 300000., alt));
   } else col = lit(alb, .9, 0., sn, v, vW, 1.);
   // the shadows of the clouds (the same field as the cloud layer, a little toward the sun)
-  { float cs = cloudCov(Q + uSunDir.xz*2.5 + vec2(uTime*.002, 0.), max(pk, .6), uClouds.x - .35); cs *= smoothstep(uClouds.y, uClouds.y*2.2, D); col *= 1. - .55*smoothstep(0., .25, cs)*(1. - space*.3); }
+  { float cs = cloudCov(Q + uSunDir.xz*2.5 + vec2(uTime*.002, 0.), max(pk, .6), uClouds.x - .35); cs *= smoothstep(uClouds.y, uClouds.y*1.45, D); col *= 1. - .55*smoothstep(0., .25, cs)*(1. - space*.3); }
   // the atmosphere over the planet: haze at a glancing view, more from higher up, blue
   float graze = 1. - max(dot(n, v), 0.), haze = clamp(smoothstep(.2, 1., graze)*(.25 + .75*smoothstep(1500., 60000., alt)) + smoothstep(8000., 30000., dist*(1. - space))*.0, 0., 1.);
   vec3 atm = vec3(.38, .58, .95)*(uSunCol*.25 + .05);
@@ -94,7 +94,7 @@ void main(){
   vec3 n = normalize(vN), v = normalize(uCam - vW);
   float ph = vM.x, D = vM.y, km = (D < uCapB.y ? D : uCapB.y + ph*${(6371000).toFixed(1)})*.001;
   vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km + vec2(uTime*.002, 0.); float pk = length(fwidth(Q));
-  float eye = smoothstep(uClouds.y, uClouds.y*2.2, D);
+  float eye = smoothstep(uClouds.y, uClouds.y*1.45, D);
   float cov = cloudCov(Q, pk, uClouds.x - .35)*eye;
   float a = smoothstep(.0, .14, cov);
   // relief: the side toward the sun lit, the side away and the thick middles in their own shade

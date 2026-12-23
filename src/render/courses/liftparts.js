@@ -122,6 +122,9 @@ export function buildLiftParts(gfx, t, W, items) {
     for (let i = tunA - 4; i <= tunB + 4; i += 6) { const c = t.pos[i], B = t.bin[i], Nn = t.nrm[i], pts = []; for (let k = 0; k <= 24; k++) { const a = k / 24 * Math.PI * 2; pts.push(c.clone().addScaled(B, Math.cos(a) * (RT - 1.2)).addScaled(Nn, Math.sin(a) * (RT - 1.2))); }
       rockTube(steel, pts, pts.map(() => 0.9), pts.map(() => 0), 6, i, [0.5, 0.52, 0.55, 0]);
       const lp = c.clone().addScaled(Nn, RT - 2.6); lamps.at(lp.x, lp.y, lp.z).sphere(1.1, 6, 4, [1, 0.92, 0.75, 7]); }
+    // light strips along the tunnel's walls, at four places round it
+    for (const a of [0.25, 0.75, 1.25, 1.75].map(f => f * Math.PI)) { const pts = []; for (let i = tunA - 6; i <= tunB + 6; i += 2) pts.push(t.pos[i].clone().addScaled(t.bin[i], Math.cos(a) * (RT - 0.9)).addScaled(t.nrm[i], Math.sin(a) * (RT - 0.9)));
+      lamps.M = [0, 0.3, 1, 0]; rockTube(lamps, pts, pts.map(() => 0.35), pts.map(() => 0), 6, 7, [0.75, 0.9, 1, 4]); }
     const mid = t.pos[Math.floor((tunA + tunB) / 2)]; tube(steel, v3(mid.x, mid.y + RT, mid.z), v3(mid.x + (T.x - mid.x) * 0.2, RING.y - 10, mid.z + (T.z - mid.z) * 0.2), 4, [0.7, 0.7, 0.72, 0], 10); }
 
   // ---------------------------------------------------------------- Anchor Station's districts, each laid out on its own

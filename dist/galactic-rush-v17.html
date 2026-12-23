@@ -1785,8 +1785,8 @@ const lintel = (t, i, y, r, kind) => t.addObstacle({ type: 'hbeam', kind, i: t.w
 // an icicle hanging from the corridor's roof: a chain of spheres along the corridor's up axis, thick at the top and
 // tapering to its tip (tip: fraction of the half-height from the centre line, negative below it)
 function icicle(t, i, x, tip, r0) {
-  i = t.wrapIdx(i); const h = t.h[i], top = h + r0 * 0.5, n = Math.max(3, Math.ceil((top - tip * h) / (r0 * 0.9)));
-  for (let k = 0; k < n; k++) { const u = k / (n - 1), y = top + (tip * h - top) * u, r = r0 * (1 - 0.62 * u); t.addObstacle({ type: 'sphere', kind: 'icicle', i, x, y, r }); }
+  i = t.wrapIdx(i); const h = t.h[i], top = h, bot = tip * h, rAt = y => r0 * (1 - 0.62 * (top - y) / (top - bot));
+  for (let y = top; ; ) { const r = rAt(y); t.addObstacle({ type: 'sphere', kind: 'icicle', i, x, y, r }); if (y <= bot + 1e-9) break; y = Math.max(bot, y - 0.6 * r); }
 }
 // an ice pane across the corridor: fractions of the half-width and half-height it covers
 const pane = (t, i, x0, x1, y0, y1, kind) => t.panes.push({ i: t.wrapIdx(i), x0, x1, y0, y1, kind });
@@ -1812,7 +1812,7 @@ const V17_TRACKS = [
     ] },
     // the wind (dir: where it blows to, in plan: 0 = +z, 90 = +x; speed m/s at its gusts' peak) and the blowing snow
     cryo: {
-      wind: [{ tag: 'frozen', speed: 7, dir: 70 }, { tag: 'icefall', from: 0.3, speed: 11, dir: 200 }, { tag: 'storm', speed: 19, dir: 250 }, { tag: 'falls', to: 0.5, speed: 12, dir: 250 }],
+      wind: [{ tag: 'frozen', speed: 7, dir: 70 }, { tag: 'icefall', from: 0.45, speed: 11, dir: 200 }, { tag: 'storm', speed: 19, dir: 250 }, { tag: 'falls', to: 0.5, speed: 12, dir: 250 }],
       storm: [{ tag: 'icefall', from: 0.7, k: 0.35 }, { tag: 'storm', k: 1 }, { tag: 'falls', to: 0.35, k: 0.45 }],
     },
     populate(t, rng) {
@@ -17820,7 +17820,7 @@ void main(){ vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) <
   vec3 n = normalize(n0 + (B.rgb - .5)*.35);
   vec3 col = lit(alb, mix(.04, .5, frost), 0., n, v, vW, 1.);
   col += vec3(.5, .8, 1.)*pow(1. - nv, 3.)*.35*uEnvInt;
-  float a = (mix(.1, .82, frost) + pow(1. - nv, 2.)*.35 + plate*.25)*uPaneA; if (vM.y > .5) a *= smoothstep(0., .6, rim);
+  float a = (mix(.06, .62, frost) + pow(1. - nv, 2.)*.3 + plate*.2)*uPaneA; if (vM.y > .5) a *= smoothstep(0., .6, rim);
   o = vec4(fogged(col, vW, 0.), clamp(a, 0., .95)); }`;
 
 // ---------------------------------------------------------------- the whiteout's veil: a dome round the camera, drawn
@@ -17842,7 +17842,7 @@ function ensureCryoPrograms(gfx) {
 const v3 = (x, y, z) => new Vec3(x, y, z);
 // A wall of ice along a plan polyline (an ice cliff, a calving front): vertical columns of ice, each its own slab
 // leaning a little in or out, between a bottom and a top that follow the given functions; an overhanging lip of snow
-// on top reaching back over the land. pts: [[x, z], ...] with the outside (the face) to the right of the walking
+// on top reaching back over the land. pts: [[x, z], ...] with the outside (the face) to the left of the walking
 // direction; top(x, z), bottom(x, z) give the heights; col: the ice's colour.
 function iceWall(g, pts, top, bottom, col, seed = 1, opt = {}) {
   const rnd = k => { const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, colW = opt.col ?? 9, outA = opt.out ?? 3.2, lean = opt.lean ?? 0, deep = opt.deep ?? 0.3;
@@ -17880,10 +17880,10 @@ function iceWall(g, pts, top, bottom, col, seed = 1, opt = {}) {
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 
 // A continuous face of ice along a plan polyline: a grid along it and up it, pushed out and in by noise (bulges,
-// hollows), stepped into ledges, leaning out with height; darker and deeper blue toward its foot (opt.ao). The face
-// looks to the right of the walking direction; it never comes nearer than opt.min (m) in front of the line.
+// hollows), stepped into ledges, leaning back with height (opt.lean, m per m); darker and deeper blue toward its foot
+// (opt.ao). The face looks to the left of the walking direction; it never comes more than opt.min (m) in front of the line.
 function iceFace(g, pts, top, bottom, col, seed = 1, opt = {}) {
-  const amp = opt.amp ?? 3, lean = opt.lean ?? 0, step = opt.step ?? 3, deep = opt.deep ?? 0.3, ao = opt.ao ?? 0, ledge = opt.ledge ?? 6, minOff = -(opt.min ?? amp);
+  const amp = opt.amp ?? 3, lean = opt.lean ?? 0, step = opt.step ?? 3, deep = opt.deep ?? 0.3, ao = opt.ao ?? 0, ledge = opt.ledge ?? 6, maxIn = opt.min ?? amp;
   const S = [0]; for (let k = 1; k < pts.length; k++) S.push(S[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
   const L = S[S.length - 1], ns = Math.max(1, Math.round(L / step));
   const at2 = d => { let k = 1; while (k < S.length - 1 && S[k] < d) k++; const u = (d - S[k - 1]) / ((S[k] - S[k - 1]) || 1), a = pts[k - 1], b = pts[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -17891,7 +17891,7 @@ function iceFace(g, pts, top, bottom, col, seed = 1, opt = {}) {
   const cols = []; for (let c = 0; c <= ns; c++) { const d = L * c / ns, q = at2(d); q.y0 = bottom(q.x, q.z); q.yt = top(q.x, q.z); q.d = d; cols.push(q); }
   const nv = Math.max(2, Math.round(Math.max(...cols.map(q => q.yt - q.y0)) / step));
   const off = (d, y, y0) => { const n = fbm2(d / 22 + seed * 3.1, y / 16, seed, 3) - 0.5, n2 = fbm2(d / 7 + seed, y / 5, seed + 9, 2) - 0.5, q = Math.floor((y - y0) / ledge + n * 1.4);
-    return Math.max(minOff, n * 2 * amp + n2 * amp * 0.5 + (fbm2(q * 1.7 + seed, d / 40, seed + 4, 2) - 0.5) * amp * 1.2 + lean * (y - y0)); };
+    return Math.min(maxIn, n * 2 * amp + n2 * amp * 0.5 + (fbm2(q * 1.7 + seed, d / 40, seed + 4, 2) - 0.5) * amp * 1.2) - lean * (y - y0); };
   const grid = cols.map(q => { const row = []; for (let r = 0; r <= nv; r++) { const f = r / nv, y = q.y0 + (q.yt - q.y0) * f, o = off(q.d, y, q.y0); row.push({ p: v3(q.x + q.ox * o, y, q.z + q.oz * o), f, o: [q.ox, q.oz] }); } return row; });
   const idx = grid.map(() => []);
   for (let c = 0; c <= ns; c++) for (let r = 0; r <= nv; r++) { const P0 = grid[c][r].p, A = grid[Math.min(ns, c + 1)][r].p, B = grid[Math.max(0, c - 1)][r].p, U = grid[c][Math.min(nv, r + 1)].p, D = grid[c][Math.max(0, r - 1)].p;
@@ -18193,8 +18193,8 @@ function buildCryost(gfx, t) {
   // ---------------------------------------------------------------- the crevasse: walls of blue ice along the slot, from
   // below its floor up to the glacier's surface, broken into slabs; the face above the tunnel's end
   for (const s of [-1, 1]) { const pts = [];
-    for (let n = 0; n < SLOT.length; n += 2) { const i = SLOT[n], p = P(t, i, s * (t.w[i] + 4.5 + 2.2 * Math.sin(i * 0.7)), 0); pts.push([p.x, p.z]); }
-    if (s > 0) pts.reverse(); // walk so that the face looks into the slot
+    for (let n = 0; n < SLOT.length; n += 2) { const i = SLOT[n], p = P(t, i, s * (t.w[i] + 5 + t.h[i] * Math.abs(Math.sin(t.bank[i])) + 1.5 * Math.sin(i * 0.7)), 0); pts.push([p.x, p.z]); }
+    if (s < 0) pts.reverse(); // walk so that the face looks into the slot (a face looks to the left of its walk)
     const floor = (x, z) => { let best = 1e9, y = 0; for (let n = 0; n < SLOT.length; n += 3) { const q = t.pos[SLOT[n]], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < best) { best = d; y = q.y - t.h[SLOT[n]] - 8; } } return y; };
     const top = (x, z) => { const y = natural(x, z); return y; };
     iceFace(ice, pts, top, floor, ICED, s > 0 ? 11 : 13, { amp: 2.6, min: 2.4, lean: 0.12, step: 2.5, deep: 0.25, ao: 0.6, ledge: 5, band: 3.2, lip: 22 }); }
@@ -18317,7 +18317,7 @@ function buildCryost(gfx, t) {
   const panes = t.cryo.panes.map((pn, k) => { const i = pn.i, w = t.w[i], h = t.h[i], g = new Geo(), nx = 12, ny = 8, rows = [], jag = pn.kind === 'ridge' || pn.kind === 'curtain';
     for (let b = 0; b <= ny; b++) { const row = []; for (let a = 0; a <= nx; a++) { const fx2 = a / nx, fy = b / ny; let x = (pn.x0 + (pn.x1 - pn.x0) * fx2) * w, y = (pn.y0 + (pn.y1 - pn.y0) * fy) * h;
       if (jag && pn.kind === 'ridge' && b === ny) y -= 0.8 * (0.5 + 0.5 * Math.sin(a * 2.3 + k)); if (jag && pn.kind === 'curtain' && b === 0) y += 1.2 * (0.5 + 0.5 * Math.sin(a * 1.9 + k));
-      const rim = pn.kind === 'spray' || pn.kind === 'icebridge' ? 1 : Math.min(fx2, 1 - fx2, fy, 1 - fy) * 2.2; g.M = [PANEKIND[pn.kind] ?? 0, 0, 0, 0]; row.push(g.raw(P(t, i, x, y), t.tan[i], [1, 1, 1, clamp(rim, 0, 1)])); } rows.push(row); }
+      const rim = pn.kind === 'spray' || pn.kind === 'icebridge' || pn.kind === 'ridge' ? 1 : Math.min(fx2, 1 - fx2, fy, 1 - fy) * 2.2; g.M = [PANEKIND[pn.kind] ?? 0, 0, 0, 0]; row.push(g.raw(P(t, i, x, y), t.tan[i], [1, 1, 1, clamp(rim, 0, 1)])); } rows.push(row); }
     for (let b = 0; b < ny; b++) for (let a = 0; a < nx; a++) g.quad(rows[b][a], rows[b][a + 1], rows[b + 1][a + 1], rows[b + 1][a]);
     const it = { mesh: gfx.mesh(g.build()), prog: 'c17pane', blend: 'normal', layer: 2, uniforms: { uPaneA: 1 }, visible: true, tag: 'ice pane' }; items.push(it);
     const reg = pn.kind === 'spray' ? [-(w + 46), w + 46, -h - 30, h + 26] : pn.kind === 'icebridge' ? [-(w + 4.4), w + 4.4, pn.y0 * h, h + 9] : null;

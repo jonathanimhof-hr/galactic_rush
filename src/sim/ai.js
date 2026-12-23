@@ -7,6 +7,8 @@
 import { Vec3, Quat, clamp } from '../math.js';
 // V17: Cryost's wind (no other course has track.cryo)
 import { cryoAim } from './cryo.js';
+// V18: Skyreach's leaps (no other course has track.sky)
+import { skyAim } from './sky.js';
 
 const tmp = new Vec3(), tgt = new Vec3(), qi = new Quat(), near = [];
 
@@ -104,7 +106,7 @@ export class AIPilot {
     this.px += (bx - this.px) * ka; this.py += (by - this.py) * ka;
     if (nearI >= 0 && nearD < la) ti = t.wrapIdx(nearI + 2);
     const wantX = clamp(this.px, -t.w[ti] + 4, t.w[ti] - 4), wantY = clamp(this.py, -t.h[ti] + 4, t.h[ti] - 4);
-    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, wantY, tgt); // V17: on Cryost aim upwind
+    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, t.sky ? clamp(wantY + skyAim(t, this.r, ti, s), -t.h[ti] + 4, t.h[ti] - 4) : wantY, tgt); // V17: on Cryost aim upwind; V18: over Skyreach's gaps aim above the drop
     // --- steering toward target in ship-local space
     tmp.subVectors(tgt, s.pos).applyQuat(qi.copy(s.quat).conjugate());
     const yawErr = Math.atan2(-tmp.x, tmp.z), pitchErr = Math.atan2(tmp.y, tmp.z);
@@ -199,7 +201,7 @@ export class AIPilot {
     this.px += (bx - this.px) * ka; this.py += (by - this.py) * ka;
     if (nearI >= 0 && nearD < la) ti = t.wrapIdx(nearI + 2);
     const mw = dv.wallT, wantX = clamp(this.px, -t.w[ti] + mw, t.w[ti] - mw), wantY = clamp(this.py, -t.h[ti] + mw, t.h[ti] - mw);
-    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, wantY, tgt); // V17: on Cryost aim upwind
+    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, t.sky ? clamp(wantY + skyAim(t, this.r, ti, s), -t.h[ti] + mw, t.h[ti] - mw) : wantY, tgt); // V17: on Cryost aim upwind; V18: over Skyreach's gaps aim above the drop
     tmp.subVectors(tgt, s.pos).applyQuat(qi.copy(s.quat).conjugate());
     const yawErr = Math.atan2(-tmp.x, tmp.z), pitchErr = Math.atan2(tmp.y, tmp.z);
     const wob = dv.wobble * Math.sin(race.time * 1.3 + this.ph);

@@ -6,6 +6,7 @@ import { V9_TRACKS } from './tracks-v9.js';
 import { V10_TRACKS } from './tracks-v10.js';
 import { buildPathTrack10 } from './pathtrack10.js';
 import { V16_TRACKS } from './tracks-v16.js';
+import { V17_TRACKS } from './tracks-v17.js';
 
 const TOP = 18; // trench rim height for Foundry Trench
 const tv = (x, z, floor, r, w) => ({ x, z, r, w, y: (TOP + floor) / 2, h: (TOP - floor) / 2 });
@@ -126,6 +127,7 @@ export const TRACK_DEFS = [
 TRACK_DEFS.push(...V9_TRACKS); // V9: Pelagos and Ignara, built as 3D paths (pathtrack.js)
 TRACK_DEFS.push(...V10_TRACKS); // V10: Verdant Canopy and Orbital Nexus (3D paths; Nexus adds gravity sections, gravity.js)
 TRACK_DEFS.push(...V16_TRACKS); // V16: Eden Prime, the garden world (a 3D path, pathtrack10.js)
+TRACK_DEFS.push(...V17_TRACKS); // V17: Cryost, the ice world (a 3D path, pathtrack10.js; wind and breaking ice, cryo.js)
 
 const cache = new Map();
 export function getTrack(id) {

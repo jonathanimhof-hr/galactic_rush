@@ -5,6 +5,8 @@
 // drive exactly as before. A profile only changes how a pilot drives: the ship, its physics, the course and every
 // collision are the same as everybody else's, and nothing depends on where the player is.
 import { Vec3, Quat, clamp } from '../math.js';
+// V17: Cryost's wind (no other course has track.cryo)
+import { cryoAim } from './cryo.js';
 
 const tmp = new Vec3(), tgt = new Vec3(), qi = new Quat(), near = [];
 
@@ -102,7 +104,7 @@ export class AIPilot {
     this.px += (bx - this.px) * ka; this.py += (by - this.py) * ka;
     if (nearI >= 0 && nearD < la) ti = t.wrapIdx(nearI + 2);
     const wantX = clamp(this.px, -t.w[ti] + 4, t.w[ti] - 4), wantY = clamp(this.py, -t.h[ti] + 4, t.h[ti] - 4);
-    t.pointAt(ti, wantX, wantY, tgt);
+    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, wantY, tgt); // V17: on Cryost aim upwind
     // --- steering toward target in ship-local space
     tmp.subVectors(tgt, s.pos).applyQuat(qi.copy(s.quat).conjugate());
     const yawErr = Math.atan2(-tmp.x, tmp.z), pitchErr = Math.atan2(tmp.y, tmp.z);
@@ -197,7 +199,7 @@ export class AIPilot {
     this.px += (bx - this.px) * ka; this.py += (by - this.py) * ka;
     if (nearI >= 0 && nearD < la) ti = t.wrapIdx(nearI + 2);
     const mw = dv.wallT, wantX = clamp(this.px, -t.w[ti] + mw, t.w[ti] - mw), wantY = clamp(this.py, -t.h[ti] + mw, t.h[ti] - mw);
-    t.pointAt(ti, wantX, wantY, tgt);
+    t.pointAt(ti, t.cryo ? wantX - cryoAim(t, race, ti, s) : wantX, wantY, tgt); // V17: on Cryost aim upwind
     tmp.subVectors(tgt, s.pos).applyQuat(qi.copy(s.quat).conjugate());
     const yawErr = Math.atan2(-tmp.x, tmp.z), pitchErr = Math.atan2(tmp.y, tmp.z);
     const wob = dv.wobble * Math.sin(race.time * 1.3 + this.ph);

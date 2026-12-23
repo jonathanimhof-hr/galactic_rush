@@ -5,7 +5,8 @@
 // drive exactly as before. A profile only changes how a pilot drives: the ship, its physics, the course and every
 // collision are the same as everybody else's, and nothing depends on where the player is.
 import { Vec3, Quat, clamp } from '../math.js';
-import { cryoAim } from './cryo.js'; // V17: Cryost's wind (no other course has track.cryo)
+// V17: Cryost's wind (no other course has track.cryo)
+import { cryoAim } from './cryo.js';
 
 const tmp = new Vec3(), tgt = new Vec3(), qi = new Quat(), near = [];
 

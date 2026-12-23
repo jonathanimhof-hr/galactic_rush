@@ -133,6 +133,9 @@ textarea.save { width: 100%; min-height: 70px; background: rgba(0,0,0,.35); colo
 .time { font: 500 19px var(--f-num); }
 .split { font: 600 14px var(--f-num); min-height: 19px; }
 .split.good { color: var(--good); } .split.bad { color: var(--alert); }
+.h-wind { top: calc(max(14px, env(safe-area-inset-top)) + 96px); left: 50%; transform: translateX(-50%) scale(var(--hud)); transform-origin: top center; padding: 5px 14px 7px; text-align: center; min-width: 150px; font: 600 11px var(--f-num); letter-spacing: .14em; }
+.h-wind b#hWindDir { display: block; font-size: 16px; letter-spacing: .05em; color: #9fd8ff; margin: 1px 0 3px; } .h-wind.strong b#hWindDir { color: var(--alert); }
+.h-wind i { display: block; height: 4px; background: rgba(255,255,255,.14); border-radius: 2px; overflow: hidden; } .h-wind i b { display: block; height: 100%; width: 0; background: linear-gradient(90deg, #9fd8ff, #fff); }
 .h-tr { top: max(16px, env(safe-area-inset-top)); right: max(16px, env(safe-area-inset-right)); padding: 8px 12px; display: grid; gap: 3px; text-align: right; transform: scale(var(--hud)); transform-origin: top right; min-width: 170px; }
 .h-tr div { display: flex; justify-content: space-between; gap: 16px; align-items: baseline; }
 .h-tr span { font: 600 10px var(--f-num); letter-spacing: .26em; color: var(--dim); }
@@ -314,6 +317,7 @@ tr.sum td { border-top: 1px solid var(--line); }
       <div class="kit"><span>ION <b id="hAmmo">3</b></span><span class="sh">SHIELD <b id="hShield">2</b></span></div></div>
     <canvas id="minimap" width="240" height="240"></canvas>
     <div id="warnBolt" hidden>INCOMING ION BOLT</div>
+    <div id="hWind" class="plate h-wind" hidden><span>CROSSWIND</span><b id="hWindDir"></b><i><b id="hWindBar"></b></i></div>
     <div id="dmg"><i></i><i></i><i></i><i></i><i></i><i></i><i></i><i></i></div>
     <div id="flash"></div>
   </div>

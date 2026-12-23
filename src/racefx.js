@@ -54,6 +54,7 @@ export class RaceFX {
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } break;
         case 'shieldBlock': fx.burst(e.pos, 20, 25, 0.4, 0.3, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 6, 0.3, [0.6, 1.6, 2.8, 0.9]); break;
         case 'laserHit': fx.sparks(e.pos, 60); if (mine) { ui.message('Laser gate', 'warn', 0.9); A.play('hit', 0.6); rig.addTrauma(0.5); rumble(0.7, 0.4, 250); } break;
+        case 'iceBreak': if (mine) { ui.message('Ice shattered', 'warn', 0.9); A.play('hit', 0.7); rig.addTrauma(0.45); rumble(0.6, 0.5, 220); } else if (this.near(e.pos) > 0.3) A.play('hit', 0.5 * this.near(e.pos), e.pos); break; // V17: a pane of thin ice on Cryost
         case 'boltEnd': fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
         case 'bump': if (mine) { rig.addTrauma(0.25); A.play('scrape', 0.5); } break;
         case 'checkpoint': if (mine) { A.play('checkpoint'); this.showSplit(e.cp, e.split); } break;
@@ -96,6 +97,9 @@ export class RaceFX {
       if (Math.random() < 0.7) fx.spawn(p.pos.x, p.pos.y, p.pos.z, rnd(3), rnd(3), rnd(3), 0.35, 0.3, 0.05, 2.2, 0.6, 2.4, 0.8, true, 2);
     }
     for (let k = this.flashes.length - 1; k >= 0; k--) if ((this.flashes[k].ttl -= dt) <= 0) this.flashes.splice(k, 1);
+    // V17: the wind gauge, on a course that has wind (Cryost): which way the air pushes the ship across the course, and how hard
+    if (this.course.wind) { const w = !me || sc.attract || g.state !== 'race' ? null : this.course.wind(me, race), el = document.getElementById('hWind');
+      if (el) { el.hidden = !w || w.k < 0.08; if (w && w.k >= 0.08) { const n = w.k > 0.66 ? 3 : w.k > 0.33 ? 2 : 1; document.getElementById('hWindDir').textContent = (w.w > 0 ? '\u25B6' : '\u25C0').repeat(n); document.getElementById('hWindBar').style.width = Math.round(w.k * 100) + '%'; el.classList.toggle('strong', w.k > 0.66); } } }
     if (!me || sc.attract || !(g.state === 'race' || g.state === 'finishing' || g.state === 'intro')) return;
     // speed streaks and the boost tunnel
     const s = me.ship, sp = s.vel.len(), boost = s.boosting || s.padTimer > 0, k = clamp((sp - 100) / 110, 0, 1.4) * (g.reduced ? 0.3 : 1);

@@ -29,13 +29,13 @@ export function buildAscension(gfx, t) {
   const at = tag => t.tags.get(tag) || [];
   // the tether's axis: the centre of the inner spiral (its turns run toward the pilot's left: centre = pos - bin * r)
   let tx = 0, tz = 0; { const ids = [...at('clouds'), ...at('thin')]; for (const i of ids) { tx += t.pos[i].x - t.bin[i].x * 240; tz += t.pos[i].z - t.bin[i].z * 240; } tx /= ids.length; tz /= ids.length; }
-  const T = v3(tx, 0, tz), SEA = 0, DECK = 7.5;
+  // the deck lies below the lowest point of the banked corridor over it (4.3 m), the sea's surface 15 m below the deck
+  const T = v3(tx, 0, tz), SEA = -12, DECK = 3.3;
   const W = { t, okS, T, SEA, DECK, R, rng, at, tagOf, clear };
 
   // ---------------------------------------------------------------- the planet, its clouds, the sky
-  const capA = [PLANET_R, 0.003, T.x, T.z], planetU = [0, 0, 900, 0];
-  const planet = { mesh: gfx.mesh(capMesh(192, 150)), prog: 'c19planet', uniforms: { uCapA: capA, uCapB: [SEA, 900, 0, 0], uPlanet: planetU }, visible: true, tag: 'planet' };
-  const cloudB = [SEA, 900, 700, 0], cloudC = [0.47, 900, 1, 0];
+  const capA = [PLANET_R, 0.003, T.x, T.z], planetU = [0, 0, 900, 0], cloudB = [SEA, 900, 700, 0], cloudC = [0.47, 900, 1, 0];
+  const planet = { mesh: gfx.mesh(capMesh(192, 150)), prog: 'c19planet', uniforms: { uCapA: capA, uCapB: [SEA, 900, 0, 0], uPlanet: planetU, uClouds: cloudC }, visible: true, tag: 'planet' };
   const clouds = { mesh: gfx.mesh(capMesh(160, 110)), prog: 'c19cloud', uniforms: { uCapA: capA, uCapB: cloudB, uPlanet: planetU, uClouds: cloudC }, blend: 'normal', layer: 1, visible: true, tag: 'cloud layer' };
   const skyA = [0, 0, 0.06, 0];
   const skyG = new Geo(); skyG.sphere(1, 48, 24, [1, 1, 1, 1]);
@@ -80,6 +80,8 @@ export function buildAscension(gfx, t) {
       skyA[0] = space; skyA[1] = sh.dip; skyA[2] = 0.06 * (1 - space) + 0.012 * space; skyA[3] = smooth(0.25, 0.8, space);
       env.sunCol = mix(GROUND.sunCol, SPACE.sunCol, space); env.fogCol = mix(GROUND.fogCol, SPACE.fogCol, space); env.fog = GROUND.fog * (0.12 + 0.88 * rho) + SPACE.fog * space;
       env.envInt = GROUND.envInt + (SPACE.envInt - GROUND.envInt) * space; env.expo = GROUND.expo + (SPACE.expo - GROUND.expo) * space;
+      // the barrier's glow, quieter against the black of space
+      for (const it of hex.items) it.opacity = 1 - 0.6 * space;
       // inside the cloud deck: wisps streaming past
       if (fx && Math.abs(y - 700) < 110 && (puffT -= dt) <= 0) { puffT = 0.05; const f = cam.fwd;
         for (let n = 0; n < 2; n++) { const d = 30 + R() * 90, s = v3((R() - 0.5) * 120, (R() - 0.5) * 50, 0); fx.spawn(cam.pos.x + f.x * d + s.x, cam.pos.y + f.y * d + s.y, cam.pos.z + f.z * d + s.x * 0.3, 0, 0, 0, 1.4, 18, 34, 0.95, 0.96, 1, 0.12, false, 0.2, 0, 0); } }

@@ -8,9 +8,23 @@
 // the atmosphere. The cloud layer is a second cap above it, at the cloud deck near the sea and sinking onto the planet
 // as the camera climbs. The sky dome goes from blue to black, with stars and the thin blue band of the atmosphere over
 // the horizon. Programs registered on the renderer next to its others (gfx.js unchanged; the V9 kit's lighting block).
-import { LIGHT } from './v9kit.js';
+import { VS, LIGHT } from './v9kit.js';
 
 export const PLANET_R = 6371000;
+
+
+// the clouds of the planet, in its kilometres: weather systems (fronts bent by a warp of the field), cumulus cells in
+// them, broken fields between, fine fractal edges near the camera; the clear eye round the tether is applied apart
+const CLOUD_FN = `
+float cn(vec2 p, float z){ return texture(uNoise, vec3(p, z)).r; }
+float cloudCov(vec2 Q, float pk, float off){ // pk: planet kilometres per pixel here (each octave fades to its mean as it gets finer than that)
+  vec2 w = vec2(cn(Q/2100., .15), cn(Q/2100., .55)) - .5; vec2 Qw = Q + w*1500.;
+  float k2 = 1. - smoothstep(30., 120., pk); vec2 w2 = (vec2(cn(Qw/260., .31), cn(Qw/260., .71)) - .5)*k2; Qw += w2*120.;
+  float sys = cn(Qw/1300., .23)*.6 + mix(.5, cn(Qw/520., .83), 1. - smoothstep(60., 250., pk))*.4;   // where the weather is
+  float kc = 1. - smoothstep(3., 12., pk), kc2 = 1. - smoothstep(1., 4., pk), kf = 1. - smoothstep(.15, .6, pk);
+  float cell = mix(.6, 1. - abs(cn(Qw/22., .45)*2. - 1.), kc), cell2 = mix(.5, cn(Qw/7., .62), kc2); // cumulus cells and their tufts
+  float fine = mix(.5, cn(Qw/1.6, .35)*.6 + cn(Qw/.5, .91)*.4, kf);
+  return sys*1.25 - .62 - off + (cell*.55 + cell2*.3 - .42)*.55*smoothstep(.25, .6, sys) + (fine - .5)*.16; }`;
 
 // the cap: aPos = (cos a, s, sin a), s in 0..1 along the radius; uCapA = (R, phiMax, centre x, centre z), uCapB = (y at
 // the centre, flat core radius, layer height, unused). Position: a flat core of radius d0, then the sphere of radius R.
@@ -31,23 +45,25 @@ const PLANET_FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
-uniform vec4 uPlanet, uCapA, uCapB;
+uniform vec4 uPlanet, uCapA, uCapB, uClouds;
+${CLOUD_FN}
 float n2(vec2 p, float z){ return texture(uNoise, vec3(p, z)).r; }
 float fbm(vec2 p, float z){ float a = 0., w = .5; for (int i = 0; i < 5; i++) { a += w*texture(uNoise, vec3(p, z + float(i)*.13)).r; p *= 2.03; w *= .5; } return a; }
 void main(){
   vec3 n = normalize(vN), v = normalize(uCam - vW); float dist = length(uCam - vW);
   float ph = vM.x, D = vM.y, km = (D < uCapB.y ? D : uCapB.y + ph*${(6371000).toFixed(1)})*.001; // the planet's own kilometres from the anchor
-  vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km;
+  vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km; float pk = length(fwidth(Q));
   float alt = uPlanet.x, space = uPlanet.y;
   // continents and islands: nothing within 60 km of the anchor, more further out
-  float cont = fbm(Q/2600., .11) + .35*fbm(Q/420., .41) - .55 + .12*smoothstep(60., 600., km) - .5*(1. - smoothstep(30., 120., km));
+  float cont = fbm(Q/2600., .11) + .35*mix(.48, fbm(Q/420., .41), 1. - smoothstep(40., 200., pk)) - .55 + .12*smoothstep(60., 600., km) - .5*(1. - smoothstep(30., 120., km));
   float land = smoothstep(.0, .025, cont), coast = 1. - smoothstep(0., .06, abs(cont));
   float hum = fbm(Q/900. + 7.1, .63), hi = smoothstep(.12, .32, cont);
   vec3 forest = vec3(.08, .17, .06), grass = vec3(.26, .32, .12), desert = vec3(.62, .48, .3), rockc = vec3(.4, .36, .32), snow = vec3(.92);
   vec3 lc = mix(desert, mix(grass, forest, smoothstep(.45, .65, hum)), smoothstep(.35, .55, hum)); lc = mix(lc, rockc, hi*.6); lc = mix(lc, snow, smoothstep(.3, .42, cont)*.8);
   // the sea: deep blue, shallower over the shelves, waves near the camera
-  vec3 deep = vec3(.012, .045, .1), shelf = vec3(.03, .16, .22); vec3 sea = mix(deep, shelf, smoothstep(-.12, 0., cont)*.7);
-  float fw = length(fwidth(vW)), kW = 1. - smoothstep(.2, 2., fw*.15);
+  vec3 deep = vec3(.008, .03, .075), shelf = vec3(.02, .14, .2), reef = vec3(.08, .32, .34); vec3 sea = mix(deep, shelf, smoothstep(-.14, 0., cont)*.75); sea = mix(sea, reef, smoothstep(-.025, 0., cont)*.6);
+  sea *= .85 + .3*mix(.48, fbm(Q/180. + 3.3, .52), 1. - smoothstep(20., 90., pk));
+  float fw = length(fwidth(vW)), kW = (1. - smoothstep(.2, 2., fw*.15))*(1. - smoothstep(.004, .03, pk)); // waves only where a pixel is a few metres of real sea
   vec2 wq = vW.xz*.045 + vec2(uTime*.05, uTime*.03); vec4 Wn = texture(uNoise, vec3(wq, .27)), Wf = texture(uNoise, vec3(wq*3.7 + .3, .77));
   vec3 nw = normalize(n + (vec3(Wn.r - .5, 0., Wn.g - .5)*.5 + vec3(Wf.r - .5, 0., Wf.g - .5)*.25)*kW);
   vec3 sn = land > .5 ? n : nw;
@@ -55,9 +71,11 @@ void main(){
   vec3 col;
   if (land < .5) { // water: Fresnel sky reflection and the sun's glitter
     vec3 r = reflect(-v, sn); vec3 sky = textureLod(uEnv, r, 1.).rgb*uEnvInt; float f = .02 + .98*pow(1. - max(dot(sn, v), 0.), 5.);
-    vec3 hlf = normalize(v + uSunDir); float g = pow(max(dot(sn, hlf), 0.), mix(900., 120., smoothstep(2000., 200000., alt)));
+    vec3 hlf = normalize(v + uSunDir); float g = pow(max(dot(sn, hlf), 0.), mix(900., 60., smoothstep(2000., 200000., alt)));
     col = alb*(uSunCol*max(dot(sn, uSunDir), 0.)*.25 + uEnvInt*.15) + sky*f*(1. - space*.6) + uSunCol*g*mix(3., .8, smoothstep(5000., 300000., alt));
   } else col = lit(alb, .9, 0., sn, v, vW, 1.);
+  // the shadows of the clouds (the same field as the cloud layer, a little toward the sun)
+  { float cs = cloudCov(Q + uSunDir.xz*2.5 + vec2(uTime*.002, 0.), max(pk, .6), uClouds.x - .35); cs *= smoothstep(uClouds.y, uClouds.y*2.2, D); col *= 1. - .55*smoothstep(0., .25, cs)*(1. - space*.3); }
   // the atmosphere over the planet: haze at a glancing view, more from higher up, blue
   float graze = 1. - max(dot(n, v), 0.), haze = clamp(smoothstep(.2, 1., graze)*(.25 + .75*smoothstep(1500., 60000., alt)) + smoothstep(8000., 30000., dist*(1. - space))*.0, 0., 1.);
   vec3 atm = vec3(.38, .58, .95)*(uSunCol*.25 + .05);
@@ -71,19 +89,21 @@ precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
 uniform vec4 uPlanet, uCapA, uCapB, uClouds;
+${CLOUD_FN}
 void main(){
   vec3 n = normalize(vN), v = normalize(uCam - vW);
   float ph = vM.x, D = vM.y, km = (D < uCapB.y ? D : uCapB.y + ph*${(6371000).toFixed(1)})*.001;
-  vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km + vec2(uTime*.002, 0.);
-  float fw = length(fwidth(vW)), kD = 1. - smoothstep(.3, 1.5, fw*.01);
-  float big = texture(uNoise, vec3(Q/700., .15)).r, mid = texture(uNoise, vec3(Q/40., .45)).r, sm = texture(uNoise, vec3(Q/4., .75)).r, fine = texture(uNoise, vec3(Q*1.4, .35)).r;
-  float cov = big*.55 + mid*.35 + mix(.5, sm, .8)*.2 + mix(.5, fine, kD)*.08 - uClouds.x;
-  cov *= smoothstep(uClouds.y, uClouds.y*2.2, D); // the clear eye round the tether
-  float a = smoothstep(.0, .18, cov);
-  float sun = clamp(dot(n, uSunDir)*.5 + .5, 0., 1.), thick = smoothstep(.0, .4, cov);
+  vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km + vec2(uTime*.002, 0.); float pk = length(fwidth(Q));
+  float eye = smoothstep(uClouds.y, uClouds.y*2.2, D);
+  float cov = cloudCov(Q, pk, uClouds.x - .35)*eye;
+  float a = smoothstep(.0, .14, cov);
+  // relief: the side toward the sun lit, the side away and the thick middles in their own shade
+  vec2 sd = normalize(uSunDir.xz + 1e-4); float up = cloudCov(Q + sd*max(1.2, pk*1.5), pk, uClouds.x - .35)*eye;
+  float face = clamp(.55 + (cov - up)*4./max(1., pk*.6), 0., 1.), thick = smoothstep(.05, .5, cov), sunE = clamp(uSunDir.y*1.4 + .2, 0., 1.);
   vec3 skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
-  vec3 c = mix(vec3(.62, .68, .8)*(skyI*1.2 + uSunCol*.08), vec3(1., .99, .97)*(uSunCol*(.3 + .45*sun) + skyI*.9), smoothstep(.0, .9, sun*.6 + (1. - thick)*.3 + (sm - .5)*.3*kD));
-  float graze = 1. - max(dot(n, v), 0.); c = mix(c, vec3(.5, .66, .95)*(uSunCol*.3), smoothstep(.3, 1., graze)*smoothstep(3000., 60000., uPlanet.x)*.6);
+  vec3 lit1 = vec3(1., .985, .96)*(uSunCol*(.55 + .5*face)*sunE + skyI*.75), shade = vec3(.56, .62, .74)*(skyI*1.1 + uSunCol*.12);
+  vec3 c = mix(shade, lit1, clamp(face*.85 + (1. - thick)*.35, 0., 1.));
+  float graze = 1. - max(dot(n, v), 0.); c = mix(c, vec3(.5, .66, .95)*(uSunCol*.3), smoothstep(.35, 1., graze)*smoothstep(3000., 60000., uPlanet.x)*.55);
   o = vec4(fogged(c, vW, 0.)*a, a*uClouds.z); }`;
 
 // the sky: uSkyA = (space 0..1, the horizon's elevation (radians, below 0 from height), band width, stars), the dome
@@ -116,9 +136,54 @@ void main(){
   if (el < dip - .02) c = mix(c, hor*.4, smoothstep(dip - .02, dip - .1, el));
   o = vec4(c, 1.); }`;
 
+
+// the spaceport's surfaces (material: metal, roughness, kind, ground y): 0 the deck's concrete (slabs 7.5 m with
+// seams, each its own shade, stains, drains), 1 a modern facade (ribbon windows between metal spandrels, mullions
+// every 1.5 m, a membrane roof), 2 a hangar's corrugated cladding (ribs every 0.35 m, panel joints), 3 painted metal
+// (tanks, hulls: plates welded in courses), 4 lit (signs, lamps)
+const STRUCT_FS = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
+${LIGHT}
+float h21(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7)))*43758.5453); }
+void main(){
+  vec3 n0 = normalize(vN), v = normalize(uCam - vW); vec3 gn = cross(dFdx(vW), dFdy(vW)); if (dot(gn, v) < 0.) gn = -gn; if (dot(n0, gn) < 0.) n0 = -n0;
+  float kind = floor(vM.z + .01), fw = length(fwidth(vW)), kA = 1. - smoothstep(.3, 1.2, fw*.08), kB = 1. - smoothstep(.2, 1., fw*.6);
+  vec4 A = texture(uNoise, vW*.011 + .19), B = texture(uNoise, vW*.21 + .43);
+  vec3 alb = vC.rgb, n = n0; float rough = vM.y, metal = vM.x, ao = 1., emi = 0.;
+  vec3 tU = abs(n0.x) > abs(n0.z) ? vec3(0., 0., 1.) : vec3(1., 0., 0.); float wall = step(abs(n0.y), .5);
+  if (kind < .5) { // concrete deck
+    vec2 q = vW.xz/7.5, c = floor(q), f = abs(fract(q) - .5); float px = length(fwidth(q)), k = 1. - smoothstep(.05, .25, px);
+    float seam = (1. - smoothstep(.485 - px, .497, max(f.x, f.y)))*k;
+    alb *= (.86 + .2*mix(.5, h21(c), k))*(.88 + .24*A.r); alb *= 1. - (1. - seam)*.35;
+    float stain = smoothstep(.55, .78, texture(uNoise, vec3(vW.xz*.004, .6)).g); alb *= 1. - stain*.22; alb *= .86 + .28*texture(uNoise, vec3(vW.xz*.0011, .37)).r;
+    if (fract(vM.z + .01) > .05) { alb = vC.rgb*(.8 + .4*A.r)*(.9 + .2*B.g); rough = .9; }
+    float drain = (1. - step(.06, length(fract(q + .5) - .5)))*k*step(.5, h21(c + 5.))*(1. - step(.05, fract(vM.z + .01))); alb *= 1. - drain*.6;
+    rough = max(rough, .82 + .1*B.r); n = normalize(n0 + vec3(B.r - .5, 0., B.g - .5)*.06*kA); }
+  else if (kind < 1.5) { // facade
+    if (wall > .5) { float u = dot(vW, tU), y = vW.y - vM.w; vec2 q = vec2(u/1.5, y/4.2), c = floor(q), f = fract(q), px = fwidth(q); float lod = smoothstep(.08, .35, max(px.x, px.y));
+      float band = step(.3, f.y)*step(f.y, .9)*step(.6, y), mull = 1. - smoothstep(.04, .07 + px.x*1.5, min(f.x, 1. - f.x));
+      float glass = band*(1. - mull*(1. - lod)); glass = mix(glass, .45*step(.6, y), lod);
+      vec3 R = reflect(-v, normalize(n0 + (vec3(h21(c), h21(c + 3.), h21(c + 7.)) - .5)*.04));
+      vec3 gl = vec3(.02, .035, .05) + min(textureLod(uEnv, R, .5).rgb, vec3(6.))*uEnvInt*(.12 + .6*pow(1. - max(dot(n0, v), 0.), 3.));
+      gl += vec3(1., .86, .6)*step(.86, h21(c + 11.))*(1. - lod)*.12;
+      alb = mix(alb*(.9 + .15*A.g), gl, glass); rough = mix(.38, .05, glass); metal = mix(.6, 0., glass); ao = .85 + .15*smoothstep(0., 5., y); }
+    else { alb = vec3(.42, .43, .44)*(.85 + .3*A.r)*(.9 + .2*B.g); rough = .9; metal = 0.; } }
+  else if (kind < 2.5) { // corrugated hangar cladding
+    if (wall > .5) { float u = dot(vW, tU)/.35; float px = fwidth(u), k = 1. - smoothstep(.2, .8, px); float s0 = sin(u*6.2832);
+      n = normalize(n0 + tU*s0*.35*k); vec2 pq = vec2(dot(vW, tU)/12., (vW.y - vM.w)/6.); vec2 pf = abs(fract(pq) - .5); float pj = 1. - smoothstep(.485, .495, max(pf.x, pf.y))*kA;
+      alb *= (.92 + .12*h21(floor(pq)))*(1. - (1. - pj)*.25)*(.9 + .14*A.g); float streak = smoothstep(.55, .8, texture(uNoise, vec3(vW.x*.08, vW.y*.01, vW.z*.08) + .3).g); alb *= 1. - streak*.15; }
+    else { float u = dot(vW.xz, vec2(.7, .7))/.5; n = normalize(n0 + vec3(.7, 0., .7)*sin(u*6.2832)*.2*kB); alb *= .9 + .15*A.r; } }
+  else if (kind < 3.5) { // painted metal plates
+    float y = vW.y/2.5, px = fwidth(y), seam = 1. - smoothstep(.02, .04 + px, abs(fract(y) - .5) - .46); alb *= (.92 + .1*A.g)*(1. - seam*.18*kA);
+    float dirt = smoothstep(.6, .85, texture(uNoise, vec3(vW.x*.05, vW.y*.02, vW.z*.05)).b); alb *= 1. - dirt*.12; }
+  else { emi = 1.; }
+  vec3 col = lit(alb, rough, metal, n, v, vW, ao) + alb*emi*vC.a*2.;
+  o = vec4(fogged(col, vW, emi), 1.); }`;
+
 export function ensureLiftPrograms(gfx) {
   if (gfx.P.c19planet) return gfx.P;
-  gfx.P.c19planet = gfx.prog(CAP_VS, PLANET_FS); gfx.P.c19cloud = gfx.prog(CAP_VS, CLOUD_FS); gfx.P.c19sky = gfx.prog(SKY_VS, SKY_FS);
+  gfx.P.c19planet = gfx.prog(CAP_VS, PLANET_FS); gfx.P.c19cloud = gfx.prog(CAP_VS, CLOUD_FS); gfx.P.c19sky = gfx.prog(SKY_VS, SKY_FS); gfx.P.c19struct = gfx.prog(VS, STRUCT_FS);
   return gfx.P;
 }
 

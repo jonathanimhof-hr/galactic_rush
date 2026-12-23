@@ -368,7 +368,7 @@ export function buildCryost(gfx, t) {
     cull(cam) { fr.set(cam, gfx); works.cull(fr); },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     // the wind across the course where the player is, for the HUD: signed speed (+: toward the ship's right), 0..1 strength
-    wind(me, race) { if (!me || !race) return null; const w = windAt(t, me.ti, race.time), mx = t.cryo.speed[me.ti]; return mx > 0.5 ? { w, k: Math.min(1, Math.abs(w) / 19) } : null; },
+    wind(me, race) { if (!me || !race) return null; const w = windAt(t, me.ti, race.time), mx = t.cryo.speed[me.ti]; return mx > 0.5 ? { w, k: Math.min(1, Math.abs(w) / 30) } : null; },
     light(me) { if (!me || !enclosed(me.ti ?? 0)) return null; const i = me.ti, p = P(t, i, 0, t.h[i] * 0.4); return { pos: p, col: [0.7, 1.3, 2.0], range: 60 }; },
     update(dt, time, race, fx, cam, me) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time); works.update(dt, time, fx, cam, race);
@@ -379,7 +379,7 @@ export function buildCryost(gfx, t) {
         for (let o = -30; o <= 30; o++) near(camI + o); if (bd > 150 * 150) { for (let i = 0; i < N; i += 4) near(i); for (let o = -4; o <= 4; o++) near(best + o); } camI = best; camD = Math.sqrt(bd); }
       const vis = camD < 450 ? t.cryo.vis[camI] : 0; if (lastCamI < 0 || Math.abs(t.deltaS(camI * t.D, lastCamI * t.D)) > 160) veilK = vis; else veilK += (vis - veilK) * Math.min(1, dt * 1.5); lastCamI = camI;
       const k = veilK, kk = Math.pow(k, 1.3);
-      env.fog = BASE.fog + (0.0034 - BASE.fog) * kk;
+      env.fog = BASE.fog + (0.0062 - BASE.fog) * kk;
       for (let a = 0; a < 3; a++) { env.fogCol[a] = BASE.fogCol[a] + ([0.74, 0.78, 0.84][a] - BASE.fogCol[a]) * k; env.sunCol[a] = BASE.sunCol[a] * (1 - 0.55 * k); }
       VEIL.uVeil = 0.97 * k; VEIL.uVeilCol = env.fogCol;
       // blowing snow: flakes fixed in the moving air, wrapping round the camera; denser in the storm, a few in any wind

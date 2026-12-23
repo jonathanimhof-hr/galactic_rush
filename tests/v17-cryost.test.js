@@ -61,9 +61,9 @@ test('Cryost: the wind blows in its zones, in gusts, across the course; elsewher
   const c = t.cryo; let maxCross = 0;
   for (let i = 0; i < t.N; i++) { const tag = tagOf(i);
     if (['tunnel', 'crevasse', 'start', 'final'].includes(tag)) assert.equal(c.speed[i], 0, `no wind at ${i} (${tag})`);
-    if (tag === 'storm') assert.ok(c.speed[i] > 18.5, `the plateau's full wind at ${i}`);
+    if (tag === 'storm') assert.ok(c.speed[i] > 29.5, `the plateau's full wind at ${i}`);
     for (const time of [0, 3.7, 11.2, 40]) { const w = windAt(t, i, time); assert.ok(Math.abs(w) <= c.speed[i] + 1e-6); maxCross = Math.max(maxCross, Math.abs(w)); } }
-  assert.ok(maxCross > 15 && maxCross <= 19, `strongest drift across the course ${maxCross.toFixed(1)} m/s`);
+  assert.ok(maxCross > 24 && maxCross <= 30, `strongest drift across the course ${maxCross.toFixed(1)} m/s`);
   for (let k = 0; k < 2000; k++) { const g = gust(t, k % t.N, k * 0.173); assert.ok(g >= 0.1 - 1e-9 && g <= 1 + 1e-9, `gust ${g}`); }
   // the drift: the wind moves the ship sideways along the course's binormal by its speed times the step
   const race = new Race({ track: t, laps: 1, racers: [{ name: 'P1', shipId: 'kestrel', isPlayer: true }], countdown: 0, seed: 3 }), r = race.racers[0], i = t.tags.get('storm')[100];

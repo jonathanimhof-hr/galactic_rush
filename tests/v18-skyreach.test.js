@@ -20,7 +20,7 @@ import { createProfile } from '../src/progress/profile.js';
 const t = getTrack('skyreach'), def = TRACK_DEFS.find(d => d.id === 'skyreach');
 
 test('Skyreach is the eleventh course: floating islands raced offline (quick race, championship, time trial), with its menu texts', () => {
-  assert.equal(TRACK_DEFS.length, 11); assert.equal(TRACK_DEFS[10].id, 'skyreach');
+  assert.ok(TRACK_DEFS.length >= 11); assert.equal(TRACK_DEFS[10].id, 'skyreach'); // V19 appends Ascension after it
   assert.equal(def.name, 'Skyreach'); assert.equal(def.theme, 'sky'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.skyreach, 'the career keeps statistics for it');
   assert.ok(t.length > 9800 && t.length < 10400, `lap length ${t.length.toFixed(0)} m`);

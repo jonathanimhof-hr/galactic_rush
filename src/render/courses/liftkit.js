@@ -25,7 +25,14 @@ float cloudCov(vec2 Q, float pk, float off){ // pk: planet kilometres per pixel 
   float kc = 1. - smoothstep(3., 12., pk), kc2 = 1. - smoothstep(1., 4., pk), kf = 1. - smoothstep(.15, .6, pk);
   float cell = mix(.5, smoothstep(.3, .75, cn(Qw/22., .45)), kc), cell2 = mix(.5, cn(Qw/7., .62), kc2); // cumulus clusters (blobs, never creased) and their tufts
   float fine = mix(.5, cn(Qw/1.6, .35)*.6 + cn(Qw/.5, .91)*.4, kf);
-  return sys*1.25 - .62 - off + (cell*.55 + cell2*.3 - .42)*.55*smoothstep(.25, .6, sys) + (fine - .5)*.16; }`;
+  return sys*1.25 - .62 - off + (cell*.55 + cell2*.3 - .42)*.55*smoothstep(.25, .6, sys) + (fine - .5)*.16; }
+// the same field without its finer octaves (the second warp, the tufts, the fine edges): five lookups instead of ten, for
+// the clouds' relief and their shadows on the sea, where the finer detail is not seen
+float cloudCovLite(vec2 Q, float pk, float off){
+  vec2 w = vec2(cn(Q/2100., .15), cn(Q/2100., .55)) - .5; vec2 Qw = Q + w*1500.;
+  float sys = cn(Qw/1300., .23)*.6 + mix(.5, cn(Qw/520., .83), 1. - smoothstep(60., 250., pk))*.4;
+  float cell = mix(.5, smoothstep(.3, .75, cn(Qw/22., .45)), 1. - smoothstep(3., 12., pk));
+  return sys*1.25 - .62 - off + (cell*.55 + .15 - .42)*.55*smoothstep(.25, .6, sys); }`;
 
 // the cap: aPos = (cos a, s, sin a), s in 0..1 along the radius; uCapA = (R, phiMax, centre x, centre z), uCapB = (y at
 // the centre, flat core radius, layer height, unused). Position: a flat core of radius d0, then the sphere of radius R.
@@ -76,7 +83,7 @@ void main(){
     col = alb*(uSunCol*max(dot(sn, uSunDir), 0.)*.25 + uEnvInt*.15) + sky*f*(1. - space*.6) + uSunCol*g*mix(3., .8, smoothstep(5000., 300000., alt));
   } else col = lit(alb, .9, 0., sn, v, vW, 1.);
   // the shadows of the clouds (the same field as the cloud layer, a little toward the sun)
-  { float cs = cloudCov(Q + uSunDir.xz*2.5 + vec2(uTime*.002, 0.), max(pk, .6), uClouds.x - .35); cs *= smoothstep(uClouds.y, uClouds.y*1.45, D); col *= 1. - .55*smoothstep(0., .25, cs)*(1. - space*.3); }
+  { float cs = cloudCovLite(Q + uSunDir.xz*2.5 + vec2(uTime*.002, 0.), max(pk, .6), uClouds.x - .35); cs *= smoothstep(uClouds.y, uClouds.y*1.45, D); col *= 1. - .55*smoothstep(0., .25, cs)*(1. - space*.3); }
   // the atmosphere over the planet: haze at a glancing view, more from higher up, blue
   float graze = 1. - max(dot(n, v), 0.), haze = clamp(smoothstep(.2, 1., graze)*(.25 + .75*smoothstep(1500., 60000., alt)) + smoothstep(8000., 30000., dist*(1. - space))*.0, 0., 1.);
   vec3 atm = vec3(.38, .58, .95)*(uSunCol*.25 + .05);
@@ -99,7 +106,7 @@ void main(){
   float cov = cloudCov(Q, pk, uClouds.x - .35)*eye;
   float a = smoothstep(.0, .14, cov);
   // relief: the side toward the sun lit, the side away and the thick middles in their own shade
-  vec2 sd = normalize(uSunDir.xz + 1e-4); float up = cloudCov(Q + sd*max(1.2, pk*1.5), pk, uClouds.x - .35)*eye;
+  vec2 sd = normalize(uSunDir.xz + 1e-4); float up = cloudCovLite(Q + sd*max(1.2, pk*1.5), pk, uClouds.x - .35)*eye;
   float face = clamp(.55 + (cov - up)*4./max(1., pk*.6), 0., 1.), thick = smoothstep(.05, .5, cov), sunE = clamp(uSunDir.y*1.4 + .2, 0., 1.);
   vec3 skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
   vec3 lit1 = vec3(1., .985, .96)*(uSunCol*(.55 + .5*face)*sunE + skyI*.75), shade = vec3(.56, .62, .74)*(skyI*1.1 + uSunCol*.12);

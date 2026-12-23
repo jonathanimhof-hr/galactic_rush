@@ -1,4 +1,6 @@
 // Arcade flight model. Ship local axes: +Z forward, +Y up, -X right.
+// V19: Ascension's thin air (src/sim/air.js); env.air is absent on every other course
+import { AIR } from './air.js';
 import { Vec3, Quat, clamp, damp } from '../math.js';
 
 const F = new Vec3(), U = new Vec3(), R = new Vec3(), tmp = new Vec3(), lat = new Vec3(), dq = new Quat();
@@ -18,6 +20,7 @@ export function createShipState(def) {
 
 // env: { up: Vec3 (track up), tan: Vec3 (track tangent), assist: 0..1, sens: number }
 // returns an event name or null
+const AIR_GRIP = AIR.grip, AIR_SPEED = AIR.speed;
 export function stepFlight(s, c, dt, env) {
   const P = s.def;
   let ev = null;
@@ -50,7 +53,8 @@ export function stepFlight(s, c, dt, env) {
   const vf = s.vel.dot(F);
   lat.copy(s.vel).addScaled(F, -vf);
   const vl2 = lat.lenSq();
-  const grip = drift ? P.grip * P.driftGrip : P.grip;
+  let grip = drift ? P.grip * P.driftGrip : P.grip;
+  if (env.air !== undefined) grip *= AIR_GRIP + (1 - AIR_GRIP) * env.air; // V19: thin air grips less (Ascension only: air.js)
   const keep = Math.exp(-grip * dt);
   lat.scale(keep);
   let nvf = (vf >= 0 ? 1 : -1) * Math.sqrt(vf * vf + vl2 * (1 - keep * keep) * P.redirect);
@@ -62,6 +66,7 @@ export function stepFlight(s, c, dt, env) {
   else if ((s.boostCD -= dt) <= 0) s.boost = Math.min(P.boostCap, s.boost + P.boostRegen * dt);
 
   let target = clamp(s.throttle, 0, 1) * P.maxSpeed;
+  if (env.air !== undefined) target *= 1 + AIR_SPEED * (1 - env.air); // V19: and resists less (Ascension only)
   let acc = P.accel;
   if (s.boosting) { target *= P.boostMult; acc *= 1.9; }
   if (s.padTimer > 0) { target *= 1.28; acc *= 2.4; }

@@ -3,7 +3,8 @@
 // growing to about 1,000 km at the station). The planet is a cap of a sphere whose radius is set every frame so that
 // the horizon drops as far as it would at the height the camera stands for (R = H * R_planet / h): flat at the sea, a
 // curved horizon in the stratosphere, a globe from the station. Its surface is drawn in the planet's own kilometres
-// (angle from the anchor times the planet's radius), so nothing swims while the radius changes; near the anchor it is
+// (the distance along the cap scaled by R_planet / R: true metres at the sea, and from any height a feature of the planet
+// subtends the angle it would from the height the camera stands for); near the anchor it is
 // the real sea round the platform (waves, glitter), further out islands and continents, at a glancing view the haze of
 // the atmosphere. The cloud layer is a second cap above it, at the cloud deck near the sea and sinking onto the planet
 // as the camera climbs. The sky dome goes from blue to black, with stars and the thin blue band of the atmosphere over
@@ -22,7 +23,7 @@ float cloudCov(vec2 Q, float pk, float off){ // pk: planet kilometres per pixel 
   float k2 = 1. - smoothstep(30., 120., pk); vec2 w2 = (vec2(cn(Qw/260., .31), cn(Qw/260., .71)) - .5)*k2; Qw += w2*120.;
   float sys = cn(Qw/1300., .23)*.6 + mix(.5, cn(Qw/520., .83), 1. - smoothstep(60., 250., pk))*.4;   // where the weather is
   float kc = 1. - smoothstep(3., 12., pk), kc2 = 1. - smoothstep(1., 4., pk), kf = 1. - smoothstep(.15, .6, pk);
-  float cell = mix(.6, 1. - abs(cn(Qw/22., .45)*2. - 1.), kc), cell2 = mix(.5, cn(Qw/7., .62), kc2); // cumulus cells and their tufts
+  float cell = mix(.5, smoothstep(.3, .75, cn(Qw/22., .45)), kc), cell2 = mix(.5, cn(Qw/7., .62), kc2); // cumulus clusters (blobs, never creased) and their tufts
   float fine = mix(.5, cn(Qw/1.6, .35)*.6 + cn(Qw/.5, .91)*.4, kf);
   return sys*1.25 - .62 - off + (cell*.55 + cell2*.3 - .42)*.55*smoothstep(.25, .6, sys) + (fine - .5)*.16; }`;
 
@@ -51,7 +52,7 @@ float n2(vec2 p, float z){ return texture(uNoise, vec3(p, z)).r; }
 float fbm(vec2 p, float z){ float a = 0., w = .5; for (int i = 0; i < 5; i++) { a += w*texture(uNoise, vec3(p, z + float(i)*.13)).r; p *= 2.03; w *= .5; } return a; }
 void main(){
   vec3 n = normalize(vN), v = normalize(uCam - vW); float dist = length(uCam - vW);
-  float ph = vM.x, D = vM.y, km = (D < uCapB.y ? D : uCapB.y + ph*${(6371000).toFixed(1)})*.001; // the planet's own kilometres from the anchor
+  float ph = vM.x, D = vM.y, km = D*(${(6371000).toFixed(1)}/uCapA.x)*.001; // the planet's own kilometres from the anchor: one scale everywhere (true metres at the sea), so nothing is stretched
   vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km; float pk = length(fwidth(Q));
   float alt = uPlanet.x, space = uPlanet.y;
   // continents and islands: nothing within 60 km of the anchor, more further out
@@ -92,7 +93,7 @@ uniform vec4 uPlanet, uCapA, uCapB, uClouds;
 ${CLOUD_FN}
 void main(){
   vec3 n = normalize(vN), v = normalize(uCam - vW);
-  float ph = vM.x, D = vM.y, km = (D < uCapB.y ? D : uCapB.y + ph*${(6371000).toFixed(1)})*.001;
+  float ph = vM.x, D = vM.y, km = D*(${(6371000).toFixed(1)}/uCapA.x)*.001;
   vec2 dir = normalize(vL.xz + 1e-6), Q = dir*km + vec2(uTime*.002, 0.); float pk = length(fwidth(Q));
   float eye = smoothstep(uClouds.y, uClouds.y*1.45, D);
   float cov = cloudCov(Q, pk, uClouds.x - .35)*eye;

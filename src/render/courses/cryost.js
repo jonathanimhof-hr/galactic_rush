@@ -192,8 +192,8 @@ export function buildCryost(gfx, t) {
   // ---------------------------------------------------------------- the crevasse: walls of blue ice along the slot, from
   // below its floor up to the glacier's surface, broken into slabs; the face above the tunnel's end
   for (const s of [-1, 1]) { const pts = [];
-    for (let n = 0; n < SLOT.length; n += 2) { const i = SLOT[n], p = P(t, i, s * (t.w[i] + 4.5 + 2.2 * Math.sin(i * 0.7)), 0); pts.push([p.x, p.z]); }
-    if (s > 0) pts.reverse(); // walk so that the face looks into the slot
+    for (let n = 0; n < SLOT.length; n += 2) { const i = SLOT[n], p = P(t, i, s * (t.w[i] + 5 + t.h[i] * Math.abs(Math.sin(t.bank[i])) + 1.5 * Math.sin(i * 0.7)), 0); pts.push([p.x, p.z]); }
+    if (s < 0) pts.reverse(); // walk so that the face looks into the slot (a face looks to the left of its walk)
     const floor = (x, z) => { let best = 1e9, y = 0; for (let n = 0; n < SLOT.length; n += 3) { const q = t.pos[SLOT[n]], d = (q.x - x) ** 2 + (q.z - z) ** 2; if (d < best) { best = d; y = q.y - t.h[SLOT[n]] - 8; } } return y; };
     const top = (x, z) => { const y = natural(x, z); return y; };
     iceFace(ice, pts, top, floor, ICED, s > 0 ? 11 : 13, { amp: 2.6, min: 2.4, lean: 0.12, step: 2.5, deep: 0.25, ao: 0.6, ledge: 5, band: 3.2, lip: 22 }); }

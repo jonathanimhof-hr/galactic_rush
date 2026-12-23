@@ -31,8 +31,8 @@ const lintel = (t, i, y, r, kind) => t.addObstacle({ type: 'hbeam', kind, i: t.w
 // an icicle hanging from the corridor's roof: a chain of spheres along the corridor's up axis, thick at the top and
 // tapering to its tip (tip: fraction of the half-height from the centre line, negative below it)
 function icicle(t, i, x, tip, r0) {
-  i = t.wrapIdx(i); const h = t.h[i], top = h + r0 * 0.5, n = Math.max(3, Math.ceil((top - tip * h) / (r0 * 0.9)));
-  for (let k = 0; k < n; k++) { const u = k / (n - 1), y = top + (tip * h - top) * u, r = r0 * (1 - 0.62 * u); t.addObstacle({ type: 'sphere', kind: 'icicle', i, x, y, r }); }
+  i = t.wrapIdx(i); const h = t.h[i], top = h, bot = tip * h, rAt = y => r0 * (1 - 0.62 * (top - y) / (top - bot));
+  for (let y = top; ; ) { const r = rAt(y); t.addObstacle({ type: 'sphere', kind: 'icicle', i, x, y, r }); if (y <= bot + 1e-9) break; y = Math.max(bot, y - 0.6 * r); }
 }
 // an ice pane across the corridor: fractions of the half-width and half-height it covers
 const pane = (t, i, x0, x1, y0, y1, kind) => t.panes.push({ i: t.wrapIdx(i), x0, x1, y0, y1, kind });
@@ -58,7 +58,7 @@ export const V17_TRACKS = [
     ] },
     // the wind (dir: where it blows to, in plan: 0 = +z, 90 = +x; speed m/s at its gusts' peak) and the blowing snow
     cryo: {
-      wind: [{ tag: 'frozen', speed: 7, dir: 70 }, { tag: 'icefall', from: 0.3, speed: 11, dir: 200 }, { tag: 'storm', speed: 19, dir: 250 }, { tag: 'falls', to: 0.5, speed: 12, dir: 250 }],
+      wind: [{ tag: 'frozen', speed: 7, dir: 70 }, { tag: 'icefall', from: 0.45, speed: 11, dir: 200 }, { tag: 'storm', speed: 19, dir: 250 }, { tag: 'falls', to: 0.5, speed: 12, dir: 250 }],
       storm: [{ tag: 'icefall', from: 0.7, k: 0.35 }, { tag: 'storm', k: 1 }, { tag: 'falls', to: 0.35, k: 0.45 }],
     },
     populate(t, rng) {

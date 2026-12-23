@@ -165,7 +165,7 @@ export function ensureCryoPrograms(gfx) {
 const v3 = (x, y, z) => new Vec3(x, y, z);
 // A wall of ice along a plan polyline (an ice cliff, a calving front): vertical columns of ice, each its own slab
 // leaning a little in or out, between a bottom and a top that follow the given functions; an overhanging lip of snow
-// on top reaching back over the land. pts: [[x, z], ...] with the outside (the face) to the right of the walking
+// on top reaching back over the land. pts: [[x, z], ...] with the outside (the face) to the left of the walking
 // direction; top(x, z), bottom(x, z) give the heights; col: the ice's colour.
 export function iceWall(g, pts, top, bottom, col, seed = 1, opt = {}) {
   const rnd = k => { const x = Math.sin(seed * 12.9898 + k * 78.233) * 43758.5453; return x - Math.floor(x); }, colW = opt.col ?? 9, outA = opt.out ?? 3.2, lean = opt.lean ?? 0, deep = opt.deep ?? 0.3;
@@ -203,10 +203,10 @@ export function iceWall(g, pts, top, bottom, col, seed = 1, opt = {}) {
 const clamp01 = x => x < 0 ? 0 : x > 1 ? 1 : x;
 
 // A continuous face of ice along a plan polyline: a grid along it and up it, pushed out and in by noise (bulges,
-// hollows), stepped into ledges, leaning out with height; darker and deeper blue toward its foot (opt.ao). The face
-// looks to the right of the walking direction; it never comes nearer than opt.min (m) in front of the line.
+// hollows), stepped into ledges, leaning back with height (opt.lean, m per m); darker and deeper blue toward its foot
+// (opt.ao). The face looks to the left of the walking direction; it never comes more than opt.min (m) in front of the line.
 export function iceFace(g, pts, top, bottom, col, seed = 1, opt = {}) {
-  const amp = opt.amp ?? 3, lean = opt.lean ?? 0, step = opt.step ?? 3, deep = opt.deep ?? 0.3, ao = opt.ao ?? 0, ledge = opt.ledge ?? 6, minOff = -(opt.min ?? amp);
+  const amp = opt.amp ?? 3, lean = opt.lean ?? 0, step = opt.step ?? 3, deep = opt.deep ?? 0.3, ao = opt.ao ?? 0, ledge = opt.ledge ?? 6, maxIn = opt.min ?? amp;
   const S = [0]; for (let k = 1; k < pts.length; k++) S.push(S[k - 1] + Math.hypot(pts[k][0] - pts[k - 1][0], pts[k][1] - pts[k - 1][1]));
   const L = S[S.length - 1], ns = Math.max(1, Math.round(L / step));
   const at2 = d => { let k = 1; while (k < S.length - 1 && S[k] < d) k++; const u = (d - S[k - 1]) / ((S[k] - S[k - 1]) || 1), a = pts[k - 1], b = pts[k], l = Math.hypot(b[0] - a[0], b[1] - a[1]) || 1;
@@ -214,7 +214,7 @@ export function iceFace(g, pts, top, bottom, col, seed = 1, opt = {}) {
   const cols = []; for (let c = 0; c <= ns; c++) { const d = L * c / ns, q = at2(d); q.y0 = bottom(q.x, q.z); q.yt = top(q.x, q.z); q.d = d; cols.push(q); }
   const nv = Math.max(2, Math.round(Math.max(...cols.map(q => q.yt - q.y0)) / step));
   const off = (d, y, y0) => { const n = fbm2(d / 22 + seed * 3.1, y / 16, seed, 3) - 0.5, n2 = fbm2(d / 7 + seed, y / 5, seed + 9, 2) - 0.5, q = Math.floor((y - y0) / ledge + n * 1.4);
-    return Math.max(minOff, n * 2 * amp + n2 * amp * 0.5 + (fbm2(q * 1.7 + seed, d / 40, seed + 4, 2) - 0.5) * amp * 1.2 + lean * (y - y0)); };
+    return Math.min(maxIn, n * 2 * amp + n2 * amp * 0.5 + (fbm2(q * 1.7 + seed, d / 40, seed + 4, 2) - 0.5) * amp * 1.2) - lean * (y - y0); };
   const grid = cols.map(q => { const row = []; for (let r = 0; r <= nv; r++) { const f = r / nv, y = q.y0 + (q.yt - q.y0) * f, o = off(q.d, y, q.y0); row.push({ p: v3(q.x + q.ox * o, y, q.z + q.oz * o), f, o: [q.ox, q.oz] }); } return row; });
   const idx = grid.map(() => []);
   for (let c = 0; c <= ns; c++) for (let r = 0; r <= nv; r++) { const P0 = grid[c][r].p, A = grid[Math.min(ns, c + 1)][r].p, B = grid[Math.max(0, c - 1)][r].p, U = grid[c][Math.min(nv, r + 1)].p, D = grid[c][Math.max(0, r - 1)].p;

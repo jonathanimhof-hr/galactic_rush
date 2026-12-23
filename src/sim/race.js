@@ -7,6 +7,8 @@ import { shipById } from '../config.js';
 import { gravityStep } from './gravity.js';
 // V17: Cryost only (a course with wind and breaking ice)
 import { cryoState, cryoWind, cryoIce } from './cryo.js';
+// V18: Skyreach only (a course with leaps between its islands)
+import { skyFall } from './sky.js';
 
 // Handling profiles. 'classic' is V1's model untouched (V1 ghosts and records stay valid there).
 // 'relaxed' slows the whole field, steers the player's nose along the course when not steering,
@@ -85,6 +87,7 @@ export class Race {
       if (ev) this.emit(ev, r);
       if (this.H && r.isPlayer && !r.ai) this.guide(r, dt);
       if (t.cryo) cryoWind(t, this, r, dt); // V17: Cryost's wind drifts the ship before its collisions
+      if (t.sky) skyFall(t, this, r, dt); // V18: over Skyreach's gaps a ship falls (no other course has track.sky)
       this.collideTrack(r);
       if (t.cryo) cryoIce(t, this, r); // V17: and an intact ice pane it flew through breaks
       if (t.grav) gravityStep(t, r, dt); // V10: gravity plating; no other course has a field (track.grav is undefined there)

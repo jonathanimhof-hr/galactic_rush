@@ -10,6 +10,7 @@ import { buildCanopy } from './canopy.js';
 import { buildNexus } from './nexus.js';
 import { buildEden } from './eden.js';
 import { buildCryost } from './cryost.js';
+import { buildSkyreach } from './skyreach.js';
 registerCourse('trench', buildTrench);
 registerCourse('asteroids', buildBelt);
 registerCourse('city', buildCity);
@@ -20,3 +21,4 @@ registerCourse('jungle', buildCanopy); // V10
 registerCourse('station', buildNexus); // V10
 registerCourse('garden', buildEden); // V16
 registerCourse('ice', buildCryost); // V17
+registerCourse('sky', buildSkyreach); // V18

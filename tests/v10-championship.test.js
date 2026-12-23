@@ -16,8 +16,8 @@ const order = place => { const n = AI_ROSTER.map(a => a.name); n.splice(place - 
 const round = (P, run, track, place = 2, o = {}) => P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'champ', runId: run.runId, track, diff: run.diff, laps: run.laps, ship: run.ship, place, field: 6, order: order(place), ...o });
 const PICK = ['nexus', 'canopy', 'ignara', 'foundry', 'pelagos', 'ring'];
 
-test('a championship has six rounds; the player picks them from all eight courses, in any order', () => {
-  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 8);
+test('a championship has six rounds; the player picks them from all the courses (nine since V16), in any order', () => {
+  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 9);
   const { P } = fresh(), s = P.startRun({ diff: 'rookie', laps: 2, ship: 'kestrel', tracks: PICK });
   assert.ok(s.ok, s.message); assert.deepEqual(s.run.tracks, PICK);
   // a round on any other course than the next one in the calendar is refused

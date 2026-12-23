@@ -84,7 +84,9 @@ export function checkCareer(raw, now = Date.now()) {
   let itemCost = 0; for (const id of p.inventory.unlocked) { const it = ITEM[id], a = p.inventory.acquired[id]; if (it && a && a.via === 'CR' && it.currency === 'CR') itemCost += it.price; }
   if (p.spent.CR < upgradeCost) problems.push(`upgrades worth ${upgradeCost} CR but only ${p.spent.CR} CR spent`);
   const s = p.stats, sum = o => Object.values(o).reduce((a, x) => a + x.races, 0);
-  if (sum(s.byMode) !== s.races || sum(s.byTrack) !== s.races) problems.push('race statistics do not add up');
+  // V16: races on a course the saving version does not know (Eden Prime, saved back by V15 or older) count in the totals
+  // but in no course's statistics, so the courses may add up to fewer races than the totals, never to more
+  if (sum(s.byMode) !== s.races || sum(s.byTrack) > s.races) problems.push('race statistics do not add up');
   if (s.byMode && MODES.every(mm => s.byMode[mm]) && sum(s.byDiff) !== s.races - s.byMode.trial.races) problems.push('race statistics by difficulty do not add up');
   return { ok: problems.length === 0, problems, issues, profile: p, itemCost, version: PROFILE_VERSION };
 }

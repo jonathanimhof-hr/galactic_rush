@@ -4,7 +4,9 @@
 import { randomInt } from 'node:crypto';
 import { TRACK_DEFS } from '../src/sim/tracks.js';
 
-export const ALL_TRACKS = Object.freeze(TRACK_DEFS.map(d => d.id));
+// V16: a course marked offline (Eden Prime) is raced offline only: the stages are picked from the courses every live
+// version of the game knows, so a pilot on an older version is never sent to a course it cannot build
+export const ALL_TRACKS = Object.freeze(TRACK_DEFS.filter(d => !d.offline).map(d => d.id));
 export const cryptoRng = n => randomInt(n); // uniform integer in [0, n)
 
 // eligible: course ids; rng(n) -> integer in [0, n)

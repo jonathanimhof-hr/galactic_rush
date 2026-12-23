@@ -62,11 +62,11 @@ function replay(id, handling) {
   return h.digest('hex').slice(0, 16) + ' ' + race.racers.map(r => r.lap + ':' + Math.round(r.prog)).join(',');
 }
 
-test('V10: eight courses, the six V9 courses first and unchanged (course data), then Verdant Canopy and Orbital Nexus', () => {
-  assert.deepEqual(TRACK_DEFS.map(d => d.id), [...OLD, ...NEW]);
+test('V10: eight courses, the six V9 courses first and unchanged (course data), then Verdant Canopy and Orbital Nexus (V16 appends Eden Prime)', () => {
+  assert.deepEqual(TRACK_DEFS.slice(0, 8).map(d => d.id), [...OLD, ...NEW]); assert.deepEqual(TRACK_DEFS.slice(8).map(d => d.id), ['eden']);
   for (const [id, fp] of Object.entries(V9_FINGERPRINTS)) assert.equal(fingerprint(getTrack(id)), fp, `${id} unchanged since V9`);
   assert.deepEqual(CHAMPIONSHIP, OLD, 'the default calendar (runs saved by V9) is the V9 one');
-  assert.deepEqual(ALL_TRACKS, TRACK_DEFS.map(d => d.id), 'the multiplayer server may pick every course');
+  assert.deepEqual(ALL_TRACKS, [...OLD, ...NEW], 'the multiplayer server may pick every course that every live version knows (the eight V10 courses)');
   for (const id of NEW) { const d = TRACK_DEFS.find(x => x.id === id); assert.ok(d.name && d.short && d.tagline && d.theme, `${id} has its menu texts`); }
 });
 

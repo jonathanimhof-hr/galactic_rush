@@ -295,11 +295,11 @@ test('committed state is read-only to the UI', () => {
 });
 
 // ---------------- regression: V6 gameplay data and ship meshes ----------------
-test('tracks, handling modes, ships, difficulty, championship and AI roster are exactly V6 (V9 and V10 only add two courses each after them)', () => {
+test('tracks, handling modes, ships, difficulty, championship and AI roster are exactly V6 (V9 and V10 only add two courses each after them, V16 one more)', () => {
   const v6 = JSON.parse(readFileSync(new URL('specs/v6-gameplay.json', import.meta.url)));
   const h = s => createHash('sha256').update(s).digest('hex').slice(0, 16);
   assert.deepEqual(TRACK_DEFS.slice(0, 4).map(d => d.id), Object.keys(v6.tracks), 'the four original courses come first, in their order');
-  assert.deepEqual(TRACK_DEFS.slice(4).map(d => d.id), ['pelagos', 'ignara', 'canopy', 'nexus'], 'V9 added Pelagos and Ignara, V10 Verdant Canopy and Orbital Nexus');
+  assert.deepEqual(TRACK_DEFS.slice(4).map(d => d.id), ['pelagos', 'ignara', 'canopy', 'nexus', 'eden'], 'V9 added Pelagos and Ignara, V10 Verdant Canopy and Orbital Nexus, V16 Eden Prime');
   for (const d of TRACK_DEFS.slice(0, 4)) { const t = getTrack(d.id), e = v6.tracks[d.id];
     assert.equal(t.N, e.N); assert.equal(+t.length.toFixed(6), e.length); assert.equal(h(t.pos.map(p => [p.x, p.y, p.z].map(v => v.toFixed(4)).join(',')).join(';')), e.pos, `${d.id} centreline`);
     assert.equal(h(t.w.join(',')), e.w); assert.equal(h(t.h.join(',')), e.h); assert.equal(t.cpS.join(','), e.cp); assert.equal(t.obstacles.length, e.obstacles); }

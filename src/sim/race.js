@@ -5,6 +5,8 @@ import { AIPilot } from './ai.js';
 import { shipById } from '../config.js';
 // V10: Orbital Nexus only (a course with a gravity field)
 import { gravityStep } from './gravity.js';
+// V17: Cryost only (a course with wind and breaking ice)
+import { cryoState, cryoWind, cryoIce } from './cryo.js';
 
 // Handling profiles. 'classic' is V1's model untouched (V1 ghosts and records stay valid there).
 // 'relaxed' slows the whole field, steers the player's nose along the course when not steering,
@@ -47,6 +49,7 @@ export class Race {
       return r;
     });
     this.player = this.racers.find(r => r.isPlayer) || null;
+    this.cryo = t.cryo ? cryoState(t) : null; // V17: Cryost's ice panes (no other course has track.cryo)
     this.updateStandings();
   }
 
@@ -81,7 +84,9 @@ export class Race {
       const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 });
       if (ev) this.emit(ev, r);
       if (this.H && r.isPlayer && !r.ai) this.guide(r, dt);
+      if (t.cryo) cryoWind(t, this, r, dt); // V17: Cryost's wind drifts the ship before its collisions
       this.collideTrack(r);
+      if (t.cryo) cryoIce(t, this, r); // V17: and an intact ice pane it flew through breaks
       if (t.grav) gravityStep(t, r, dt); // V10: gravity plating; no other course has a field (track.grav is undefined there)
       this.updateProgress(r, dt);
       this.pickups(r);

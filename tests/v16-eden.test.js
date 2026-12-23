@@ -18,7 +18,7 @@ import { createProfile } from '../src/progress/profile.js';
 const t = getTrack('eden'), def = TRACK_DEFS.find(d => d.id === 'eden');
 
 test('Eden Prime is the ninth course: a garden world raced offline (quick race, championship, time trial), with its menu texts', () => {
-  assert.equal(TRACK_DEFS.length, 9); assert.equal(TRACK_DEFS[8].id, 'eden');
+  assert.ok(TRACK_DEFS.length >= 9); assert.equal(TRACK_DEFS[8].id, 'eden'); // V17 appends Cryost after it
   assert.equal(def.name, 'Eden Prime'); assert.equal(def.theme, 'garden'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.eden, 'the career keeps statistics for it');
   assert.ok(t.length > 7000 && t.length < 7700, `lap length ${t.length.toFixed(0)} m`);

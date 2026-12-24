@@ -52,9 +52,13 @@ export class Audio {
     const ns = c.createBufferSource(); ns.buffer = this.noiseBuf; ns.loop = true; ns.start();
     this.roarF = c.createBiquadFilter(); this.roarF.type = 'lowpass'; this.roarF.frequency.value = 400; this.roarG = c.createGain(); this.roarG.gain.value = 0; ns.connect(this.roarF); this.roarF.connect(this.roarG); this.roarG.connect(this.eng);
     this.rushF = c.createBiquadFilter(); this.rushF.type = 'bandpass'; this.rushF.Q.value = 0.7; this.rushG = c.createGain(); this.rushG.gain.value = 0; ns.connect(this.rushF); this.rushF.connect(this.rushG); this.rushG.connect(this.eng);
+    // V20: the roar of the wind in Cryost's gusts (silent elsewhere: wind(0))
+    this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.Q.value = 1.1; this.windF.frequency.value = 300; this.windG = c.createGain(); this.windG.gain.value = 0; ns.connect(this.windF); this.windF.connect(this.windG); this.windG.connect(this.sfx);
   }
+  wind(k) { if (!this.ctx || !this.windG) return; const t = this.ctx.currentTime; this.windG.gain.setTargetAtTime(this.muted ? 0 : 0.22 * k, t, 0.12); this.windF.frequency.setTargetAtTime(280 + 900 * k, t, 0.15); }
   engine(speedFrac, throttle, boost, active, hull01 = 1) {
     if (!this.ctx) return; const t = this.ctx.currentTime, on = active && !this.muted ? 1 : 0;
+    if (!on && this.windG) this.windG.gain.setTargetAtTime(0, t, 0.1); // V20: no wind roar without a race running
     const stutter = hull01 < 0.3 && Math.random() < 0.15 ? 0.25 : 1;
     this.eng.gain.setTargetAtTime(on * stutter, t, 0.03);
     this.sub.frequency.setTargetAtTime(36 + speedFrac * 22, t, 0.1); this.subG.gain.setTargetAtTime(0.32 + throttle * 0.18 + (boost ? 0.15 : 0), t, 0.1);

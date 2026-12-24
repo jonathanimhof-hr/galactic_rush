@@ -99,7 +99,13 @@ export class RaceFX {
     for (let k = this.flashes.length - 1; k >= 0; k--) if ((this.flashes[k].ttl -= dt) <= 0) this.flashes.splice(k, 1);
     // V17: the wind gauge, on a course that has wind (Cryost): which way the air pushes the ship across the course, and how hard
     if (this.course.wind) { const w = !me || sc.attract || g.state !== 'race' ? null : this.course.wind(me, race), el = document.getElementById('hWind');
-      if (el) { el.hidden = !w || w.k < 0.08; if (w && w.k >= 0.08) { const n = w.k > 0.66 ? 3 : w.k > 0.33 ? 2 : 1; document.getElementById('hWindDir').textContent = (w.w > 0 ? '\u25B6' : '\u25C0').repeat(n); document.getElementById('hWindBar').style.width = Math.round(w.k * 100) + '%'; el.classList.toggle('strong', w.k > 0.66); } } }
+      if (el) { el.hidden = !w || w.k < 0.08; if (w && w.k >= 0.08) { const n = w.k > 0.66 ? 3 : w.k > 0.33 ? 2 : 1; document.getElementById('hWindDir').textContent = (w.w > 0 ? '\u25B6' : '\u25C0').repeat(n); document.getElementById('hWindBar').style.width = Math.round(w.k * 100) + '%'; el.classList.toggle('strong', w.k > 0.66); } }
+      // V20: the wind is felt as well as shown: the gusts buffet the camera and the controller and roar, harder the stronger
+      // they are and the faster they change (nothing here moves the ship: the drift is the simulation's, src/sim/cryo.js)
+      const wk = w ? w.k : 0, dw = w && this.windW !== undefined ? Math.abs(w.w - this.windW) / Math.max(dt, 1e-3) : 0; this.windW = w ? w.w : undefined;
+      if (wk > 0.2 && !g.reduced) g.rig.addTrauma(dt * (0.55 * wk * wk + Math.min(0.3, dw * 0.006)));
+      if (wk > 0.35 && (this.windRum = (this.windRum || 0) - dt) <= 0) { this.windRum = 0.3; if (g.settings.rumble === 'on') g.input.rumble(0.12 + 0.3 * wk, 0.25 * wk, 260); }
+      if (g.audio.wind) g.audio.wind(g.state === 'race' ? wk : 0); }
     if (!me || sc.attract || !(g.state === 'race' || g.state === 'finishing' || g.state === 'intro')) return;
     // speed streaks and the boost tunnel
     const s = me.ship, sp = s.vel.len(), boost = s.boosting || s.padTimer > 0, k = clamp((sp - 100) / 110, 0, 1.4) * (g.reduced ? 0.3 : 1);

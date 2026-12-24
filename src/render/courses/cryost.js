@@ -368,7 +368,7 @@ export function buildCryost(gfx, t) {
     cull(cam) { fr.set(cam, gfx); works.cull(fr); },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     // the wind across the course where the player is, for the HUD: signed speed (+: toward the ship's right), 0..1 strength
-    wind(me, race) { if (!me || !race) return null; const w = windAt(t, me.ti, race.time), mx = t.cryo.speed[me.ti]; return mx > 0.5 ? { w, k: Math.min(1, Math.abs(w) / 30) } : null; },
+    wind(me, race) { if (!me || !race) return null; const w = windAt(t, me.ti, race.time), mx = t.cryo.speed[me.ti]; return mx > 0.5 ? { w, k: Math.min(1, Math.abs(w) / 48) } : null; }, // V20: the gauge's full scale at the plateau's new peak
     light(me) { if (!me || !enclosed(me.ti ?? 0)) return null; const i = me.ti, p = P(t, i, 0, t.h[i] * 0.4); return { pos: p, col: [0.7, 1.3, 2.0], range: 60 }; },
     update(dt, time, race, fx, cam, me) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time); works.update(dt, time, fx, cam, race);

@@ -20857,12 +20857,13 @@ function buildFrontline(gfx, t) {
   const W = { t, okS, R, rng, at, tagOf, clear };
 
   // ---------------------------------------------------------------- the course's samples in a grid, for the ground
-  const SC = 60, sgrid = new Map(); for (let i = 0; i < N; i++) { const p = t.pos[i], k = Math.floor(p.x / SC) + ',' + Math.floor(p.z / SC); let a = sgrid.get(k); if (!a) sgrid.set(k, a = []); a.push(i); }
+  const SC = 60, sgrid = new Map(), gk = (a, b) => (a + 4096) * 8192 + b + 4096, PX = new Float64Array(N), PZ = new Float64Array(N); // (numeric keys and flat arrays: this runs for every vertex of the ground)
+  for (let i = 0; i < N; i++) { const p = t.pos[i], k = gk(Math.floor(p.x / SC), Math.floor(p.z / SC)); PX[i] = p.x; PZ[i] = p.z; let a = sgrid.get(k); if (!a) sgrid.set(k, a = []); a.push(i); }
   // the nearest sample in plan within `reach` metres (null if none): its index, the lateral offset along its binormal and
   // the distance along its tangent
   const near = (x, z, reach = 140) => { let best = null, bd = reach * reach; const r = Math.ceil(reach / SC), cx = Math.floor(x / SC), cz = Math.floor(z / SC);
-    for (let a = cx - r; a <= cx + r; a++) for (let b = cz - r; b <= cz + r; b++) { const s = sgrid.get(a + ',' + b); if (!s) continue;
-      for (const i of s) { const p = t.pos[i], d = (p.x - x) ** 2 + (p.z - z) ** 2; if (d < bd) { bd = d; best = i; } } }
+    for (let a = cx - r; a <= cx + r; a++) for (let b = cz - r; b <= cz + r; b++) { const s = sgrid.get(gk(a, b)); if (!s) continue;
+      for (let n = 0; n < s.length; n++) { const i = s[n], dx = PX[i] - x, dy = PZ[i] - z, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } } }
     if (best === null) return null; const p = t.pos[best], B = t.bin[best], bl = Math.hypot(B.x, B.z) || 1, Tn = t.tan[best], tl = Math.hypot(Tn.x, Tn.z) || 1;
     return { i: best, lat: ((x - p.x) * B.x + (z - p.z) * B.z) / bl, along: ((x - p.x) * Tn.x + (z - p.z) * Tn.z) / tl, d: Math.sqrt(bd) }; };
   W.near = near;
@@ -20874,8 +20875,8 @@ function buildFrontline(gfx, t) {
   // Gun Ridge: the course's climb, the citadel and the descent run along its crest; a massif round the citadel
   const ridgeIds = [...at('ridge'), ...at('citadel'), ...at('descent')];
   let mx = 0, mz = 0; for (const i of at('citadel')) { mx += t.pos[i].x; mz += t.pos[i].z; } mx /= at('citadel').length; mz /= at('citadel').length; W.citadelC = v3(mx, 0, mz);
-  const ridgeSet = new Set(ridgeIds), RG = 200, rgrid = new Map(); for (const i of ridgeIds) { const k = Math.floor(t.pos[i].x / RG) + ',' + Math.floor(t.pos[i].z / RG); let a = rgrid.get(k); if (!a) rgrid.set(k, a = []); a.push(i); }
-  const nearRidge = (x, z) => { let best = -1, bd = 1e18; const cx = Math.floor(x / RG), cz = Math.floor(z / RG); for (let a = cx - 3; a <= cx + 3; a++) for (let b = cz - 3; b <= cz + 3; b++) { const l = rgrid.get(a + ',' + b); if (!l) continue; for (const i of l) { const d = (t.pos[i].x - x) ** 2 + (t.pos[i].z - z) ** 2; if (d < bd) { bd = d; best = i; } } }
+  const ridgeSet = new Set(ridgeIds), RG = 200, rgrid = new Map(); for (const i of ridgeIds) { const k = gk(Math.floor(t.pos[i].x / RG), Math.floor(t.pos[i].z / RG)); let a = rgrid.get(k); if (!a) rgrid.set(k, a = []); a.push(i); }
+  const nearRidge = (x, z) => { let best = -1, bd = 1e18; const cx = Math.floor(x / RG), cz = Math.floor(z / RG); for (let a = cx - 3; a <= cx + 3; a++) for (let b = cz - 3; b <= cz + 3; b++) { const l = rgrid.get(gk(a, b)); if (!l) continue; for (const i of l) { const dx = PX[i] - x, dy = PZ[i] - z, d = dx * dx + dy * dy; if (d < bd) { bd = d; best = i; } } }
     if (best < 0) return null; const p = t.pos[best], B = t.bin[best], bl = Math.hypot(B.x, B.z) || 1; return { i: best, lat: ((x - p.x) * B.x + (z - p.z) * B.z) / bl, d: Math.sqrt(bd) }; };
   // the river: across the course's river section, meandering, from horizon to horizon
   const ri = at('river')[Math.floor(at('river').length / 2)], rp = t.pos[ri], rt = t.tan[ri], rdir = v3(t.bin[ri].x, 0, t.bin[ri].z).normalize();

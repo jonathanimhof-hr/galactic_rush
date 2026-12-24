@@ -184,5 +184,5 @@ test("V22 keeps its own save keys: V21's saves (else V20's, V19's, V18's, V17's,
   const S2 = mkStorage(), ls2 = new S2({ 'galactic-rush.v21': 'a' }), g2 = { Storage: S2, localStorage: ls2 };
   installSaveKeys(g2); assert.equal(ls2.m.get('galactic-rush.v22'), 'a'); ls2.m.set('galactic-rush.v21', 'b'); assert.equal(installSaveKeys(g2), false, 'installed once'); assert.equal(ls2.getItem('galactic-rush.v12'), 'a');
   // without V21's saves, V20's are copied
-  const S3 = mkStorage(), ls3 = new S3({ 'galactic-rush.v20': 'x', 'galactic-rush.v19': 'y' }); installSaveKeys({ Storage: S3, localStorage: ls3 }); assert.equal(ls3.m.get('galactic-rush.v21'), 'x');
+  const S3 = mkStorage(), ls3 = new S3({ 'galactic-rush.v20': 'x', 'galactic-rush.v19': 'y' }); installSaveKeys({ Storage: S3, localStorage: ls3 }); assert.equal(ls3.m.get('galactic-rush.v22'), 'x');
 });

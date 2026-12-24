@@ -10,6 +10,7 @@ import { P, v3 } from './common.js';
 import { fbm2 } from './v9kit.js';
 import { woodTube, crownCluster, icosphere } from './v10kit.js';
 import { rockTube } from './edenkit.js';
+import { buildTown } from './skytown.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x)), UPQ = new Quat().setAxisAngle(1, 0, 0, -Math.PI / 2); void clamp;
 const BROAD = [[0.13, 0.3, 0.07], [0.1, 0.26, 0.08], [0.17, 0.34, 0.07], [0.12, 0.28, 0.1]];
@@ -149,24 +150,18 @@ function buildHarbour(gfx, t, W, items) {
   const west = across.x < 0 ? across.clone() : across.clone().scale(-1); // toward the harbour (the island's broad side)
   const yaw = Math.atan2(flat.x, flat.z);
   const placeOK = (c, r) => okS(c, r, 6);
-  // the buildings: rows parallel to the course from 40 m out, their ground the island's
+  // V23: the town is built by skytown.js, with its own random numbers. The rows of V18's houses are still walked through
+  // here, drawing the same numbers from the island's sequence, so that everything placed after the harbour (the trees,
+  // the jetties, the airships, the waterfalls) stays exactly where it was.
   let built = 0;
   for (let row = 0; row < 4; row++) for (let k = -6; k <= 6; k++) { const along = k * 34 + (row % 2) * 17, off = 46 + row * 30, c = v3(p0.x + flat.x * along + west.x * off, 0, p0.z + flat.z * along + west.z * off);
     const g = h.hAt(c.x, c.z); if (g == null || h.toRim(c.x, c.z) < 30) continue; const w = 16 + R() * 10, d = 18 + R() * 8, H = 9 + R() * (row < 2 ? 14 : 8);
     if (!placeOK(v3(c.x, g + H / 2, c.z), Math.hypot(w, d, H) / 2)) continue;
-    q.setAxisAngle(0, 1, 0, yaw); const wallC = [[0.86, 0.8, 0.7], [0.8, 0.74, 0.62], [0.9, 0.86, 0.78], [0.74, 0.64, 0.52]][Math.floor(R() * 4)];
-    city.M = [0, 0.8, 0 + 0.1 * Math.floor(R() * 3), g]; city.at(c.x, g + H / 2 - 1, c.z, q).box(w, H + 2, d, [...wallC, 1]);
-    // a pitched roof of tiles
-    city.M = [0, 0.7, 2.1, g]; const rh = 4 + R() * 3, th = Math.atan2(rh, w / 2), sl = Math.hypot(w / 2, rh) + 0.8, ax = v3(1, 0, 0).applyQuat(q);
-    for (const sd of [-1, 1]) { const qr = new Quat().setAxisAngle(0, 0, 1, -sd * th).premultiply(q), cc = v3(c.x, g + H + 1 + rh / 2, c.z).addScaled(ax, sd * w / 4);
-      city.at(cc.x, cc.y, cc.z, qr).box(sl, 0.5, d + 1.4, [0.62, 0.3, 0.2, 1]); }
-    city.M = [0, 0.8, 0.1 * Math.floor(R() * 3), g]; for (const sd of [-1, 1]) { const ge = v3(c.x, g + H + 1, c.z).addScaled(v3(0, 0, 1).applyQuat(q), sd * d / 2); const qg = new Quat().setAxisAngle(0, 0, 1, Math.PI / 4).premultiply(q); city.at(ge.x, ge.y, ge.z, qg).box(w / Math.SQRT2 * 0.98, w / Math.SQRT2 * 0.98 * rh / (w / 2), 0.6, [...wallC, 1]); }
-    built++; }
-  // the customs house's clock tower
-  { const c = v3(p0.x + west.x * 60 + flat.x * 20, 0, p0.z + west.z * 60 + flat.z * 20), g = h.hAt(c.x, c.z); if (g != null && placeOK(v3(c.x, g + 22, c.z), 26)) { q.setAxisAngle(0, 1, 0, yaw);
-    city.M = [0, 0.8, 0.1, g]; city.at(c.x, g + 20, c.z, q).box(9, 40, 9, [0.88, 0.84, 0.76, 1]); city.M = [0.9, 0.4, 3.1, g]; city.at(c.x, g + 40, c.z, new Quat().setAxisAngle(1, 0, 0, -Math.PI / 2).premultiply(q)).lathe([[6.4, 0], [0.05, 10]], 4, [0.35, 0.55, 0.45, 1], 1, 1, Math.PI / 4, Math.PI / 4 + Math.PI * 2); built++; } }
+    R(); R(); R(); R(); } // V18's wall colour, window style, roof height and gable style
+  void yaw; void q; void city;
+  const town = buildTown(gfx, t, W, items, { h, p0, flat, west, okS, seed: 23180 });
+  built = town.houses + town.landmarks;
   W.buildings = built;
-  if (city.i.length) items.push({ mesh: gfx.mesh(city.build()), prog: 'e16stone', visible: true, cast: true, tag: 'station' });
   W.inHarbour = (x, z) => { const dx = x - p0.x, dz = z - p0.z, al = dx * flat.x + dz * flat.z, of = dx * west.x + dz * west.z; return Math.abs(al) < 260 && of > 20 && of < 200; };
   // jetties over the western edge, airships moored at their ends
   let ships = 0;

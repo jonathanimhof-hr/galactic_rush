@@ -127,18 +127,27 @@ const FALL_FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
+/* V21: falling water. The pattern rides with the water: tau, the seconds a parcel has been falling (sqrt(2 d / g) after d
+   metres), less the clock, so it accelerates down the fall and its streaks lengthen as they speed up, with no smearing.
+   Glassy and green near the lip, aerated and white within the first tens of metres, breaking into clumps and spray on a
+   long fall; frayed edges; lit through from behind. vM: across (0..1), metres fallen, -, thickness; vC: opacity, width,
+   -, edge fade. */
 void main(){
   vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) < 0.) n0 = -n0;
-  float u = vM.x, down = vM.y, sp = vM.z, thick = vM.w, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
-  vec3 q = vec3(u*vC.g*.18, down*.022 - uTime*sp*.022, .37), q2 = vec3(u*vC.g*.6, down*.08 - uTime*sp*.08, .73);
-  float a1 = texture(uNoise, q).r, a2 = texture(uNoise, q2).g, a3 = texture(uNoise, q*vec3(2.1, 3.3, 1.) + .5).b;
-  float streak = mix(.6, smoothstep(.25, .8, a1*.6 + a2*.55*k), .8), core = thick*(1. - smoothstep(.0, .6, down/45.));
-  float edge = smoothstep(0., .3, vC.a + (a3 - .5)*.45), alpha = clamp((.55 + .45*streak)*edge, 0., 1.)*vC.r; /* colour r: the sheet's opacity (a thin curtain is mostly spray) */
+  float across = vM.x, down = max(vM.y, 0.), thick = vM.w, x = across*vC.g, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
+  float tau = sqrt(2.*down/9.8), ph = tau - uTime;
+  float s1 = texture(uNoise, vec3(x*.11, ph*.85, .37)).r, s2 = texture(uNoise, vec3(x*.37, ph*2.6, .73)).g, s3 = texture(uNoise, vec3(x*.045, ph*.33, .11)).b;
+  float streak = smoothstep(.28, .78, s1*.55 + s2*.5*k);
+  float aer = smoothstep(1.5, 32., down), brk = smoothstep(50., 230., down);
+  float clumps = smoothstep(.33 + .3*brk, .62 + .22*brk, s3*.6 + s1*.4);
+  float edge = smoothstep(0., .3, vC.a + (texture(uNoise, vec3(x*.08, ph*.5, .5)).b - .5)*.5);
+  float alpha = clamp((.5 + .5*streak)*mix(1., clumps, .5 + .4*brk)*edge, 0., 1.)*vC.r;
   vec3 L = uSunDir, skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
-  float lit = .3 + .4*max(dot(n0, L), 0.) + .35*pow(max(dot(-v, L), 0.), 3.); /* light through the spray from behind */
-  vec3 foamC = vec3(.93, .96, 1.)*(skyI*1.25 + uSunCol*lit*.5);
-  vec3 glassy = vec3(.3, .46, .45)*(skyI + uSunCol*.15) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.3;
-  vec3 col = mix(glassy, foamC, clamp(.35 + streak*.75 - core*.35, 0., 1.));
+  float back = pow(max(dot(-v, L), 0.), 4.), lit = .34 + .36*max(dot(n0, L), 0.) + .5*back;
+  vec3 white = vec3(.93, .96, 1.)*(skyI*1.22 + uSunCol*lit*.55);
+  vec3 glass = vec3(.15, .3, .29)*(skyI*.9 + uSunCol*.12) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.35;
+  vec3 col = mix(glass, white, clamp(aer*.78 + streak*.45 - thick*(1. - aer)*.3, 0., 1.));
+  col += uSunCol*.3*pow(max(dot(reflect(-L, n0), v), 0.), 48.)*(1. - aer)*streak;
   col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
 
 // ---------------------------------------------------------------- the city's stone

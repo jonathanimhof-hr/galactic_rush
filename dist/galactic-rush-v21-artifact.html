@@ -2871,6 +2871,8 @@ const scaleDef = (d, H) => H ? { ...d, maxSpeed: d.maxSpeed * H.speed, accel: d.
 const F = new Vec3(), U = new Vec3(), n = new Vec3(), tmp = new Vec3(), loc = {}, near = [];
 const NOCTRL = { pitch: 0, yaw: 0, roll: 0, brake: false, boost: false, drift: false, fire: false, shield: false };
 
+const WATER = Object.freeze({ keep: 0.985, push: 0.8 }); // V21: what Eden Prime's water curtain takes of a ship's speed, and how hard it pushes it down (m/s)
+
 class Race {
   // opts: { track, laps, racers:[{name, shipId, isPlayer, skill, paint}], mode, seed, assist, sens, countdown }
   constructor(opts) { this.opts = opts; this.track = opts.track; this.reset(); }
@@ -2991,6 +2993,12 @@ class Race {
         }
       }
     }
+    // V21: Eden Prime's curtain of falling water (its soft zone of kind 'spray', the only one): flying through it costs a
+    // little speed and pushes the ship down, as the water's momentum would (a few hundred kilograms of water against a ship
+    // of many tonnes); it stays soft: no hull, no stun
+    if (t.soft) for (const z of t.soft) { if (z.kind !== 'spray') continue;
+      const a = wrapDelta(prevS - z.i * t.D, t.length), b = wrapDelta(r.s - z.i * t.D, t.length);
+      if (a < 0 && b >= 0 && b < 20 && r.lx >= z.x0 && r.lx <= z.x1 && r.ly >= z.y0 && r.ly <= z.y1) { s.vel.scale(WATER.keep); s.vel.y -= WATER.push; this.emit('splash', r, { pos: s.pos.clone() }); } }
     for (const lane of t.traffic) {
       if (Math.abs(wrapDelta(r.s - lane.i * t.D, t.length)) > 12) continue;
       for (let k = 0; k < lane.n; k++) { t.pointAt(lane.i, t.trafficCarX(lane, k, this.time), lane.y, tmp); this.sphereHit(r, tmp, lane.r, 0.36); }
@@ -3212,7 +3220,7 @@ class Race {
   }
 }
 
-return { HANDLING, Race };
+return { HANDLING, WATER, Race };
 })();
 const __m__src_sim_championship_js = (() => {
 const { POINTS } = __m__src_config_js;
@@ -5699,13 +5707,17 @@ class Audio {
     const ns = c.createBufferSource(); ns.buffer = this.noiseBuf; ns.loop = true; ns.start();
     this.roarF = c.createBiquadFilter(); this.roarF.type = 'lowpass'; this.roarF.frequency.value = 400; this.roarG = c.createGain(); this.roarG.gain.value = 0; ns.connect(this.roarF); this.roarF.connect(this.roarG); this.roarG.connect(this.eng);
     this.rushF = c.createBiquadFilter(); this.rushF.type = 'bandpass'; this.rushF.Q.value = 0.7; this.rushG = c.createGain(); this.rushG.gain.value = 0; ns.connect(this.rushF); this.rushF.connect(this.rushG); this.rushG.connect(this.eng);
+    // V21: the roar of falling water near Eden Prime's falls (silent elsewhere: falls(0))
+    this.fallsF = c.createBiquadFilter(); this.fallsF.type = 'lowpass'; this.fallsF.Q.value = 0.6; this.fallsF.frequency.value = 500; this.fallsG = c.createGain(); this.fallsG.gain.value = 0; ns.connect(this.fallsF); this.fallsF.connect(this.fallsG); this.fallsG.connect(this.sfx);
     // V20: the roar of the wind in Cryost's gusts (silent elsewhere: wind(0))
     this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.Q.value = 1.1; this.windF.frequency.value = 300; this.windG = c.createGain(); this.windG.gain.value = 0; ns.connect(this.windF); this.windF.connect(this.windG); this.windG.connect(this.sfx);
   }
+  falls(k) { if (!this.ctx || !this.fallsG) return; const t = this.ctx.currentTime; this.fallsG.gain.setTargetAtTime(this.muted ? 0 : 0.34 * k * k, t, 0.2); this.fallsF.frequency.setTargetAtTime(380 + 1500 * k, t, 0.25); } // V21
   wind(k) { if (!this.ctx || !this.windG) return; const t = this.ctx.currentTime; this.windG.gain.setTargetAtTime(this.muted ? 0 : 0.22 * k, t, 0.12); this.windF.frequency.setTargetAtTime(280 + 900 * k, t, 0.15); }
   engine(speedFrac, throttle, boost, active, hull01 = 1) {
     if (!this.ctx) return; const t = this.ctx.currentTime, on = active && !this.muted ? 1 : 0;
     if (!on && this.windG) this.windG.gain.setTargetAtTime(0, t, 0.1); // V20: no wind roar without a race running
+    if (!on && this.fallsG) this.fallsG.gain.setTargetAtTime(0, t, 0.1); // V21: nor the falls' roar
     const stutter = hull01 < 0.3 && Math.random() < 0.15 ? 0.25 : 1;
     this.eng.gain.setTargetAtTime(on * stutter, t, 0.03);
     this.sub.frequency.setTargetAtTime(36 + speedFrac * 22, t, 0.1); this.subG.gain.setTargetAtTime(0.32 + throttle * 0.18 + (boost ? 0.15 : 0), t, 0.1);
@@ -5754,6 +5766,8 @@ class Audio {
       case 'scrape': this.noise(0.16, 2600 + Math.random() * 1500, 0.07 * Math.max(0.4, k), 'bandpass', 0, 0.7, null, 4); break;
       case 'explode': this.noise(1.6, 2200, 0.55 * k, 'lowpass', 0, 0.06); this.tone(62, 1.3, 'sine', 0.6 * k, 0.4); this.tone(140, 0.4, 'triangle', 0.25 * k, 0.3);
         for (let i = 0; i < 6; i++) this.noise(0.06, 3000, 0.1 * k, 'highpass', 0.15 + Math.random() * 0.8); if (k > 0.4) this.duck(0.35, 0.6); break;
+      // V21: flying through Eden Prime's curtain of falling water: a hiss of spray over a heavy slap
+      case 'splash': this.noise(0.9, 2600, 0.42, 'highpass', 0, 0.35); this.noise(0.35, 420, 0.5, 'lowpass', 0, 0.6); this.tone(70, 0.3, 'sine', 0.3, 0.5); this.duck(0.4, 0.3); break;
       // V20: artillery, guns and crashing ships on Frontline: a deep thump with a rolling tail, softer and duller the further off it is
       case 'boom': this.noise(1.4 + k, 260 + 500 * k, 0.32 * k, 'lowpass', 0, 0.3); this.tone(48, 1.1 + k * 0.6, 'sine', 0.42 * k, 0.45); if (k > 0.5) this.noise(0.25, 1800, 0.12 * k, 'lowpass', 0, 0.2); break;
       case 'boost': this.noise(0.7, 260, 0.28, 'bandpass', 0, 9, null, 1.2); this.tone(70, 0.6, 'sine', 0.25, 1.6); break;
@@ -8127,8 +8141,29 @@ const rnd = s => (Math.random() * 2 - 1) * s;
 
 class RaceFX {
   constructor(game) { this.g = game; this.flashes = []; this.splitT = 0; this.wwT = 0; this.boltBeep = 0; this.tunnelT = 0; this.hullWarnT = 0; }
-  reset(course, race) { this.course = course; this.race = race; this.flashes.length = 0; this.splitT = 0; this.ghostDelta = null; }
+  reset(course, race) { this.course = course; this.race = race; this.flashes.length = 0; this.splitT = 0; this.ghostDelta = null; if (this.lens) { const L = this.lens; L.drops.length = 0; L.veil = 0; L.x.setTransform(1, 0, 0, 1, 0, 0); L.x.clearRect(0, 0, L.c.width, L.c.height); } }
   items() { return []; }
+  // V21: water on the lens: drops that bead, run down and dry off (a canvas over the 3D view, under the HUD)
+  lensWater(k) {
+    if (!this.lens) { const c = document.createElement('canvas'); c.id = 'lens'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:8'; const gl = document.getElementById('gl'); if (!gl || !gl.parentNode) return; gl.parentNode.insertBefore(c, gl.nextSibling); this.lens = { c, x: c.getContext('2d'), drops: [], veil: 0 }; }
+    const L = this.lens, w = L.c.clientWidth || 960, h = L.c.clientHeight || 540, n = Math.round(70 * k) + (Math.random() < 70 * k % 1 ? 1 : 0);
+    for (let j = 0; j < n; j++) L.drops.push({ x: Math.random() * w, y: Math.random() * h * 1.05 - h * 0.05, r: (2 + Math.random() ** 2.4 * 22) * Math.max(0.5, Math.min(1.4, w / 1200)), life: 1.6 + Math.random() * 1.8, age: 0, v: 0 });
+    if (L.drops.length > 260) L.drops.splice(0, L.drops.length - 260); L.veil = Math.min(0.5, L.veil + 0.45 * k);
+  }
+  lensFrame(dt) {
+    const L = this.lens; if (!L || (!L.drops.length && L.veil <= 0)) return;
+    const c = L.c, dpr = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
+    const x = L.x; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
+    if (L.veil > 0) { x.fillStyle = `rgba(225,235,240,${(L.veil * 0.5).toFixed(3)})`; x.fillRect(0, 0, w, h); L.veil = Math.max(0, L.veil - dt * 0.9); }
+    for (let j = L.drops.length - 1; j >= 0; j--) { const d = L.drops[j]; d.age += dt; if (d.age > d.life) { L.drops.splice(j, 1); continue; }
+      if (d.r > 9) { d.v = Math.min(d.v + dt * 260, 220); d.y += d.v * dt; } // big drops run down
+      const f = 1 - d.age / d.life, a = Math.min(1, f * 1.6);
+      const g = x.createRadialGradient(d.x - d.r * 0.3, d.y - d.r * 0.35, d.r * 0.1, d.x, d.y, d.r);
+      g.addColorStop(0, `rgba(255,255,255,${(0.34 * a).toFixed(3)})`); g.addColorStop(0.55, `rgba(190,205,215,${(0.1 * a).toFixed(3)})`); g.addColorStop(0.88, `rgba(20,30,40,${(0.22 * a).toFixed(3)})`); g.addColorStop(1, 'rgba(20,30,40,0)');
+      x.fillStyle = g; x.beginPath(); x.ellipse(d.x, d.y, d.r * 0.9, d.r, 0, 0, 6.283); x.fill();
+      if (d.v > 0) { x.strokeStyle = `rgba(210,222,230,${(0.12 * a).toFixed(3)})`; x.lineWidth = d.r * 0.5; x.beginPath(); x.moveTo(d.x, d.y - d.r); x.lineTo(d.x, d.y - d.r - Math.min(120, d.v * 0.4)); x.stroke(); } }
+    if (!L.drops.length && L.veil <= 0) x.clearRect(0, 0, w, h);
+  }
   flash(pos, col, range, ttl) { this.flashes.push({ pos: pos.clone(), col, range, ttl, max: ttl }); if (this.flashes.length > 6) this.flashes.shift(); }
   near(p) { return p ? Math.max(0, 1 - this.g.rig.cam.pos.dist(p) / 300) : 0; }
 
@@ -8169,6 +8204,8 @@ class RaceFX {
           else if (e.by === me && !att) { ui.message('Target stunned', 'good', 1); A.play('ionHit', 0.6); } break;
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } break;
         case 'shieldBlock': fx.burst(e.pos, 20, 25, 0.4, 0.3, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 6, 0.3, [0.6, 1.6, 2.8, 0.9]); break;
+        case 'splash': // V21: through Eden Prime's curtain of falling water (src/sim/race.js)
+          if (mine) { A.play('splash'); rig.addTrauma(0.4); rig.kick(0.35); rumble(0.55, 0.7, 320); this.lensWater(1); } else { const n = this.near(e.pos); if (n > 0.2) A.play('splash', n, e.pos); } break;
         case 'blast': // V20: an artillery shell or a falling wreck on Frontline caught this ship in its blast (src/sim/front.js)
           if (mine) { ui.message(e.kind === 'wreck' ? 'Hit by falling wreckage' : 'Artillery strike', 'warn', 1.1); A.play('explode', 0.7); rig.addTrauma(0.75); rig.kick(0.6); rumble(0.9, 0.8, 420); this.damageDir(e.pos, me); if (!rm) { g.gfx.post.flash = 0.18; g.gfx.post.flashCol = [1, 0.5, 0.2]; } } break;
         case 'laserHit': fx.sparks(e.pos, 60); if (mine) { ui.message('Laser gate', 'warn', 0.9); A.play('hit', 0.6); rig.addTrauma(0.5); rumble(0.7, 0.4, 250); } break;
@@ -8225,6 +8262,11 @@ class RaceFX {
       if (wk > 0.2 && !g.reduced) g.rig.trauma = Math.max(g.rig.trauma, Math.min(0.65, 0.2 + 0.45 * wk * wk + Math.min(0.15, dw * 0.004)));
       if (wk > 0.35 && (this.windRum = (this.windRum || 0) - dt) <= 0) { this.windRum = 0.3; if (g.settings.rumble === 'on') g.input.rumble(0.12 + 0.3 * wk, 0.25 * wk, 260); }
       if (g.audio.wind) g.audio.wind(g.state === 'race' ? wk : 0); }
+    // V21: the roar of falling water near Eden Prime's falls, louder the closer; their spray beads on the lens up close
+    { const fk = this.course.roar && !sc.attract && g.state === 'race' ? this.course.roar(g.rig.cam.pos) : 0;
+      if (fk || this.fallsK) { if (g.audio.falls) g.audio.falls(fk); this.fallsK = fk; }
+      if (fk > 0.72 && Math.random() < dt * 14 * (fk - 0.72)) this.lensWater(0.06); }
+    this.lensFrame(dt);
     // V20: what the course itself sets off (Frontline's guns, shells, crashing ships): heard, and felt when close, by distance
     if (this.course.sfx && this.course.sfx.length) { const cp = g.rig.cam.pos;
       for (const s of this.course.sfx) { const d = cp.dist(s.pos), far = s.kind === 'crash' ? 9000 : s.kind === 'far' ? 7000 : s.kind === 'boom' ? 3500 : 600, n = Math.max(0, 1 - d / far) * s.k;
@@ -17186,18 +17228,27 @@ const FALL_FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
+/* V21: falling water. The pattern rides with the water: tau, the seconds a parcel has been falling (sqrt(2 d / g) after d
+   metres), less the clock, so it accelerates down the fall and its streaks lengthen as they speed up, with no smearing.
+   Glassy and green near the lip, aerated and white within the first tens of metres, breaking into clumps and spray on a
+   long fall; frayed edges; lit through from behind. vM: across (0..1), metres fallen, -, thickness; vC: opacity, width,
+   -, edge fade. */
 void main(){
   vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) < 0.) n0 = -n0;
-  float u = vM.x, down = vM.y, sp = vM.z, thick = vM.w, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
-  vec3 q = vec3(u*vC.g*.18, down*.022 - uTime*sp*.022, .37), q2 = vec3(u*vC.g*.6, down*.08 - uTime*sp*.08, .73);
-  float a1 = texture(uNoise, q).r, a2 = texture(uNoise, q2).g, a3 = texture(uNoise, q*vec3(2.1, 3.3, 1.) + .5).b;
-  float streak = mix(.6, smoothstep(.25, .8, a1*.6 + a2*.55*k), .8), core = thick*(1. - smoothstep(.0, .6, down/45.));
-  float edge = smoothstep(0., .3, vC.a + (a3 - .5)*.45), alpha = clamp((.55 + .45*streak)*edge, 0., 1.)*vC.r; /* colour r: the sheet's opacity (a thin curtain is mostly spray) */
+  float across = vM.x, down = max(vM.y, 0.), thick = vM.w, x = across*vC.g, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
+  float tau = sqrt(2.*down/9.8), ph = tau - uTime;
+  float s1 = texture(uNoise, vec3(x*.11, ph*.85, .37)).r, s2 = texture(uNoise, vec3(x*.37, ph*2.6, .73)).g, s3 = texture(uNoise, vec3(x*.045, ph*.33, .11)).b;
+  float streak = smoothstep(.28, .78, s1*.55 + s2*.5*k);
+  float aer = smoothstep(1.5, 32., down), brk = smoothstep(50., 230., down);
+  float clumps = smoothstep(.33 + .3*brk, .62 + .22*brk, s3*.6 + s1*.4);
+  float edge = smoothstep(0., .3, vC.a + (texture(uNoise, vec3(x*.08, ph*.5, .5)).b - .5)*.5);
+  float alpha = clamp((.5 + .5*streak)*mix(1., clumps, .5 + .4*brk)*edge, 0., 1.)*vC.r;
   vec3 L = uSunDir, skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
-  float lit = .3 + .4*max(dot(n0, L), 0.) + .35*pow(max(dot(-v, L), 0.), 3.); /* light through the spray from behind */
-  vec3 foamC = vec3(.93, .96, 1.)*(skyI*1.25 + uSunCol*lit*.5);
-  vec3 glassy = vec3(.3, .46, .45)*(skyI + uSunCol*.15) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.3;
-  vec3 col = mix(glassy, foamC, clamp(.35 + streak*.75 - core*.35, 0., 1.));
+  float back = pow(max(dot(-v, L), 0.), 4.), lit = .34 + .36*max(dot(n0, L), 0.) + .5*back;
+  vec3 white = vec3(.93, .96, 1.)*(skyI*1.22 + uSunCol*lit*.55);
+  vec3 glass = vec3(.15, .3, .29)*(skyI*.9 + uSunCol*.12) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.35;
+  vec3 col = mix(glass, white, clamp(aer*.78 + streak*.45 - thick*(1. - aer)*.3, 0., 1.));
+  col += uSunCol*.3*pow(max(dot(reflect(-L, n0), v), 0.), 48.)*(1. - aer)*streak;
   col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
 
 // ---------------------------------------------------------------- the city's stone
@@ -18191,13 +18242,18 @@ function buildEden(gfx, t) {
 
   // ---------------------------------------------------------------- per frame: mist and spray at the falls, the curtain
   // bursting round ships that fly through it, pollen and petals in the air, the tunnel's lamps
-  const fr = new Frustum(); let sprayT = 0;
+  // V21: how loud the falling water is at a point (0..1): the Great Falls' column from its lip to its pool (heard far), the
+  // curtain over the course from the arch to the ground (heard close)
+  const segD = (p, a, b) => { const ab = b.clone().sub(a), u = clamp(p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lenSq()), 0, 1); return p.dist(a.clone().addScaled(ab, u)); };
+  const curtainA = W.archAt ? W.archAt.top.clone() : null, curtainB = W.archAt ? v3(W.archAt.top.x, hAt(W.archAt.top.x, W.archAt.top.z), W.archAt.top.z) : null;
+  const roar = p => { let k = 0; if (W.fallTop && W.fallBase) k = Math.max(k, 1 - segD(p, W.fallTop, W.fallBase) / 900); if (curtainA) k = Math.max(k, 1 - segD(p, curtainA, curtainB) / 380); return clamp(k, 0, 1); };
+  const fr = new Frustum(); let sprayT = 0, dropT = 0;
   const motes = []; for (let k = 0; k < 140; k++) motes.push({ o: v3((R() - 0.5) * 150, (R() - 0.5) * 60, (R() - 0.5) * 150), ph: R() * 6.28, c: R() < 0.25 ? [1.5, 1.1, 1.3] : [1.4, 1.35, 0.9] });
-  const haze = []; { for (const m of mists) { const n = m.big ? 18 : Math.round(8 * m.s); for (let k = 0; k < n; k++) { const a = R() * 6.283, d = R() * (m.big ? 60 : 25), p = v3(m.p.x + Math.cos(a) * d, m.p.y + 4 + R() * (m.big ? 50 : 20), m.p.z + Math.sin(a) * d);
+  const haze = []; { for (const m of mists) { const n = m.big ? 24 : Math.round(8 * m.s); /* V21: a heavier cloud of mist at the Great Falls' foot */ for (let k = 0; k < n; k++) { const a = R() * 6.283, d = R() * (m.big ? 60 : 25), p = v3(m.p.x + Math.cos(a) * d, m.p.y + 4 + R() * (m.big ? 50 : 20), m.p.z + Math.sin(a) * d);
       if (okS(p, 6, 0)) haze.push({ p, s: (m.big ? 34 : 18) + R() * (m.big ? 40 : 16), rot: R() * 9, sd: [R() * 9, R() * 9, R()], k: m.big ? 0.26 : 0.2 }); } }
     for (let k = 0; k < 90; k++) { const x = minX - 1300 + R() * (maxX - minX + 2600), z = minZ - 1300 + R() * (maxZ - minZ + 2600), wa = waterAt(x, z); if (wa.d > 60) continue; const p = v3(x, wa.y + 8 + R() * 30, z), s = 90 + R() * 120; if (okS(p, s * 0.3, 0)) haze.push({ p, s, rot: R() * 9, sd: [R() * 9, R() * 9, R()], k: 0.12 }); } }
   release(ch, water, falls, rocks);
-  return { items, env, notice,
+  return { items, env, notice, roar, W, // V21: the falls heard (racefx.js); the world for the tests
     cull(cam) { fr.set(cam, gfx); flora.cull(fr); works.cull(fr); },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     // in the tunnel the lining's light falls on the ship and the walls round it
@@ -18210,9 +18266,14 @@ function buildEden(gfx, t) {
           fx.bbHaze.add(m.p.x, m.p.y, m.p.z, m.s, 0.62, 0.68, 0.74, a, m.rot + time * 0.03, m.sd[0], m.sd[1], m.sd[2]); } }
       for (const s of motes) { const p = v3(c.x + ((s.o.x + time * 1.6 + 75) % 150 + 150) % 150 - 75, c.y + s.o.y + Math.sin(time * 0.8 + s.ph) * 2, c.z + ((s.o.z + time * 1.1 + 75) % 150 + 150) % 150 - 75);
         fx.bbAdd.add(p.x, p.y, p.z, 0.28, s.c[0], s.c[1], s.c[2], 0.45 + 0.4 * Math.sin(time * 2.4 + s.ph)); }
-      if ((sprayT -= dt) < 0) { sprayT = 0.06; for (const m of mists) { const d = m.p.dist(c); if (d > 2200) continue; const k = m.big ? 4 : 2;
+      if ((sprayT -= dt) < 0) { sprayT = 0.06; for (const m of mists) { const d = m.p.dist(c); if (d > 2200) continue; const k = m.big ? 5 : 2;
           for (let n = 0; n < k; n++) fx.spawn(m.p.x + (Math.random() - 0.5) * 30 * m.s, m.p.y + 2, m.p.z + (Math.random() - 0.5) * 30 * m.s, (Math.random() - 0.5) * 10, 9 + Math.random() * 12, (Math.random() - 0.5) * 10, 2.6, 7 * m.s + 2, 34 * m.s + 6, 0.82, 0.86, 0.9, 0.32, false, 0.35); } }
       for (const l of tunLit) if (l.dist(c) < 700) fx.bbAdd.add(l.x, l.y, l.z, 3, 1.2, 1.1, 0.95, 0.6);
+      // V21: strings of water falling from the arch's lip through the corridor, and spray off them, when the camera is near
+      if (curtainA && c.dist(curtainA) < 420 && (dropT -= dt) <= 0) { dropT = 0.03; const A = W.archAt, i = A.i, w = t.w[i];
+        for (let n = 0; n < 6; n++) { const x = (Math.random() - 0.5) * (2 * w + 26), p = P(t, i, x, t.h[i] + 3.5 - Math.random() * 3), vy = -(9 + Math.random() * 12);
+          fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 1.5, vy, (Math.random() - 0.5) * 1.5, 1.4 + Math.random() * 1.2, 0.35, 0.8, 0.86, 0.9, 0.95, 0.5, false, 0.05); }
+        for (let n = 0; n < 2; n++) { const p = P(t, i, (Math.random() - 0.5) * 2 * w, -t.h[i] + Math.random() * 4); fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 2.2, 3, 11, 0.86, 0.9, 0.94, 0.22, false, 0.5); } }
       if (race) for (const sf of softFx) { const s = sf.s; for (const r of race.racers) { if (r.wrecked || Math.abs(t.deltaS(r.s, s.i * t.D)) > 4) continue; const key = r.id * 1000 + (r.lap || 0); if (sf.done.has(key)) continue; sf.done.add(key);
         const p = r.ship.pos, vv = r.ship.vel; if (p.dist(c) > 500) continue; for (let k = 0; k < 40; k++) fx.spawn(p.x, p.y, p.z, vv.x * 0.2 + (Math.random() - 0.5) * 34, vv.y * 0.2 + (Math.random() - 0.5) * 22, vv.z * 0.2 + (Math.random() - 0.5) * 34, 1.6, 1.2, 4, 0.85, 0.9, 0.95, 0.55, false, 0.5); } }
     } };

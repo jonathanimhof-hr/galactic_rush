@@ -12108,11 +12108,11 @@ function buildPelagos(gfx, t, o = {}) {
     for (let k = 0; k < 10; k++) { const lp = new Vec3(-W / 2 + (k + 0.5) * W / 10, -3.4 - 1.2, 0).applyQuat(q).add(v3(p.x, y, p.z)); bigLit.at(lp.x, lp.y, lp.z, q).box(4, 0.3, 1.5, [1, 0.85, 0.6, 1]); beamCone(beams, lp.clone().add(v3(0, -0.3, 0)), v3(0, -1, 0), 26, 7, [1, 0.85, 0.6]); }
     return { p: v3(p.x, y, p.z) }; })();
   // the narrows: twin platforms either side and a deck over the corridor, carried by the two columns that stand in it
-  // (V21: in the race only the narrows' own columns carry it. Since V12 a leg of the return straight's pipe rack is a column
-  // too, and with it this deck stretched to 2.1 km, out over the sea and through the first loop's entry and exit, where the
-  // course flew through it. The Battle Royale arena, which collides with this deck where it is drawn, keeps it as it was.)
+  // (V21: only the narrows' own columns carry it. Since V12 a leg of the return straight's pipe rack is a column too, and
+  // with it this deck stretched to 2.1 km, out over the sea and through the first loop's entry and exit, where the course
+  // flew through it. The Battle Royale arena collides with what the race draws, so there the deck is the narrows' too.)
   const narrowsIds = new Set(at('narrows'));
-  const narrowsDeck = (() => { const cols = t.obstacles.filter(o => o.type === 'vbeam' && (arenaMode || narrowsIds.has(o.i))), i = cols.length ? cols[0].i : at('narrows')[20], p = cols.length ? cols.reduce((a, o) => a.add(t.pos[o.i]), v3(0, 0, 0)).scale(1 / cols.length) : t.pos[i];
+  const narrowsDeck = (() => { const cols = t.obstacles.filter(o => o.type === 'vbeam' && narrowsIds.has(o.i)), i = cols.length ? cols[0].i : at('narrows')[20], p = cols.length ? cols.reduce((a, o) => a.add(t.pos[o.i]), v3(0, 0, 0)).scale(1 / cols.length) : t.pos[i];
     const L = cols.length > 1 ? t.pos[cols[0].i].dist(t.pos[cols[cols.length - 1].i]) + 70 : 120, y = Math.max(...cols.map(o => t.pos[o.i].y + t.h[o.i])) + 14, a = heading(i), q = QY(a), W = 2 * t.w[i] + 50, g = stCh.get(i, 'stl'), X = (lx, ly, lz) => new Vec3(lx, ly, lz).applyQuat(q).add(v3(p.x, y, p.z));
     g.mat(0.55, 0.6, 1, 0).at(p.x, y, p.z, q).bbox(W, 6, L, 0.8, STEEL[3]); g.at(p.x, y + 7, p.z, q).bbox(W * 0.5, 8, L * 0.5, 0.5, PAINT[3]);
     for (const o of t.obstacles) if (o.type === 'vbeam') { const c = P(t, o.i, o.x, 0), topY = y - 3, botY = SEA - 10, gTop = c.y + t.h[o.i] + 4, gBot = c.y - t.h[o.i] - 4;

@@ -89,8 +89,9 @@ export const V16_TRACKS = [
       { const i = S('valley', 4, 0.45); lintel(t, i, 0.5 * H(i), 2.6, 'rockarch'); }
       // ---- the gorge bridge: the lintels of its two gate towers over the deck
       for (const f of [0.1, 0.9]) { const i = I('bridge', f); lintel(t, i, 0.5 * H(i), 1.8, 'lintel'); }
-      // ---- the great falls: a curtain of spray across the course where the climb passes under the side fall (never solid)
-      { const i = S('falls', 1, 0.55); t.soft.push({ i, x0: -W(i), x1: W(i), y0: -H(i), y1: H(i), kind: 'spray' }); }
+      // ---- the great falls: the sheet of the second fall across the course, 16 m before the tunnel's mouth (never solid;
+      //      V22: a real waterfall from the cliff top over the mouth, its water crossing the corridor here: eden.js)
+      { const i = t.wrapIdx(I('tunnel', 0) - 4); t.soft.push({ i, x0: -W(i), x1: W(i), y0: -H(i), y1: H(i), kind: 'spray' }); }
       // ---- the tunnel: three arched ribs across the bore, low, high, low
       for (const [f, y] of [[0.22, -0.4], [0.5, 0.4], [0.78, -0.4]]) { const i = I('tunnel', f); lintel(t, i, y * H(i), 2.2, 'rib'); }
       // ---- the highlands: three standing stones on the meadow

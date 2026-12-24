@@ -1,7 +1,7 @@
 // GALACTIC RUSH V7 — markup for the garage (ship, upgrades, paint shop, inventory, cosmetic shop), the career screen,
 // reward panels and championship screens. Pure functions of the data they are given; garage.js owns the state.
 import { SHIPS, STAT_BARS, CHAMPIONSHIP } from './config.js';
-import { TRACK_DEFS } from './sim/tracks.js';
+import { TRACK_DEFS, courseLabel } from './sim/tracks.js';
 import { UPGRADES, DIFF_ORDER, CHAMPIONSHIP_REWARDS, lapMult } from './progress/economy.js';
 import { RARITIES, CATEGORIES, SWATCHES, ITEM, PREMIUM_LABEL } from './progress/catalog.js';
 import { STAT_ROWS } from './progress/upgrades.js';
@@ -13,7 +13,7 @@ const n0 = n => Math.round(n).toLocaleString('en-US');
 const num = v => (typeof v === 'number' && !Number.isInteger(v) ? v.toFixed(Math.abs(v) < 10 ? 2 : 1) : typeof v === 'number' ? n0(v) : String(v)); // stat values keep their decimals
 export const DIFF_LABEL = { rookie: 'Rookie', pro: 'Pro', ace: 'Ace', elite: 'Elite', master: 'Master', legend: 'Legend' };
 const RAR = Object.fromEntries(RARITIES.map(r => [r.id, r]));
-const trackName = id => (TRACK_DEFS.find(d => d.id === id) || { name: id }).name;
+const trackName = id => { const d = TRACK_DEFS.find(e => e.id === id); return d ? courseLabel(d) : id; };
 const g = (arg, label, o = {}) => `<button class="${o.cls || 'btn sm'}" data-act="g" data-arg="${esc(arg)}"${o.pressed != null ? ` aria-pressed="${o.pressed}"` : ''}${o.disabled ? ' disabled' : ''}${o.title ? ` title="${esc(o.title)}"` : ''}${o.label ? ` aria-label="${esc(o.label)}"` : ''}>${label}</button>`;
 const gseg = (opts, cur, cls = '') => `<div class="seg ${cls}" role="group">${opts.map(([arg, l, v]) => `<button data-act="g" data-arg="${esc(arg)}" aria-pressed="${v === cur}">${l}</button>`).join('')}</div>`;
 
@@ -214,7 +214,7 @@ export function champHubHTML(v) {
 export function careerHTML(c) {
   const S = c.stats, pct = (a, b) => b ? Math.round(a / b * 100) : 0;
   const modeRows = [['quick', 'Quick race'], ['champ', 'Championship races'], ['trial', 'Time trial']].map(([k, l]) => { const m = S.byMode[k]; return `<tr><td>${l}</td><td class="n">${m.races}</td><td class="n">${k === 'trial' ? '—' : m.wins}</td><td class="n">${k === 'trial' ? '—' : m.podiums}</td><td class="n">${fmtCR(m.credits)}</td></tr>`; }).join('');
-  const trackRows = TRACK_DEFS.map(d => { const t = S.byTrack[d.id]; return `<tr><td>${esc(d.name)}</td><td class="n">${t.races}</td><td class="n">${t.wins}</td><td class="n">${t.podiums}</td><td class="n">${t.best ? 'P' + t.best : '—'}</td><td class="n">${fmtCR(t.credits)}</td></tr>`; }).join('');
+  const trackRows = TRACK_DEFS.map(d => { const t = S.byTrack[d.id]; return `<tr><td>${esc(courseLabel(d))}</td><td class="n">${t.races}</td><td class="n">${t.wins}</td><td class="n">${t.podiums}</td><td class="n">${t.best ? 'P' + t.best : '—'}</td><td class="n">${fmtCR(t.credits)}</td></tr>`; }).join('');
   const ch = c.champs, hist = c.history.slice(-8).reverse().map(h => `<tr><td>${esc(trackName(h.track))}</td><td>${h.mode === 'trial' ? 'Trial' : h.mode === 'champ' ? 'Champ' : 'Quick'}${h.diff ? ' · ' + DIFF_LABEL[h.diff] : ''}</td><td class="n">${h.laps}</td><td class="n">${h.mode === 'trial' ? '—' : 'P' + h.place}</td><td class="n">+${n0(h.credits)}${h.tokens ? ` · +${h.tokens} ST` : ''}</td></tr>`).join('') || '<tr><td colspan="5">No races yet.</td></tr>';
   const runs = ch.runs.slice(-6).reverse().map(r => `<tr><td>${DIFF_LABEL[r.diff]}</td><td>${r.status === 'completed' ? 'Completed' : 'Abandoned'}</td><td class="n">${r.standing ? 'P' + r.standing : '—'}</td><td class="n">${fmtCR(r.credits.total)}</td></tr>`).join('') || '<tr><td colspan="4">No championships finished yet.</td></tr>';
   return `<div class="col center" style="width:min(1000px,100%)"><div class="row between"><h3>Career</h3>${walletHTML(c.wallet)}</div><h2>Pilot record</h2>

@@ -134,22 +134,22 @@ export const capitalClasses = () => Object.keys(CLASSES);
 // Returns { items, full, lite, far, update(gfx, cam, time, fx) }: three levels cross-faded by projected size,
 // animated turret heads (or cranes) on the full level, an exhaust glow on every nozzle.
 export function capitalShip(gfx, kind, base, opt = {}) {
-  const C = CLASSES[kind], br = C.len * 0.62, mk = l => ({ mesh: meshOf(gfx, kind, l), pos: base.pos, quat: base.quat, scale: 1, visible: l === 0, br, rim: opt.rim, prog: 'pbrFade', fade: 1 });
+  const C = CLASSES[kind], sc = opt.scale || 1, br = C.len * 0.62 * sc, mk = l => ({ mesh: meshOf(gfx, kind, l), pos: base.pos, quat: base.quat, scale: sc, visible: l === 0, br, rim: opt.rim, prog: 'pbrFade', fade: 1 }); // V22: opt.scale (Halo of Vashti's flagship)
   const full = mk(0), lite = mk(1), far = mk(2), T = C.turrets, tm = gfx.mesh(C.head(), T.length), heads = { mesh: tm, visible: false, prog: 'pbrFade', fade: 1 };
   const m = mat4.create(), tq = new Quat(), tp = new Vec3(), ev = new Vec3(), q2 = new Quat(), M = mat4.create(), S = [1, 1, 1];
   return { items: [full, lite, far, heads], full, lite, far, kind, update(gfx, cam, time, fx) {
-    const px = projPx(gfx, cam, base.pos, C.len), [[a0, a1], [b0, b1]] = C.px, fa = Math.min(1, Math.max(0, (px - a0) / (a1 - a0))), fb = Math.min(1, Math.max(0, (px - b0) / (b1 - b0)));
+    const px = projPx(gfx, cam, base.pos, C.len * sc), [[a0, a1], [b0, b1]] = C.px, fa = Math.min(1, Math.max(0, (px - a0) / (a1 - a0))), fb = Math.min(1, Math.max(0, (px - b0) / (b1 - b0)));
     if (fa > 0) { full.visible = true; full.fade = fa; full.fadeInv = false; lite.visible = fa < 1; lite.fade = fa; lite.fadeInv = true; far.visible = false; }
     else { full.visible = false; lite.visible = fb > 0; lite.fade = fb; lite.fadeInv = false; far.visible = fb < 1; far.fade = fb; far.fadeInv = true; }
     heads.visible = full.visible; heads.fade = full.fade;
     if (heads.visible) { // turrets sweep slowly within their arcs and track together in bursts; cranes swing a few degrees
-      mat4.compose(M, base.pos, base.quat, 1, 1, 1);
+      mat4.compose(M, base.pos, base.quat, sc, sc, sc);
       T.forEach(([x, y, z, side, ring], i) => { const ph = i * 1.7 + (kind.length * 0.9), sweep = Math.sin(time * 0.11 + ph) * 0.9 + Math.sin(time * 0.37 + ph * 2.3) * 0.25;
         if (C.crane) q2.setAxisAngle(0, 1, 0, side * (0.25 + 0.2 * Math.sin(time * 0.06 + ph)));
         else if (ring !== undefined) { q2.setAxisAngle(0, 0, 1, ring - Math.PI / 2); tq.setAxisAngle(1, 0, 0, -0.25 + sweep * 0.25); q2.multiply(tq); }
         else { q2.setAxisAngle(0, 1, 0, (side || 1) * 0.35 + sweep * 0.8); tq.setAxisAngle(1, 0, 0, -0.08 - Math.max(0, Math.sin(time * 0.23 + ph)) * 0.25); q2.multiply(tq); }
         mat4.compose(m, tp.set(x, y + (C.crane || ring !== undefined ? 0 : 2), z), q2, S[0], S[1], S[2]); mat4.multiply(m, M, m); gfx.setInstance(tm, i, m); });
       gfx.uploadInstances(tm, T.length); }
-    if (fx) for (const [x, y, r, z] of C.engines) { ev.set(x, y, z - 36).applyQuat(base.quat).add(base.pos); fx.bbAdd.add(ev.x, ev.y, ev.z, r * 2.4, 0.4, 0.75, 1.8, 0.55); }
+    if (fx) for (const [x, y, r, z] of C.engines) { ev.set(x * sc, y * sc, (z - 36) * sc).applyQuat(base.quat).add(base.pos); fx.bbAdd.add(ev.x, ev.y, ev.z, r * 2.4 * sc, 0.4, 0.75, 1.8, 0.55); }
   } };
 }

@@ -13,6 +13,7 @@ import { buildCryost } from './cryost.js';
 import { buildSkyreach } from './skyreach.js';
 import { buildAscension } from './ascension.js';
 import { buildFrontline } from './frontline.js';
+import { buildVashti } from './vashti.js';
 registerCourse('trench', buildTrench);
 registerCourse('asteroids', buildBelt);
 registerCourse('city', buildCity);
@@ -26,3 +27,4 @@ registerCourse('ice', buildCryost); // V17
 registerCourse('sky', buildSkyreach); // V18
 registerCourse('lift', buildAscension); // V19
 registerCourse('front', buildFrontline); // V20
+registerCourse('vashti', buildVashti); // V22: Halo of Vashti's new route

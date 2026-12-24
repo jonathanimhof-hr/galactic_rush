@@ -16,6 +16,7 @@ import { Geo } from '../geo.js';
 import { P, v3 } from './common.js';
 import { icosphere } from './v10kit.js';
 import { shellAt, wreckAt, dropAt, FRONT } from '../../sim/front.js';
+import { buildFrontAir } from './frontair.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };
@@ -57,7 +58,7 @@ export function buildFrontBattle(gfx, t, W, items) {
 
   // ---------------------------------------------------------------- beams (one unit cylinder, stretched per frame)
   const beamG = new Geo(); beamG.at(0, 0, 0.5).cyl(1, 1, 1, 8, [1, 1, 1, 1], false); const beamMesh = gfx.mesh(beamG.build());
-  const beams = []; for (let k = 0; k < 14; k++) { const it = { mesh: beamMesh, prog: 'unlit', blend: 'add', intensity: 6, color: [1, 1, 1, 1], opacity: 1, pos: new Vec3(), quat: new Quat(), sx: 1, sy: 1, sz: 1, visible: false, layer: 3, tag: 'beams' }; items.push(it); beams.push(it); }
+  const beams = []; for (let k = 0; k < 34; k++) { const it = { mesh: beamMesh, prog: 'unlit', blend: 'add', intensity: 6, color: [1, 1, 1, 1], opacity: 1, pos: new Vec3(), quat: new Quat(), sx: 1, sy: 1, sz: 1, visible: false, layer: 3, tag: 'beams' }; items.push(it); beams.push(it); }
   let beamN = 0; const beam = (a, b, r, col, op = 1) => { const it = beams[beamN++]; if (!it) return; const d = tmp.subVectors(b, a); it.pos.copy(a); toward(d, it.quat); it.sx = it.sy = r; it.sz = d.len(); it.color = col; it.opacity = op; it.visible = true; };
 
   // ---------------------------------------------------------------- fireballs (a pool of spheres drawn with c20fire)
@@ -137,6 +138,9 @@ export function buildFrontBattle(gfx, t, W, items) {
   walkerG.M = [0, 0.3, 1, 0]; walkerG.at(0, 2.3, 0.92).box(0.6, 0.15, 0.05, [1, 0.2, 0.08, 6]); const walkerMesh = gfx.mesh(walkerG.build());
   const troops = []; for (const tr of W.troops) for (let k = 0; k < 6; k++) { const it = { mesh: walkerMesh, prog: 'pbr', pos: tr.c.clone(), quat: new Quat(), scale: 1, visible: true, cast: true, tag: 'troops', br: 3 }; items.push(it); troops.push({ tr, k, it, a: tr.out + (R() - 0.5) * 1.4, sp: 1.2 + R() * 0.8, off: R() * 40 }); } // marching away from the course, never into it
 
+  // V22: the laser bolts, the strafing runs, the crashing fighters and the air war round the course (frontair.js)
+  const air = buildFrontAir(gfx, t, W, items, { frame, frameQ, toward, beam, fireball, R });
+
   // ---------------------------------------------------------------- per frame
   let flakT = 0, fireT = 0, emberT = 0, lastBoom = -1, lastFall = -1;
   const FALL_PERIOD = 75, SITES = [0, 1, 2].map(k => { const a = 2.2 + k * 2.1, d = 9000 + k * 1200; return v3(cx + Math.cos(a) * d, 0, cz + Math.sin(a) * d); });
@@ -194,12 +198,12 @@ export function buildFrontBattle(gfx, t, W, items) {
       // ---- the invasion zone's hazards, where the simulation has them
       for (const s of shells) { const st = shellAt(s.o, rt), o = s.o, inRace = race && race.state === 'racing';
         s.it.visible = inRace && st.state === 1; if (s.it.visible) { const pulse = 0.5 + 0.5 * Math.sin(rt * (8 + st.k * 22)); s.it.intensity = 2 + 5 * st.k * pulse; s.it.scale = o.r * (1.2 - 0.2 * st.k);
-          if (st.k > 0.35) { const c = frame(o.i, o.x, o.y, 0, new Vec3()); beam(c.clone().add(v3(0, 900, 0)), c, 0.25, [1, 0.1, 0.05, 1], 0.5 + 0.5 * st.k); }
-          if (st.k > 0.86 && fx) { const c = frame(o.i, o.x, o.y, 0, new Vec3()), k = (st.k - 0.86) / 0.14; fx.spawn(c.x, c.y + 260 * (1 - k), c.z, 0, -600, 0, 0.05, 1.2, 0.6, 4, 2.4, 1, 1, true, 0, 0.06); } }
+          if (st.k > 0.35 && o.strafe == null) { const c = frame(o.i, o.x, o.y, 0, new Vec3()); beam(c.clone().add(v3(0, 900, 0)), c, 0.25, [1, 0.1, 0.05, 1], 0.5 + 0.5 * st.k); } // V22: a strafing run's impacts come from the fighter (frontair.js)
+          if (st.k > 0.86 && fx && o.strafe == null) { const c = frame(o.i, o.x, o.y, 0, new Vec3()), k = (st.k - 0.86) / 0.14; fx.spawn(c.x, c.y + 260 * (1 - k), c.z, 0, -600, 0, 0.05, 1.2, 0.6, 4, 2.4, 1, 1, true, 0, 0.06); } }
         if (inRace && st.state === 2) { const c = frame(o.i, o.x, o.y, 0, new Vec3()); fireball(c, st.rad, st.k, 1.4);
           const cyc = Math.floor((rt + o.phase) / o.period); if (cyc !== s.lastCycle) { s.lastCycle = cyc; if (fx) { fx.explosion(c, null, 3); fx.burst(c, 14, 14, 3.5, 5, [0.13, 0.11, 0.09, 0.8], { add: false, drag: 0.8, s1: 16, vel: v3(0, 8, 0) }); } sfx.push({ kind: 'blast', pos: c.clone(), k: 1 }); } } }
       for (const w of wrecks) { const o = w.o, st = race && race.state === 'racing' ? wreckAt(t, o, rt) : { state: 0 };
-        if (st.state === 1) { frame(o.i, o.x, st.y, 0, w.it.pos); w.it.visible = true; w.it.quat.setAxisAngle(0.6, 0.48, 0.64, rt * 2.2 + o.i);
+        if (st.state === 1) { frame(o.i, o.x, st.y, 0, w.it.pos); w.it.visible = !(o.crash && st.y > t.h[o.i] + 9); /* V22: a crashing fighter's wreckage shows as it breaks up, before it reaches the corridor (frontair.js) */ w.it.quat.setAxisAngle(0.6, 0.48, 0.64, rt * 2.2 + o.i);
           if (fx && R() < 0.8) { fx.spawn(w.it.pos.x, w.it.pos.y + 2, w.it.pos.z, (R() - 0.5) * 3, 10, (R() - 0.5) * 3, 0.35, 3, 1, 3, 1.4, 0.4, 1, true); fx.spawn(w.it.pos.x, w.it.pos.y + 4, w.it.pos.z, 0, 12, 0, 2.5, 3, 10, 0.07, 0.065, 0.06, 0.6, false, 0.5); } }
         else w.it.visible = false;
         if (st.state === 2) { const c = frame(o.i, o.x, st.y, 0, new Vec3()); fireball(c, st.rad, st.k, 1.3); const cyc = Math.floor((rt + o.phase) / o.period); if (cyc !== w.last) { w.last = cyc; if (fx) fx.explosion(c, null, 2.5); sfx.push({ kind: 'blast', pos: c.clone(), k: 0.8 }); } } }
@@ -209,6 +213,7 @@ export function buildFrontBattle(gfx, t, W, items) {
         if (fx && st.state !== 0 && st.y < -t.h[o.i] + 14 && st.state !== 2 && R() < 0.5) { const g = frame(o.i, o.x + (R() - 0.5) * 20, -t.h[o.i], (R() - 0.5) * 30, new Vec3()); fx.spawn(g.x, g.y + 1, g.z, (R() - 0.5) * 20, 2, (R() - 0.5) * 20, 1.6, 3, 9, 0.3, 0.26, 0.2, 0.5, false, 1.2); } }
       for (const dr of drones) { const p = P(t, dr.lane.i, t.trafficCarX(dr.lane, dr.k, rt), dr.lane.y); dr.it.pos.copy(p); }
       for (const l of laserG) l.it.visible = !!race && race.laserActive(l.g, race.time);
+      air.update(dt, time, rt, fx, cam, race, sfx);
       for (const tr of troops) { const c = tr.tr.c, a = tr.a, u = ((time * tr.sp + tr.off) % 60); tr.it.pos.set(c.x + Math.cos(a) * (12 + u), 0, c.z + Math.sin(a) * (12 + u)); tr.it.pos.y = W.gridH(tr.it.pos.x, tr.it.pos.z); tr.it.quat.setAxisAngle(0, 1, 0, Math.atan2(Math.cos(a), Math.sin(a))); }
       void tq; void Z; void me; void UPQ;
     } };

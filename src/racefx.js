@@ -11,29 +11,8 @@ const rnd = s => (Math.random() * 2 - 1) * s;
 
 export class RaceFX {
   constructor(game) { this.g = game; this.flashes = []; this.splitT = 0; this.wwT = 0; this.boltBeep = 0; this.tunnelT = 0; this.hullWarnT = 0; }
-  reset(course, race) { this.course = course; this.race = race; this.flashes.length = 0; this.splitT = 0; this.ghostDelta = null; if (this.lens) { const L = this.lens; L.drops.length = 0; L.veil = 0; L.x.setTransform(1, 0, 0, 1, 0, 0); L.x.clearRect(0, 0, L.c.width, L.c.height); } }
+  reset(course, race) { this.course = course; this.race = race; this.flashes.length = 0; this.splitT = 0; this.ghostDelta = null; }
   items() { return []; }
-  // V21: water on the lens: drops that bead, run down and dry off (a canvas over the 3D view, under the HUD)
-  lensWater(k) {
-    if (!this.lens) { const c = document.createElement('canvas'); c.id = 'lens'; c.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;pointer-events:none;z-index:8'; const gl = document.getElementById('gl'); if (!gl || !gl.parentNode) return; gl.parentNode.insertBefore(c, gl.nextSibling); this.lens = { c, x: c.getContext('2d'), drops: [], veil: 0 }; }
-    const L = this.lens, w = L.c.clientWidth || 960, h = L.c.clientHeight || 540, n = Math.round(70 * k) + (Math.random() < 70 * k % 1 ? 1 : 0);
-    for (let j = 0; j < n; j++) L.drops.push({ x: Math.random() * w, y: Math.random() * h * 1.05 - h * 0.05, r: (2 + Math.random() ** 2.4 * 22) * Math.max(0.5, Math.min(1.4, w / 1200)), life: 1.6 + Math.random() * 1.8, age: 0, v: 0 });
-    if (L.drops.length > 260) L.drops.splice(0, L.drops.length - 260); L.veil = Math.min(0.5, L.veil + 0.45 * k);
-  }
-  lensFrame(dt) {
-    const L = this.lens; if (!L || (!L.drops.length && L.veil <= 0)) return;
-    const c = L.c, dpr = Math.min(2, window.devicePixelRatio || 1), w = c.clientWidth, h = c.clientHeight; if (c.width !== Math.round(w * dpr) || c.height !== Math.round(h * dpr)) { c.width = Math.round(w * dpr); c.height = Math.round(h * dpr); }
-    const x = L.x; x.setTransform(dpr, 0, 0, dpr, 0, 0); x.clearRect(0, 0, w, h);
-    if (L.veil > 0) { x.fillStyle = `rgba(225,235,240,${(L.veil * 0.5).toFixed(3)})`; x.fillRect(0, 0, w, h); L.veil = Math.max(0, L.veil - dt * 0.9); }
-    for (let j = L.drops.length - 1; j >= 0; j--) { const d = L.drops[j]; d.age += dt; if (d.age > d.life) { L.drops.splice(j, 1); continue; }
-      if (d.r > 9) { d.v = Math.min(d.v + dt * 260, 220); d.y += d.v * dt; } // big drops run down
-      const f = 1 - d.age / d.life, a = Math.min(1, f * 1.6);
-      const g = x.createRadialGradient(d.x - d.r * 0.3, d.y - d.r * 0.35, d.r * 0.1, d.x, d.y, d.r);
-      g.addColorStop(0, `rgba(255,255,255,${(0.34 * a).toFixed(3)})`); g.addColorStop(0.55, `rgba(190,205,215,${(0.1 * a).toFixed(3)})`); g.addColorStop(0.88, `rgba(20,30,40,${(0.22 * a).toFixed(3)})`); g.addColorStop(1, 'rgba(20,30,40,0)');
-      x.fillStyle = g; x.beginPath(); x.ellipse(d.x, d.y, d.r * 0.9, d.r, 0, 0, 6.283); x.fill();
-      if (d.v > 0) { x.strokeStyle = `rgba(210,222,230,${(0.12 * a).toFixed(3)})`; x.lineWidth = d.r * 0.5; x.beginPath(); x.moveTo(d.x, d.y - d.r); x.lineTo(d.x, d.y - d.r - Math.min(120, d.v * 0.4)); x.stroke(); } }
-    if (!L.drops.length && L.veil <= 0) x.clearRect(0, 0, w, h);
-  }
   flash(pos, col, range, ttl) { this.flashes.push({ pos: pos.clone(), col, range, ttl, max: ttl }); if (this.flashes.length > 6) this.flashes.shift(); }
   near(p) { return p ? Math.max(0, 1 - this.g.rig.cam.pos.dist(p) / 300) : 0; }
 
@@ -75,7 +54,7 @@ export class RaceFX {
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } break;
         case 'shieldBlock': fx.burst(e.pos, 20, 25, 0.4, 0.3, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 6, 0.3, [0.6, 1.6, 2.8, 0.9]); break;
         case 'splash': // V21: through Eden Prime's curtain of falling water (src/sim/race.js)
-          if (mine) { A.play('splash'); rig.addTrauma(0.4); rig.kick(0.35); rumble(0.55, 0.7, 320); this.lensWater(1); } else { const n = this.near(e.pos); if (n > 0.2) A.play('splash', n, e.pos); } break;
+          if (mine) { A.play('splash'); rig.addTrauma(0.4); rig.kick(0.35); rumble(0.55, 0.7, 320); } else { const n = this.near(e.pos); if (n > 0.2) A.play('splash', n, e.pos); } break;
         case 'blast': // V20: an artillery shell or a falling wreck on Frontline caught this ship in its blast (src/sim/front.js)
           if (mine) { ui.message(e.kind === 'wreck' ? 'Hit by falling wreckage' : 'Artillery strike', 'warn', 1.1); A.play('explode', 0.7); rig.addTrauma(0.75); rig.kick(0.6); rumble(0.9, 0.8, 420); this.damageDir(e.pos, me); if (!rm) { g.gfx.post.flash = 0.18; g.gfx.post.flashCol = [1, 0.5, 0.2]; } } break;
         case 'laserHit': fx.sparks(e.pos, 60); if (mine) { ui.message('Laser gate', 'warn', 0.9); A.play('hit', 0.6); rig.addTrauma(0.5); rumble(0.7, 0.4, 250); } break;
@@ -132,11 +111,9 @@ export class RaceFX {
       if (wk > 0.2 && !g.reduced) g.rig.trauma = Math.max(g.rig.trauma, Math.min(0.65, 0.2 + 0.45 * wk * wk + Math.min(0.15, dw * 0.004)));
       if (wk > 0.35 && (this.windRum = (this.windRum || 0) - dt) <= 0) { this.windRum = 0.3; if (g.settings.rumble === 'on') g.input.rumble(0.12 + 0.3 * wk, 0.25 * wk, 260); }
       if (g.audio.wind) g.audio.wind(g.state === 'race' ? wk : 0); }
-    // V21: the roar of falling water near Eden Prime's falls, louder the closer; their spray beads on the lens up close
+    // V21: the roar of falling water near Eden Prime's falls, louder the closer (V22: no more drops on the lens)
     { const fk = this.course.roar && !sc.attract && g.state === 'race' ? this.course.roar(g.rig.cam.pos) : 0;
-      if (fk || this.fallsK) { if (g.audio.falls) g.audio.falls(fk); this.fallsK = fk; }
-      if (fk > 0.72 && Math.random() < dt * 14 * (fk - 0.72)) this.lensWater(0.06); }
-    this.lensFrame(dt);
+      if (fk || this.fallsK) { if (g.audio.falls) g.audio.falls(fk); this.fallsK = fk; } }
     // V20: what the course itself sets off (Frontline's guns, shells, crashing ships): heard, and felt when close, by distance
     if (this.course.sfx && this.course.sfx.length) { const cp = g.rig.cam.pos;
       for (const s of this.course.sfx) { const d = cp.dist(s.pos), far = s.kind === 'crash' ? 9000 : s.kind === 'far' ? 7000 : s.kind === 'boom' ? 3500 : 600, n = Math.max(0, 1 - d / far) * s.k;

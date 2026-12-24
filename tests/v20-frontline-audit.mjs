@@ -33,7 +33,7 @@ try {
   const fake = () => new Proxy(function () {}, { get: (o, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : fake(), apply: () => fake() });
   globalThis.document = { createElement: () => ({ width: 256, height: 256, getContext: () => fake() }) };
   const { getTrack } = await import(pathToFileURL(join(ROOT, 'src/sim/tracks.js')));
-  const { dropAt: frontDrop, wreckAt: frontWreck } = await import(pathToFileURL(join(ROOT, 'src/sim/front.js')));
+  const { dropAt: frontDrop, wreckAt: frontWreck, boltAt: frontBolt } = await import(pathToFileURL(join(ROOT, 'src/sim/front.js')));
   const t = getTrack(COURSE);
   await import(pathToFileURL(join(TMP, 'src/render/courses/all.js')));
   const { buildCourse } = await import(pathToFileURL(join(TMP, 'src/render/courses/index.js')));
@@ -121,17 +121,17 @@ try {
     console.log(`dropship ${k}: ${n} samples of its drawn hull, the farthest ${worst.toFixed(2)} m outside its collision spheres; ${(ok / tot * 100).toFixed(1)} % of the spheres' outer surface has drawn hull within 1 m`);
     if (out) fails.push(`dropship ${k}: ${out} drawn samples more than 1 m outside its collision spheres`); if (ok < tot) fails.push(`dropship ${k}: ${tot - ok} points of its collision surface have no drawn hull within 1 m`); });
   // (b) a drone and a piece of wreckage against their spheres
-  const ball = (tag, r) => { const it = byTag(tag)[0]; if (!it) { fails.push(`no ${tag} drawn`); return; } let lo = 1e9, hi = 0; const pts = new Map();
+  const ball = (tag, r, item) => { const it = item || byTag(tag)[0]; if (!it) { fails.push(`no ${tag} drawn`); return; } let lo = 1e9, hi = 0; const pts = new Map();
     triSamples(it.mesh.geo, 0.4, (x, y, z) => { const d = Math.hypot(x, y, z); lo = Math.min(lo, d); hi = Math.max(hi, d); pts.set(`${Math.round(x / 0.5)},${Math.round(y / 0.5)},${Math.round(z / 0.5)}`, [x, y, z]); });
     let ok = 0; const M = 400; for (let j = 0; j < M; j++) { const yy = 1 - 2 * (j + 0.5) / M, rr = Math.sqrt(1 - yy * yy), th = j * 2.39996, x = Math.cos(th) * rr * r, y = yy * r, z = Math.sin(th) * rr * r; let f = false; const gx = Math.round(x / 0.5), gy = Math.round(y / 0.5), gz = Math.round(z / 0.5);
       for (let a = -2; a <= 2 && !f; a++) for (let b = -2; b <= 2 && !f; b++) for (let c = -2; c <= 2 && !f; c++) { const q = pts.get(`${gx + a},${gy + b},${gz + c}`); if (q && Math.hypot(q[0] - x, q[1] - y, q[2] - z) <= 1) f = true; } if (f) ok++; }
     report[tag] = { r, inner: +lo.toFixed(3), outer: +hi.toFixed(3), surfaceCovered: ok / M };
     console.log(`${tag}: collision sphere ${r} m, drawn from ${lo.toFixed(2)} to ${hi.toFixed(2)} m from its centre; ${(ok / M * 100).toFixed(1)} % of the sphere has drawn geometry within 1 m`);
     if (hi > r + 1) fails.push(`${tag}: drawn up to ${hi.toFixed(2)} m from its centre, its sphere is ${r} m`); if (ok < M) fails.push(`${tag}: ${M - ok} points of its sphere have no drawn geometry within 1 m`); };
-  ball('drones', t.traffic[0].r); ball('wreckage', Math.max(...F.wrecks.map(o => o.r)));
+  ball('drones', t.traffic[0].r); { const wi = byTag('wreckage'); if (wi.length !== F.wrecks.length) fails.push(`${wi.length} pieces of wreckage drawn for ${F.wrecks.length}`); [...new Set(F.wrecks.map(o => o.r))].forEach(r => ball('wreckage', r, wi[F.wrecks.findIndex(o => o.r === r)])); } // V22: two sizes (the crashing fighters' wreckage is bigger)
   // (c) a minute of race time: each hazard drawn where the simulation has it; troops, radar, fleets and the falling ship out of the corridor
   const fxStub = new Proxy(function () {}, { get: () => fxStub, apply: () => undefined }), cam = { pos: new Vec3(0, -1e5, 0), fwd: new Vec3(0, 0, 1) };
-  let posErr = 0, checks = 0, troopIn = 0, troopN = 0, radarIn = 0, skyLow = 0; const radar = byTag('radar')[0], fleet = [...byTag('fleet'), ...byTag('falling ship')];
+  let posErr = 0, checks = 0, troopIn = 0, troopN = 0, radarIn = 0, skyLow = 0, airN = 0, airIn = 0; const radar = byTag('radar')[0], fleet = [...byTag('fleet'), ...byTag('falling ship')];
   let topY = -1e9; for (let i = 0; i < N; i++) topY = Math.max(topY, t.pos[i].y + t.h[i]);
   const fleetLow = it => { let lo = 1e9; const g = it.mesh.geo; for (let k = 0; k < g.pos.length; k += 3) { const w = local(it, g.pos[k] * (it.scale || 1), g.pos[k + 1] * (it.scale || 1), g.pos[k + 2] * (it.scale || 1)); lo = Math.min(lo, it.pos.y + w[1]); } return lo; };
   for (let s = 0; s < 600; s++) { const time = 20 + s * 0.1 + (s % 7) * 0.013, race = { time, state: 'racing', laserActive: () => false, racers: [], player: null, projectiles: [], events: [] };
@@ -139,14 +139,21 @@ try {
     dItems.forEach((it, k) => { const o = F.drops[k], st = frontDrop(t, o, time); if (!it.visible) { if (st.state !== 0) { posErr++; } return; } checks++; const p = t.pos[o.i], B = t.bin[o.i], Nn = t.nrm[o.i];
       if (Math.hypot(it.pos.x - (p.x + B.x * o.x + Nn.x * st.y), it.pos.y - (p.y + B.y * o.x + Nn.y * st.y), it.pos.z - (p.z + B.z * o.x + Nn.z * st.y)) > 0.01) posErr++;
       const zl = local(it, 0, 0, 1), xl = local(it, 1, 0, 0); if (zl[0] * t.tan[o.i].x + zl[1] * t.tan[o.i].y + zl[2] * t.tan[o.i].z < 0.9999 || -(xl[0] * B.x + xl[1] * B.y + xl[2] * B.z) < 0.9999) posErr++; }); // its z along the course, its x to the pilot's left
-    byTag('wreckage').forEach((it, k) => { const o = F.wrecks[k], st = frontWreck(t, o, time); if (st.state !== 1) { if (it.visible) posErr++; return; } checks++; const p = t.pos[o.i], B = t.bin[o.i], Nn = t.nrm[o.i];
+    // V22: a crashing fighter's wreckage is drawn from just above the corridor (the fighter above that: frontair.js)
+    byTag('wreckage').forEach((it, k) => { const o = F.wrecks[k], st = frontWreck(t, o, time); if (st.state !== 1 || (o.crash && st.y > t.h[o.i] + 9)) { if (it.visible) posErr++; return; } checks++; const p = t.pos[o.i], B = t.bin[o.i], Nn = t.nrm[o.i];
       if (!it.visible || Math.hypot(it.pos.x - (p.x + B.x * o.x + Nn.x * st.y), it.pos.y - (p.y + B.y * o.x + Nn.y * st.y), it.pos.z - (p.z + B.z * o.x + Nn.z * st.y)) > 0.01) posErr++; });
+    // V22: the laser bolts drawn where they are (a core sphere of their collision radius), only while they cross
+    byTag('bolts').forEach((it, k) => { const o = F.bolts[k], st = frontBolt(t, o, time); if (st.state !== 2) { if (it.visible) posErr++; return; } checks++; const q = t.pointAt(o.i, st.x, o.y);
+      if (!it.visible || Math.hypot(it.pos.x - q.x, it.pos.y - q.y, it.pos.z - q.z) > 0.01 || Math.abs(it.scale - o.r) > 0.1) posErr++; });
     let di = 0; for (const lane of t.traffic) for (let k = 0; k < lane.n; k++) { const it = byTag('drones')[di++]; checks++; const q = t.pointAt(lane.i, t.trafficCarX(lane, k, time), lane.y); if (Math.hypot(it.pos.x - q.x, it.pos.y - q.y, it.pos.z - q.z) > 0.01) posErr++; }
     if (s % 10 === 0) { for (const it of byTag('troops')) { troopN++; for (const [dx, dy, dz] of [[0, 0, 0], [0, 2.8, 0], [0.7, 1.5, 0.9], [-0.7, 1.5, -0.9]]) { const r = classify(it.pos.x + dx, it.pos.y + dy, it.pos.z + dz); if (r && r.inside) { troopIn++; break; } } }
       if (radar) { const g = radar.mesh.geo; for (let k = 0; k < g.pos.length; k += 9) { const w = local(radar, g.pos[k], g.pos[k + 1], g.pos[k + 2]), r = classify(radar.pos.x + w[0], radar.pos.y + w[1], radar.pos.z + w[2]); if (r && r.inside) radarIn++; } }
+      for (const it of [...byTag('fighters'), ...byTag('gunships')]) if (it.visible) { airN++; // V22: fighters and gunships round the course, never in the corridor
+        const g = it.mesh.geo, sc = it.scale || 1; for (let k = 0; k < g.pos.length; k += 3) { const w = local(it, g.pos[k] * sc, g.pos[k + 1] * sc, g.pos[k + 2] * sc), r = classify(it.pos.x + w[0], it.pos.y + w[1], it.pos.z + w[2]); if (r && r.inside) { airIn++; break; } } }
       for (const it of fleet) if (it.visible && fleetLow(it) < topY + 50) { // low (the falling ship near its crash site, far off): then no part of it may be in the corridor
         const g = it.mesh.geo, sc = it.scale || 1; for (let k = 0; k < g.pos.length; k += 9) { const w = local(it, g.pos[k] * sc, g.pos[k + 1] * sc, g.pos[k + 2] * sc), r = classify(it.pos.x + w[0], it.pos.y + w[1], it.pos.z + w[2]); if (r && r.inside) { skyLow++; break; } } } } }
-  report.moving = { checks, wrongPlace: posErr, troopSamples: troopN, troopsInCorridor: troopIn, radarInCorridor: radarIn, fleetTooLow: skyLow, courseTop: +topY.toFixed(1) };
+  report.moving = { checks, wrongPlace: posErr, troopSamples: troopN, troopsInCorridor: troopIn, radarInCorridor: radarIn, fleetTooLow: skyLow, courseTop: +topY.toFixed(1), aircraftSamples: airN, aircraftInCorridor: airIn };
+  console.log(`fighters and gunships: ${airN} positions checked, ${airIn} reaching into the corridor`); if (airIn) fails.push(`fighters or gunships reach into the corridor (${airIn})`); if (!airN) fails.push('no fighters or gunships were drawn');
   console.log(`moving hazards: ${checks.toLocaleString('en')} checks over a minute of race time, ${posErr} drawn away from where they collide; troops ${troopIn} of ${troopN} samples in the corridor; radar ${radarIn}; ships overhead in the corridor: ${skyLow} (the course's top at ${topY.toFixed(0)} m)`);
   if (posErr) fails.push(`${posErr} hazard positions drawn away from the simulation's`); if (troopIn) fails.push(`troops walk into the corridor (${troopIn})`); if (radarIn) fails.push(`the radar dish reaches into the corridor (${radarIn})`); if (skyLow) fails.push(`ships overhead reach into the corridor (${skyLow})`);
   if (!troopN) fails.push('no troops were drawn');

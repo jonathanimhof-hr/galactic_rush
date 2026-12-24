@@ -11,13 +11,17 @@
 //     it while it is still high, and glances off it like off any obstacle.
 //   * wreckage: burning pieces of the ships fighting overhead fall through the corridor at a site and burst on its floor
 //     (a short blast, as a shell's), every `period` seconds.
+//   * V22: laser bolts from the side: a gun emplacement beside the corridor charges for FRONT.boltWarn seconds (its
+//     muzzle glows), then fires a bolt straight across the corridor at its height, from wall to wall at `speed` m/s,
+//     every `period` seconds. A ship the bolt meets is knocked aside, loses part of its speed and some hull, once per
+//     shot. (Strafing runs are rows of shells walking along the course; crashing fighters are wreckage.)
 // The race loop calls frontHit() for a ship after its collisions with the corridor and the static obstacles, only when
 // its course has t.front; the AI pilots take the hazards where they will be when they get there into their choice of
 // line (frontObs(), one guarded call in each of the AI's two steering functions; the other courses' AI is unchanged,
 // tested by whole race replays).
 import { Vec3, clamp, wrapDelta } from '../math.js';
 
-export const FRONT = Object.freeze({ warn: 1.8, blast: 0.9, keep: 0.72, hull: 10, wreckBlast: 0.6, dropTop: 150 });
+export const FRONT = Object.freeze({ warn: 1.8, blast: 0.9, keep: 0.72, hull: 10, wreckBlast: 0.6, dropTop: 150, boltWarn: 1.1, boltKeep: 0.84, boltHull: 7, boltOut: 8 });
 
 const mod = (a, p) => ((a % p) + p) % p, ease = x => x * x * (3 - 2 * x);
 
@@ -27,7 +31,8 @@ export function frontField(t, spec) {
   const shells = (spec.shells || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const wrecks = (spec.wrecks || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const drops = (spec.drops || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
-  t.front = { shells, wrecks, drops, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o])] };
+  const bolts = (spec.bolts || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
+  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o])] };
   t.front.all.forEach(e => { e[1].id = n++; }); // a hazard's number (the race remembers which ship each blast has struck)
   return t.front;
 }
@@ -56,12 +61,22 @@ export function dropAt(t, o, time) {
   return { state: 0, k: 0, y: top };
 }
 
+// a laser bolt at a time: 0 quiet, 1 charging (k: 0..1 until it fires), 2 crossing the corridor (x: where it is in the
+// cross-section, from the emplacement's wall to the other: side -1 left, 1 right)
+export function boltAt(t, o, time) {
+  const u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + FRONT.boltOut), span = 2 * (w + FRONT.boltOut), fly = span / o.speed;
+  if (u < FRONT.boltWarn) return { state: 1, k: u / FRONT.boltWarn, x: from };
+  if (u < FRONT.boltWarn + fly) { const k = (u - FRONT.boltWarn) / fly; return { state: 2, k, x: from - o.side * span * k }; }
+  return { state: 0, k: 0, x: from };
+}
+
 // the spheres a hazard fills at a time (in the cross-section of its own sample, plus an offset along the course):
 // [{ x, y, z (along the course, m), r, blast }]
 export function frontSpheres(t, kind, o, time, out = []) {
   out.length = 0;
   if (kind === 'shell') { const s = shellAt(o, time); if (s.state === 2) out.push({ x: o.x, y: o.y, z: 0, r: s.rad, blast: true }); }
   else if (kind === 'wreck') { const s = wreckAt(t, o, time); if (s.state === 1) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: false }); else if (s.state === 2) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: true }); }
+  else if (kind === 'bolt') { const s = boltAt(t, o, time); if (s.state === 2) out.push({ x: s.x, y: o.y, z: 0, r: o.r, blast: true }); }
   else { const s = dropAt(t, o, time); if (s.state !== 0) for (const p of o.parts) out.push({ x: o.x, y: s.y, z: p.z, r: p.r, blast: false }); }
   return out;
 }
@@ -89,8 +104,8 @@ export function frontHit(t, race, r) {
         const key = o.id * 64 + race.racers.indexOf(r), cycle = Math.floor((race.time + o.phase) / o.period);
         if (race.front.struck.get(key) === cycle) continue;
         race.front.struck.set(key, cycle);
-        s.vel.scale(FRONT.keep);
-        if (s.shield <= 0 && s.invuln <= 0) s.hull -= FRONT.hull;
+        const bolt = kind === 'bolt'; s.vel.scale(bolt ? FRONT.boltKeep : FRONT.keep);
+        if (s.shield <= 0 && s.invuln <= 0) s.hull -= bolt ? FRONT.boltHull : FRONT.hull;
         race.emit('blast', r, { pos: c.clone(), kind }); // where the blast was, so the HUD can show which side it came from
       }
     }
@@ -104,6 +119,7 @@ export function frontObs(t, race, i0, arrive, obs) {
     const di = t.deltaS(i0 * t.D, o.i * t.D); if (di < 2 || di > 170) continue;
     const at = race.time + arrive(di);
     if (kind === 'shell') { const st = shellAt(o, at); if (st.state === 1 && st.k > 0.55 || st.state === 2) obs.push({ di, i: o.i, k: 0, x: o.x, y: o.y, r: o.r + 2 }); continue; }
+    if (kind === 'bolt') { const st = boltAt(t, o, at); if (st.state === 1 && st.k > 0.3 || st.state === 2) { const w = t.w[o.i]; for (const f of [-0.75, -0.25, 0.25, 0.75]) obs.push({ di, i: o.i, k: 0, x: f * w, y: o.y, r: 0.3 * w + o.r }); } continue; } // a bolt sweeps the corridor's whole width at its height: avoided by height
     for (const sp of frontSpheres(t, kind, o, at, tmpS)) if (Math.abs(sp.y) < t.h[o.i] + sp.r) obs.push({ di: di + sp.z, i: o.i, k: 0, x: sp.x, y: clamp(sp.y, -t.h[o.i] - sp.r, t.h[o.i] + sp.r), r: sp.r + 1.5 });
   }
 }

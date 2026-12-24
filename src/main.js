@@ -4,7 +4,7 @@
 import { installSaveKeys } from './savekeys.js';
 import { Vec3, Quat, clamp, wrapDelta, makeRng } from './math.js';
 import { SHIPS, AI_ROSTER, DIFFICULTY, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, SIM_DT, shipById } from './config.js';
-import { getTrack, TRACK_DEFS } from './sim/tracks.js';
+import { getTrack, TRACK_DEFS, SOLO_DEFS, courseLabel } from './sim/tracks.js';
 import { Race } from './sim/race.js';
 import { Championship } from './sim/championship.js';
 import { GFX, PRESETS } from './render/gfx.js';
@@ -81,7 +81,7 @@ class Game {
     this.touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
     // loading with real progress
     const steps = [['Generating liveries and textures', () => { for (const a of AI_ROSTER) new ShipVisual(this.gfx, shipById(a.ship), liveryFor({ name: a.name, paint: a.paint, id: 0, ship: { def: shipById(a.ship) } })); for (const d of SHIPS) new ShipVisual(this.gfx, d, liveryFor({ isPlayer: true, ship: { def: d } })); }],
-      ...TRACK_DEFS.map(d => [`Building ${d.name}`, () => this.prepCourse(d.id)]),
+      ...TRACK_DEFS.map(d => [`Building ${courseLabel(d)}`, () => this.prepCourse(d.id)]),
       ['Lighting the hangar', () => { this.hangar = buildHangar(this.gfx); this.gfx.buildEnv(this.hangar.env); }],
       ['Building ships', () => { for (const s of SHIPS) shipModel(this.gfx, s); for (const a of AI_ROSTER) shipModel(this.gfx, shipById(a.ship), a.paint); this.cockpit = this.makeCockpit(); }],
       ['Warming up shaders', () => this.warmup()]];
@@ -173,7 +173,7 @@ class Game {
     this.audio.setEnv(course.env.reverb || 'open');
   }
   startAttract(id) {
-    id = id || TRACK_DEFS[Math.floor(Math.random() * TRACK_DEFS.length)].id;
+    id = id || SOLO_DEFS[Math.floor(Math.random() * SOLO_DEFS.length)].id;
     const diff = this.opts.diff; this.opts.diff = 'ace';
     const race = new Race({ track: getTrack(id), laps: 99, racers: this.makeRacers('attract'), seed: (Math.random() * 1e6) | 0, countdown: 0 });
     this.opts.diff = diff;
@@ -253,7 +253,7 @@ class Game {
       // V10: picking the championship calendar (the order of the picks is the order of the rounds)
       case 'champPick': { const L = o.champTracks || (o.champTracks = []), k = L.indexOf(arg); this.ui.focusArg = arg; if (k >= 0) L.splice(k, 1); else if (L.length < CHAMPIONSHIP_ROUNDS && TRACK_DEFS.some(d => d.id === arg)) L.push(arg);
         this.ui.trackSelect(o, this.save, id => this.maps.get(id)); if (k < 0) this.previewCourse(arg, true); break; }
-      case 'champRandom': { const ids = TRACK_DEFS.map(d => d.id); for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
+      case 'champRandom': { const ids = SOLO_DEFS.map(d => d.id); for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
         o.champTracks = ids.slice(0, CHAMPIONSHIP_ROUNDS); this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(o.champTracks[0], true); break; }
       case 'champClear': o.champTracks = []; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); break;
       case 'skip': if (this.state === 'intro') this.endIntro(); break;

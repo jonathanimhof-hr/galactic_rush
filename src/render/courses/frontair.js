@@ -21,7 +21,7 @@ const hash = n => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s
 const mod = (a, p) => ((a % p) + p) % p;
 
 // a fighter, about 13 m long and 11 m across: fuselage, swept wings, twin engines, canopy; invaders dark red, defenders grey
-function fighterGeo(inv) {
+export function fighterGeo(inv) { // V23: also Halo of Vashti's fighters (vashtibattle.js)
   const g = new Geo(), body = inv ? [0.2, 0.08, 0.07, 0] : [0.42, 0.44, 0.47, 0], trim = inv ? [0.5, 0.1, 0.06, 0] : [0.2, 0.32, 0.55, 0];
   g.M = [0.7, 0.4, 1, 0]; g.at(0, 0, 0).cyl(0.8, 1.3, 9, 10, body); g.at(0, 0, 5.4).cyl(0.2, 0.8, 2.4, 10, body);
   for (const s of [-1, 1]) { g.at(s * 3.2, -0.1, -1.6, new Quat().setAxisAngle(0, 1, 0, s * 0.45)).box(5.6, 0.25, 2.6, body); g.at(s * 5.4, -0.1, -2.8).box(1, 0.6, 2.2, trim);

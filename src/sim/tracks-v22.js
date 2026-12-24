@@ -1,17 +1,21 @@
-// GALACTIC RUSH V22 — Halo of Vashti, the new route (a 3D path, pathtrack10.js).
+// GALACTIC RUSH V22 — Halo of Vashti, the new route (a 3D path, pathtrack10.js). Reworked in V23.
 //
-// The lap is a figure of eight through the ring of the gas giant Vashti. It leaves the fleet's anchorage along the
-// flank of the carrier, threads the orbital drydock where a tender lies in its cradle, climbs to the flagship and flies
-// the length of its belly through the great halo ring round its hull, then plunges through a gap in the ring, races
-// beneath it under a ceiling of ice (passing under the second half of the lap), climbs back through the ring past the
-// wrecks of the last battle and skims its surface back to the carrier. Where the two halves of the eight cross, one
-// runs 140 m above the other, with the ring between them.
-// populate() places the obstacles (each one drawn where it collides: src/render/courses/vashti.js), the boost pads
-// and the ion cells.
+// V23: the lap starts in the hangar of the carrier: the grid stands in its flight bay, the race launches out of the bow
+// under the overhanging prow and the lap ends flying back in through the stern between its engines. Then the battle
+// line, where enemy corvettes beside the course and flak fire across it; the orbital drydock where a tender lies in its
+// cradle; the climb to the flagship and the run along its belly through its halo ring, where enemy boarding pods
+// clamped to the ring fire at its hull; the plunge through a gap in the ring and the run beneath it under a ceiling of
+// ice (passing under the second half of the lap); the climb back through the ring into the graveyard, where the course
+// flies between the two halves of an enemy cruiser broken in two, its last guns still firing across the gap; then
+// ring surfing back to the carrier. Where the two halves of the eight cross, one runs 138 m above the other, with the
+// ring between them.
+// populate() places the obstacles (each one drawn where it collides: src/render/courses/vashti.js), the boost pads, the
+// energy cells and the battle's hazards (front.js, the system of Frontline: bolts, flak, crashing fighters).
 //
-// The classic route (id 'ring', tracks.js) is unchanged: the tournament server keeps picking its stages from the
-// eight courses every live version of the game knows (server/maps.mjs), and those versions race the classic route.
-// offline: true — this route is raced in quick races, championships and time trials.
+// V23: every course is raced online among V23 games (server/maps.mjs): there this route takes the place of the classic
+// one (id 'ring', tracks.js), which older versions still race. offline: true keeps it out of the eight courses every
+// version knows.
+import { frontField } from './front.js';
 const tagged = (t, tag) => t.tags.get(tag) || [];
 const along = (t, tag, f) => { const a = tagged(t, tag); return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
 function pads(t, list) { for (const i of list) t.pads.push({ i, x: t.lineX[i], y: t.lineY[i], r: 8 }); }
@@ -30,23 +34,29 @@ function drifter(t, rng, i, fx, fy, r, kind, moving) {
   t.addObstacle(o);
 }
 
+// where the carrier lies (src/render/courses/vashti.js draws it there): its hangar's axis is the course's centre line
+// through the bay; the stern opening is CARRIER_STERN metres before the start line, the bow opening BAY metres after it
+export const VASHTI = Object.freeze({ BAY: 440, CARRIER_STERN: 250 });
+
 export const V22_TRACKS = [
   {
-    id: 'vashti', name: 'Halo of Vashti', short: 'GAS GIANT RING', theme: 'vashti', checkpoints: 10, seed: 221, build: 'path10', offline: true,
-    tagline: 'A figure of eight through the ring of a gas giant: the carrier, the drydock, the flagship\'s halo, a plunge through the ring and a run beneath it.',
-    path: { x: 0, z: 0, y: 100, heading: 0, w: 34, h: 22, turns: 0, maxBank: 16, segs: [
-      { s: 360, tag: 'deck' },
-      { turn: 90, r: 360, y: 105, tag: 'deck' },
+    id: 'vashti', name: 'Halo of Vashti', short: 'GAS GIANT RING', theme: 'vashti', checkpoints: 10, seed: 223, build: 'path10', offline: true,
+    tagline: 'Launch from a carrier into a fleet battle in the ring of a gas giant: the drydock, the flagship\'s halo, a plunge through the ring, the broken cruiser.',
+    path: { x: 0, z: 0, y: 100, heading: 0, w: 26, h: 16, turns: 0, maxBank: 16, segs: [
+      { s: 440, tag: 'bay' },
+      { s: 240, w: 34, h: 22, tag: 'launch' },
+      { turn: 90, r: 360, y: 108, tag: 'line' },
       { s: 120, y: 105, w: 26, h: 17, tag: 'yard' }, { s: 460, y: 105, tag: 'yard' }, { s: 80, y: 110, w: 28, h: 19, tag: 'yard' },
       { turn: 90, r: 340, y: 190, w: 26, h: 18, tag: 'climb' },
       { s: 760, y: 200, tag: 'halo' },
       { turn: 45, r: 380, y: 160, w: 34, h: 22, tag: 'halo' },
       { s: 460, y: -78, tag: 'dive' }, { s: 300, free: 'len', y: -80, tag: 'cross' },
-      { turn: -135, r: 380, y: -85, tag: 'under' }, { s: 300, y: -85, tag: 'under' }, { turn: -90, r: 340, y: -80, tag: 'under' },
+      { turn: -135, r: 340, y: -85, tag: 'under' }, { s: 160, y: -85, tag: 'under' }, { turn: -90, r: 320, y: -80, tag: 'under' },
       { s: 340, y: 50, tag: 'rise' },
-      { turn: -45, free: 'turn', r: 380, y: 72, tag: 'wreck' }, { s: 240, y: 66, tag: 'wreck' },
+      { turn: -45, free: 'turn', r: 380, y: 72, tag: 'wreck' }, { s: 300, y: 66, tag: 'wreck' },
       { s: 300, free: 'len', y: 58, tag: 'surf' },
-      { turn: 45, r: 420, y: 100, tag: 'home' },
+      { turn: 45, r: 420, y: 100, w: 26, h: 16, tag: 'home' },
+      { s: 330, y: 100, tag: 'stern' },
     ] },
     populate(t, rng) {
       checkpoints(t, this.checkpoints);
@@ -58,13 +68,29 @@ export const V22_TRACKS = [
       // beneath the ring: blocks of ice fallen out of it, some drifting across
       [[0.1, -0.5, 0.2, 7], [0.2, 0.55, -0.4, 5], [0.31, 0.1, 0.6, 6], [0.42, -0.6, -0.3, 8], [0.52, 0.5, 0.4, 5], [0.62, -0.2, -0.6, 6], [0.72, 0.6, 0.1, 7], [0.82, -0.5, 0.5, 5], [0.92, 0.3, -0.5, 6]]
         .forEach(([f, x, y, r], k) => drifter(t, rng, I('under', f), x, y, r, 'ice', k % 2 === 0));
-      [[0.35, 0.5, 0.3, 6], [0.7, -0.45, -0.4, 5]].forEach(([f, x, y, r]) => drifter(t, rng, I('cross', f), x, y, r, 'ice', true));
-      // the wrecks of the last battle: tumbling wreckage
-      [[0.15, 0.5, 0.2, 5], [0.38, -0.55, -0.3, 6], [0.6, 0.3, 0.55, 4.5], [0.82, -0.4, 0.1, 5.5]].forEach(([f, x, y, r]) => drifter(t, rng, I('wreck', f), x, y, r, 'debris', true));
+      [[0.2, 0.5, 0.3, 6], [0.45, -0.45, -0.4, 5], [0.7, 0.2, 0.5, 7], [0.88, -0.5, 0.1, 5]].forEach(([f, x, y, r]) => drifter(t, rng, I('cross', f), x, y, r, 'ice', true));
+      // the graveyard: tumbling wreckage before and after the broken cruiser
+      [[0.08, 0.5, 0.2, 5], [0.2, -0.55, -0.3, 6], [0.34, 0.3, 0.55, 4.5], [0.98, -0.4, 0.1, 5.5]].forEach(([f, x, y, r]) => drifter(t, rng, I('wreck', f), x, y, r, 'debris', true));
       // over the ring: blocks of ice thrown up from its surface
       [[0.25, -0.5, -0.5, 5], [0.6, 0.55, -0.45, 6]].forEach(([f, x, y, r]) => drifter(t, rng, I('surf', f), x, y, r, 'ice', false));
-      pads(t, [I('deck', 0.2), I('yard', 0.6), I('climb', 0.5), I('halo', 0.25), I('halo', 0.55), I('dive', 0.5), I('under', 0.25), I('under', 0.66), I('rise', 0.5), I('surf', 0.4), I('home', 0.5)]);
-      cells(t, [I('deck', 0.6), I('climb', 0.2), I('halo', 0.4), I('cross', 0.15), I('under', 0.45), I('wreck', 0.5), I('surf', 0.8)], rng);
+      pads(t, [I('bay', 0.55), I('line', 0.5), I('yard', 0.6), I('climb', 0.5), I('halo', 0.25), I('halo', 0.62), I('dive', 0.5), I('cross', 0.6), I('under', 0.25), I('under', 0.66), I('rise', 0.5), I('wreck', 0.56), I('surf', 0.4), I('home', 0.5)]);
+      cells(t, [I('launch', 0.4), I('climb', 0.2), I('halo', 0.42), I('cross', 0.15), I('under', 0.45), I('wreck', 0.75), I('surf', 0.8)], rng);
+      // ---- the battle (front.js): bolts fired across the corridor, flak bursting in it, fighters shot down crashing through it
+      const bolts = [], shells = [], wrecks = [];
+      // the battle line: two enemy corvettes hold station on the outside of the turn, 46 m beside the corridor, two guns each
+      [['line', 0.2, 0.35], ['line', 0.26, -0.3], ['line', 0.62, -0.25], ['line', 0.68, 0.4]].forEach(([tag, f, yk]) => { const i = I(tag, f); bolts.push({ i, side: -1, y: yk * H(i), r: 1.8, speed: 140, out: 46, period: rng.range(5.5, 7.5), phase: rng.range(0, 8), gun: 'corvette' }); });
+      // flak bursting in the corridor along the launch and the battle line
+      [['launch', 0.55], ['launch', 0.85], ['line', 0.1], ['line', 0.42], ['line', 0.85]].forEach(([tag, f], k) => { const i = I(tag, f);
+        shells.push({ i, x: (k % 3 - 1) * 0.45 * W(i) + rng.range(-3, 3), y: ((k * 7) % 5 - 2) * 0.2 * H(i), r: 8, period: rng.range(7, 10), phase: rng.range(0, 10), flak: true }); });
+      // the flagship's halo: enemy boarding pods clamped to the inside of its ring fire at its hull, across the corridor
+      // (from its right: vashti.js stands each pod on the ring where its muzzle is)
+      { const hA = tagged(t, 'halo'), iR = hA[95]; [[-16, -0.35], [0, 0.1], [16, -0.15]].forEach(([d, yk]) => { const i = t.wrapIdx(iR + d); bolts.push({ i, side: 1, y: yk * H(i), r: 1.8, speed: 150, out: 30, period: rng.range(5, 7), phase: rng.range(0, 7), gun: 'pod' }); }); }
+      // the broken cruiser (the second half of the graveyard, its straight): its last guns, on the torn faces of both halves, fire across the gap
+      [[0.66, 1, -0.2], [0.75, -1, 0.3], [0.84, 1, 0.15]].forEach(([f, side, yk]) => { const i = I('wreck', f); bolts.push({ i, side, y: yk * H(i), r: 1.8, speed: 140, out: 40, period: rng.range(5.5, 7.5), phase: rng.range(0, 8), gun: 'wreck' }); });
+      // fighters shot down in the dogfights round the course, tumbling through the corridor and bursting
+      [['line', 0.55], ['yard', 0.1], ['surf', 0.62]].forEach(([tag, f], k) => { const i = I(tag, f);
+        wrecks.push({ i, x: (k % 2 ? -1 : 1) * rng.range(3, 0.45 * W(i)), r: 4, blast: 10, fall: 2.2, period: rng.range(10, 14), phase: rng.range(0, 12), crash: true }); });
+      frontField(t, { shells, wrecks, bolts });
     },
   },
 ];

@@ -64,7 +64,7 @@ export function dropAt(t, o, time) {
 // a laser bolt at a time: 0 quiet, 1 charging (k: 0..1 until it fires), 2 crossing the corridor (x: where it is in the
 // cross-section, from the emplacement's wall to the other: side -1 left, 1 right)
 export function boltAt(t, o, time) {
-  const u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + FRONT.boltOut), span = 2 * (w + FRONT.boltOut), fly = span / o.speed;
+  const out = o.out ?? FRONT.boltOut, u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + out), span = 2 * (w + out), fly = span / o.speed; // V23: o.out, how far beside the corridor the gun stands (Halo of Vashti)
   if (u < FRONT.boltWarn) return { state: 1, k: u / FRONT.boltWarn, x: from };
   if (u < FRONT.boltWarn + fly) { const k = (u - FRONT.boltWarn) / fly; return { state: 2, k, x: from - o.side * span * k }; }
   return { state: 0, k: 0, x: from };

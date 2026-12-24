@@ -23,7 +23,7 @@ const t = getTrack('frontline'), def = TRACK_DEFS.find(d => d.id === 'frontline'
 const sd = (a, b) => Math.abs(((a - b) % t.N + t.N * 1.5) % t.N - t.N / 2);
 
 test('Frontline is the thirteenth course: a planetary invasion raced offline (quick race, championship, time trial), with its menu texts', () => {
-  assert.equal(TRACK_DEFS.length, 13); assert.equal(TRACK_DEFS[12].id, 'frontline');
+  assert.equal(TRACK_DEFS.length, 14); assert.equal(TRACK_DEFS[12].id, 'frontline'); // V22 appended Halo of Vashti's new route
   assert.equal(def.name, 'Frontline'); assert.equal(def.theme, 'front'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.frontline, 'the career keeps statistics for it');
   assert.ok(t.length > 8200 && t.length < 8800, `lap length ${t.length.toFixed(0)} m`);
@@ -53,17 +53,18 @@ test('Frontline: every obstacle reaches into the corridor, leaves a passage and 
   }
 });
 
-test('the invasion zone: fifteen artillery sites, six falls of wreckage and three dropships, all in the corridor, none on a checkpoint', () => {
-  assert.equal(F.shells.length, 15); assert.equal(F.wrecks.length, 6); assert.equal(F.drops.length, 3); assert.equal(F.all.length, 24);
-  assert.deepEqual(F.all.map(([, o]) => o.id), [...Array(24).keys()], 'each has its own number');
-  for (const [kind, o] of F.all) {
+test('the invasion zone: fifteen artillery sites, six falls of wreckage and three dropships, all in the corridor, none on a checkpoint (V22 adds strafing runs, crashing fighters and laser bolts: tests/v22.test.js)', () => {
+  const art = F.shells.filter(o => o.strafe == null), fall = F.wrecks.filter(o => !o.crash);
+  assert.equal(art.length, 15); assert.equal(fall.length, 6); assert.equal(F.drops.length, 3); assert.equal(F.all.length, 62);
+  assert.deepEqual(F.all.map(([, o]) => o.id), [...Array(62).keys()], 'each has its own number');
+  for (const [kind, o] of F.all.filter(([k, o]) => (k === 'shell' && o.strafe == null) || (k === 'wreck' && !o.crash) || k === 'drop')) {
     assert.ok(Math.abs(o.x) < t.w[o.i], `${kind} at ${o.i} lies inside the corridor's width`);
     for (const c of t.cpIdx) assert.ok(sd(o.i, c) > 2, `${kind} at ${o.i} is ${sd(o.i, c)} samples from the checkpoint at ${c}`);
     assert.ok(o.period > 5 && o.phase >= 0, `${kind} at ${o.i}: period ${o.period}`);
   }
   const inTag = (o, tag) => t.tags.get(tag).includes(o.i);
-  assert.equal(F.shells.filter(o => inTag(o, 'nomans')).length, 11, 'most strikes fall on no man\'s land');
-  assert.ok(F.drops.every(o => inTag(o, 'lz')), 'the dropships land in the landing zone'); assert.ok(F.wrecks.every(o => inTag(o, 'wreck') || inTag(o, 'ridge')), 'wreckage falls on the crash site and Gun Ridge');
+  assert.equal(art.filter(o => inTag(o, 'nomans')).length, 11, 'most strikes fall on no man\'s land');
+  assert.ok(F.drops.every(o => inTag(o, 'lz')), 'the dropships land in the landing zone'); assert.ok(fall.every(o => inTag(o, 'wreck') || inTag(o, 'ridge')), 'wreckage falls on the crash site and Gun Ridge');
   assert.equal(t.lasers.length, 4); assert.ok(t.lasers.every(g => t.tags.get('citadel').includes(g.i)), 'the citadel\'s laser fences');
   assert.equal(t.traffic.length, 3); assert.ok(t.traffic.every(l => l.kind === 'drone' && t.tags.get('nomans').includes(l.i)), 'drones cross no man\'s land');
 });

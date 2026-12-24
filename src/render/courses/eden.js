@@ -172,6 +172,20 @@ export function buildEden(gfx, t) {
     for (let j = 1; j < NZ - 1; j++) for (let k = 1; k < NX - 1; k++) { const m = j * NX + k, g = G2[m]; if (g < 0.8) continue; const x = X0 + k * SP, z = Z0 + j * SP, dc = coarse(CDc, x, z), dt = coarse(CDt, x, z); if (dc < 70 || dt < 70) continue;
       H[m] -= 16 * ridged2(x / 34, z / 34, 19, 3) * smooth(0.8, 1.8, g) * smooth(70, 130, Math.min(dc, dt)); } }
   const hAt = (x, z) => { const fi = (x - X0) / SP, fj = (z - Z0) / SP; if (fi < 0 || fj < 0 || fi >= NX - 1 || fj >= NZ - 1) return natural(x, z); const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, A = H[j * NX + i], B = H[j * NX + i + 1], C = H[(j + 1) * NX + i], D = H[(j + 1) * NX + i + 1]; return A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v; };
+  // V22: the waterfall over the tunnel's mouth (built with the other falls below). Its lip is the top of the cliff above
+  // the mouth; its arc is set so that the water crosses the corridor's centre line at the soft zone the simulation has
+  // (tracks-v16.js). Where the land stands above the water's arc (the slope beside the lip, a buttress of the face), it
+  // is cut back at least 5 m behind the water: the fall pours from a notch in the cliff top and clears the face all the way down.
+  const FALL22 = (() => { const s = t.soft.find(z => z.kind === 'spray'); if (!s) return null; const i = s.i, c = t.pos[i], T = t.tan[i], out = v3(-T.x, 0, -T.z).normalize(), side = v3(-out.z, 0, out.x);
+    let lip = null; for (let d = 2; d < 120; d += 1) { const x = c.x - out.x * d, z = c.z - out.z * d, y = hAt(x, z); if (y > c.y + 60) { const y2 = hAt(x - out.x * 4, z - out.z * 4); if (y2 - y < 6) { lip = v3(x, y + 1.2, z); break; } } }
+    if (!lip) lip = c.clone().addScaled(out, -24).add(v3(0, 80, 0));
+    const toC = Math.hypot(c.x - lip.x, c.z - lip.z), v0 = toC / Math.sqrt(2 * Math.max(1, lip.y - c.y) / 9.8), w = t.w[i], w0 = 2 * w + 26, w1 = 2 * w + 52;
+    const ground = hAt(lip.x + out.x * (v0 * 5.5), lip.z + out.z * (v0 * 5.5)), drop = lip.y - ground - 0.5, tf = Math.sqrt(2 * drop / 9.8);
+    for (let j = 0; j < NZ; j++) for (let k = 0; k < NX; k++) { const x = X0 + k * SP, z = Z0 + j * SP, dx = x - lip.x, dz = z - lip.z; if (Math.abs(dx) > 160 || Math.abs(dz) > 160) continue;
+      const d = dx * out.x + dz * out.z, sl = Math.abs(dx * side.x + dz * side.z); if (d < -3 || d > v0 * tf + 6) continue;
+      const tt = Math.max(0, d) / v0, u = Math.min(1, tt / tf), t5 = (Math.max(0, d) + 5) / v0, ys = lip.y - 4.9 * t5 * t5, half = (w0 + (w1 - w0) * Math.pow(u, 0.7)) * 1.16 / 2 + 6; // ys: the water 5 m further out (its inner layer runs 2 m nearer the cliff)
+      if (sl > half || ys < lip.y - drop + 12) continue; const lim = d < 0 ? lip.y - 2.5 : ys - 1, m = j * NX + k; if (H[m] > lim) H[m] = lim; }
+    return { i, lip, out, v0, w, w0, w1, drop }; })();
   const lakeAt = (x, z) => { const fi = clamp((x - X0) / SP, 0, NX - 1), fj = clamp((z - Z0) / SP, 0, NZ - 1); return LK[Math.round(fj) * NX + Math.round(fi)]; };
   const waterAt = (x, z) => { const fi = (x - X0) / SP, fj = (z - Z0) / SP, pd = Math.hypot(x - EDEN.pool.x, z - EDEN.pool.z) - EDEN.pool.r; // nearest open water: distance (negative over it) and its surface
     if (fi >= 0 && fj >= 0 && fi <= NX - 1 && fj <= NZ - 1) { const m = Math.round(fj) * NX + Math.round(fi), lk = LK[m], rd = RV[m]; if (pd < lk && pd < rd) return { d: pd, y: EDEN.pool.y }; return lk < rd ? { d: lk, y: 0 } : { d: rd, y: RVY[m] }; }
@@ -279,14 +293,9 @@ export function buildEden(gfx, t) {
   // mouth and falls 150 m to the valley floor; the course flies through its sheet just before the tunnel. Its arc is
   // set so that the water crosses the corridor's centre line exactly at the soft zone the simulation has (tracks-v16.js)
   const softFx = [];
-  for (const s of t.soft) { const i = s.i, c = P(t, i, 0, 0), T = t.tan[i], out = v3(-T.x, 0, -T.z).normalize(); // out of the mountain, toward the valley
-    // the lip: the top of the cliff face, found by walking into the mountain from the crossing
-    let lip = null; for (let d = 2; d < 120; d += 1) { const x = c.x - out.x * d, z = c.z - out.z * d, y = hAt(x, z); if (y > c.y + 60) { const y2 = hAt(x - out.x * 4, z - out.z * 4); if (y2 - y < 6) { lip = v3(x, y + 1.2, z); break; } } }
-    if (!lip) lip = c.clone().addScaled(out, -24).add(v3(0, 80, 0));
-    const toC = Math.hypot(c.x - lip.x, c.z - lip.z), tC = Math.sqrt(2 * Math.max(1, lip.y - c.y) / 9.8), v0 = toC / tC; // through the corridor's centre
-    const ground = hAt(lip.x + out.x * (v0 * 5.5), lip.z + out.z * (v0 * 5.5)), drop = lip.y - ground - 0.5, w = t.w[i];
-    sheet(lip, out, 2 * w + 26, 2 * w + 52, drop, v0, 3, 0.9, 0, 2.5, 28); // finely divided: the course flies right through it
-    const tB = Math.sqrt(2 * drop / 9.8), base = v3(lip.x + out.x * v0 * tB, ground, lip.z + out.z * v0 * tB);
+  for (const s of t.soft) { const { i, lip, out, v0, w, w0, w1, drop } = FALL22; // the lip, its arc and its width: worked out with the land, above
+    sheet(lip, out, w0, w1, drop, v0, 3, 0.9, 0, 2.5, 28); // finely divided: the course flies right through it
+    const tB = Math.sqrt(2 * drop / 9.8), base = v3(lip.x + out.x * v0 * tB, lip.y - drop - 0.5, lip.z + out.z * v0 * tB);
     W.archAt = { i, top: lip.clone(), base, v0 }; mists.push({ p: base, s: 0.9 }); softFx.push({ s, done: new Set() });
     // the stream that feeds it, down the mountain's slope to the lip
     const pts = []; for (let k = 0; k <= 10; k++) { const d = k * 14, x = lip.x - out.x * d + Math.sin(k * 0.7) * 6 * (k / 10), z = lip.z - out.z * d; pts.push(v3(x, (k ? hAt(x, z) : lip.y - 1.2) + 0.7, z)); }

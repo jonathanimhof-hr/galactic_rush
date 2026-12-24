@@ -8,7 +8,7 @@ import { Progression } from '../src/progress/index.js';
 import { MemoryStorage, KEYS } from '../src/progress/store.js';
 import { validCalendar, calendarOf } from '../src/progress/profile.js';
 import { AI_ROSTER, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS } from '../src/config.js';
-import { TRACK_DEFS } from '../src/sim/tracks.js';
+import { TRACK_DEFS, SOLO_DEFS } from '../src/sim/tracks.js';
 
 let clock = 1800000000000; const now = () => (clock += 1000);
 const fresh = (storage = new MemoryStorage()) => ({ P: new Progression(storage, { now }), storage });
@@ -16,8 +16,8 @@ const order = place => { const n = AI_ROSTER.map(a => a.name); n.splice(place - 
 const round = (P, run, track, place = 2, o = {}) => P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'champ', runId: run.runId, track, diff: run.diff, laps: run.laps, ship: run.ship, place, field: 6, order: order(place), ...o });
 const PICK = ['nexus', 'canopy', 'ignara', 'foundry', 'pelagos', 'ring'];
 
-test('a championship has six rounds; the player picks them from all the courses (nine since V16, ten since V17, eleven since V18, twelve since V19), in any order', () => {
-  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 13);
+test('a championship has six rounds; the player picks them from all the courses (nine since V16, ten since V17, eleven since V18, twelve since V19; V22: the new route of Halo of Vashti in the menus, the classic one still valid in saved calendars), in any order', () => {
+  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 14); assert.equal(SOLO_DEFS.length, 13); assert.ok(!SOLO_DEFS.some(d => d.id === 'ring') && SOLO_DEFS[3].id === 'vashti');
   const { P } = fresh(), s = P.startRun({ diff: 'rookie', laps: 2, ship: 'kestrel', tracks: PICK });
   assert.ok(s.ok, s.message); assert.deepEqual(s.run.tracks, PICK);
   // a round on any other course than the next one in the calendar is refused

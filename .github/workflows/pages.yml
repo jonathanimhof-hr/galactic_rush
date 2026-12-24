@@ -1,5 +1,6 @@
-# Galactic Rush V21: builds the game and publishes it to GitHub Pages on every push to main.
-#   /       the V21 game (thirteen courses with Eden Prime, Cryost, Skyreach, Ascension and Frontline; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+# Galactic Rush V22: builds the game and publishes it to GitHub Pages on every push to main.
+#   /       the V22 game (thirteen courses with Eden Prime, Cryost, Skyreach, Ascension and Frontline; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+#   /v21/   the V21 game, exactly as published before V22 (dist/site-v21); it keeps its own saves
 #   /v20/   the V20 game, exactly as published before V21 (dist/site-v20); it keeps its own saves
 #   /v19/   the V19 game, exactly as published before V20 (dist/site-v19); it keeps its own saves
 #   /v18/   the V18 game, exactly as published before V19 (dist/site-v18); it keeps its own saves
@@ -11,7 +12,7 @@
 #   /v12/   the V12 game, exactly as published before V13 (dist/site-v12); it keeps its own saves
 #   /v11/   the V11 game, exactly as published (dist/site-v11), with its own server address; it keeps its own saves
 # The server is a separate service and is NOT deployed by this workflow (see README: Deployment); V13 needs no server
-# change, nor do V14 and V15. V16 changes two server rules (README: V16), which the server's host deploys from main; V17, V18, V19, V20 and V21 change no server rule (the server reads the new courses from the game's course list). The server address and the Firebase project come from these repository variables (Settings -> Secrets and
+# change, nor do V14 and V15. V16 changes two server rules (README: V16), which the server's host deploys from main; V17, V18, V19, V20, V21 and V22 change no server rule (the server reads the new courses from the game's course list). The server address and the Firebase project come from these repository variables (Settings -> Secrets and
 # variables -> Actions -> Variables; public values, not secrets) or, when they are not set, from config.js:
 #   GR_MP_SERVER_V12        the server's address, e.g. wss://galactic-rush.onrender.com
 #   GR_FIREBASE_API_KEY     the Firebase project's Web API key
@@ -49,9 +50,10 @@ jobs:
           GR_FIREBASE_API_KEY: ${{ vars.GR_FIREBASE_API_KEY }}
           GR_FIREBASE_PROJECT_ID: ${{ vars.GR_FIREBASE_PROJECT_ID }}
         run: node build.mjs --require-online
-      - name: Keep the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
+      - name: Keep the V21 game at /v21/, the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
         run: |
-          mkdir -p dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          mkdir -p dist/site/v21 dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          cp dist/site-v21/index.html dist/site-v21/config.js dist/site/v21/
           cp dist/site-v20/index.html dist/site-v20/config.js dist/site/v20/
           cp dist/site-v19/index.html dist/site-v19/config.js dist/site/v19/
           cp dist/site-v18/index.html dist/site-v18/config.js dist/site/v18/

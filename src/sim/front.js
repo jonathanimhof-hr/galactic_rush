@@ -91,7 +91,7 @@ export function frontHit(t, race, r) {
         race.front.struck.set(key, cycle);
         s.vel.scale(FRONT.keep);
         if (s.shield <= 0 && s.invuln <= 0) s.hull -= FRONT.hull;
-        race.emit('blast', r, { pos: s.pos.clone(), kind });
+        race.emit('blast', r, { pos: c.clone(), kind }); // where the blast was, so the HUD can show which side it came from
       }
     }
   }

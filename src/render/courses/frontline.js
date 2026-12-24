@@ -154,7 +154,7 @@ export function buildFrontline(gfx, t) {
   const SUN = v3(-0.62, 0.14, 0.76).normalize(); // low in the west, red through the smoke
   const U = { uCloud: [3200, 0.00026, 0.72, 0.45], uWind: [0.0022, 0.0009, 0], uFlash: [0, 0, 0, 2500], uCloudLo: [0.1, 0.075, 0.07], uCloudHi: [1.05, 0.55, 0.32], uGlow: [0.2, 0.07, 0.02], uCloud2: [1400, 0.0005, 0.5, 0.6], uWind2: [0.004, 0.002, 0], uScud: [0.07, 0.055, 0.05] };
   const domeIt = { mesh: gfx.mesh(domeGeo(64, 18).build()), prog: 'v9cloud', pos: new Vec3(), quat: new Quat(), scale: 26000, uniforms: U, blend: 'normal', layer: -1, visible: true, tag: 'smoke sky' }; items.push(domeIt);
-  const env = { sunDir: SUN, sunCol: [2.7, 1.42, 0.72], fogCol: [0.3, 0.22, 0.17], fog: 0.000145, fogH: [0, 700], sky: 'atmo', zen: [0.045, 0.04, 0.05], hor: [0.7, 0.34, 0.16],
+  const env = { sunDir: SUN, sunCol: [2.65, 1.62, 0.98], fogCol: [0.25, 0.205, 0.18], fog: 0.000145, fogH: [0, 700], sky: 'atmo', zen: [0.045, 0.04, 0.05], hor: [0.62, 0.36, 0.2],
     dirt: 0.45, streak: 0.45, flare: 0.9, envInt: 0.85, expo: 0.86, shafts: 0.6, reverb: 'open', nebA: [0.3, 0.2, 0.15], nebB: [0.4, 0.3, 0.2], nebC: [0.9, 0.7, 0.5], base: [0.03, 0.02, 0.02], neb: 0, seed: 20.3, sat: 1.12, lift: [0.01, 0.006, 0.004], gain: [1.04, 0.98, 0.92] };
   W.env = env; W.sun = SUN; W.skyU = U;
 
@@ -164,7 +164,7 @@ export function buildFrontline(gfx, t) {
   const battle = buildFrontBattle(gfx, t, W, items);
 
   // ---------------------------------------------------------------- the course kit
-  const hex = hexField(gfx, t, () => true, [1, 0.62, 0.35]);
+  const hex = hexField(gfx, t, () => true, [0.72, 0.5, 0.32]);
   const gt = gates(gfx, t), pk = pickups(gfx, t), rg = routeGuides(gfx, t, { colL: [1, 0.55, 0.25], colR: [0.45, 0.8, 1], corners: () => [0, 1, 2, 3], open: () => true });
   items.push(...hex.items, ...gt.items, ...pk.items, ...rg.items);
 

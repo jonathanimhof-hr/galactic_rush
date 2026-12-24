@@ -53,6 +53,8 @@ export class RaceFX {
           else if (e.by === me && !att) { ui.message('Target stunned', 'good', 1); A.play('ionHit', 0.6); } break;
         case 'shield': if (mine) { A.play('shield'); ui.message('Shield up', 'good', 0.8); } break;
         case 'shieldBlock': fx.burst(e.pos, 20, 25, 0.4, 0.3, [0.6, 1.6, 2.8]); fx.ring(e.pos, 0.5, 6, 0.3, [0.6, 1.6, 2.8, 0.9]); break;
+        case 'blast': // V20: an artillery shell or a falling wreck on Frontline caught this ship in its blast (src/sim/front.js)
+          if (mine) { ui.message(e.kind === 'wreck' ? 'Hit by falling wreckage' : 'Artillery strike', 'warn', 1.1); A.play('explode', 0.7); rig.addTrauma(0.75); rig.kick(0.6); rumble(0.9, 0.8, 420); this.damageDir(e.pos, me); if (!rm) { g.gfx.post.flash = 0.18; g.gfx.post.flashCol = [1, 0.5, 0.2]; } } break;
         case 'laserHit': fx.sparks(e.pos, 60); if (mine) { ui.message('Laser gate', 'warn', 0.9); A.play('hit', 0.6); rig.addTrauma(0.5); rumble(0.7, 0.4, 250); } break;
         case 'iceBreak': if (mine) { ui.message('Ice shattered', 'warn', 0.9); A.play('hit', 0.7); rig.addTrauma(0.45); rumble(0.6, 0.5, 220); } else if (this.near(e.pos) > 0.3) A.play('hit', 0.5 * this.near(e.pos), e.pos); break; // V17: a pane of thin ice on Cryost
         case 'boltEnd': fx.burst(e.pos, 8, 18, 0.3, 0.2, [2.4, 0.8, 2.6]); break;
@@ -106,6 +108,11 @@ export class RaceFX {
       if (wk > 0.2 && !g.reduced) g.rig.addTrauma(dt * (0.55 * wk * wk + Math.min(0.3, dw * 0.006)));
       if (wk > 0.35 && (this.windRum = (this.windRum || 0) - dt) <= 0) { this.windRum = 0.3; if (g.settings.rumble === 'on') g.input.rumble(0.12 + 0.3 * wk, 0.25 * wk, 260); }
       if (g.audio.wind) g.audio.wind(g.state === 'race' ? wk : 0); }
+    // V20: what the course itself sets off (Frontline's guns, shells, crashing ships): heard, and felt when close, by distance
+    if (this.course.sfx && this.course.sfx.length) { const cp = g.rig.cam.pos;
+      for (const s of this.course.sfx) { const d = cp.dist(s.pos), far = s.kind === 'crash' ? 9000 : s.kind === 'far' ? 7000 : s.kind === 'boom' ? 3500 : 600, n = Math.max(0, 1 - d / far) * s.k;
+        if (n > 0.04 && !sc.attract && g.state === 'race') { g.audio.play('boom', Math.min(1, n * (s.kind === 'blast' ? 1.2 : 1)), s.pos); const tr = s.kind === 'blast' ? n * n * 0.7 : s.kind === 'crash' ? n * 0.45 : s.kind === 'boom' ? n * n * 0.3 : 0; if (tr > 0.02 && !g.reduced) g.rig.addTrauma(tr); if (tr > 0.15 && g.settings.rumble === 'on') g.input.rumble(Math.min(1, tr), Math.min(1, tr), 300); } }
+      this.course.sfx.length = 0; }
     if (!me || sc.attract || !(g.state === 'race' || g.state === 'finishing' || g.state === 'intro')) return;
     // speed streaks and the boost tunnel
     const s = me.ship, sp = s.vel.len(), boost = s.boosting || s.padTimer > 0, k = clamp((sp - 100) / 110, 0, 1.4) * (g.reduced ? 0.3 : 1);

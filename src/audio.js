@@ -107,6 +107,8 @@ export class Audio {
       case 'scrape': this.noise(0.16, 2600 + Math.random() * 1500, 0.07 * Math.max(0.4, k), 'bandpass', 0, 0.7, null, 4); break;
       case 'explode': this.noise(1.6, 2200, 0.55 * k, 'lowpass', 0, 0.06); this.tone(62, 1.3, 'sine', 0.6 * k, 0.4); this.tone(140, 0.4, 'triangle', 0.25 * k, 0.3);
         for (let i = 0; i < 6; i++) this.noise(0.06, 3000, 0.1 * k, 'highpass', 0.15 + Math.random() * 0.8); if (k > 0.4) this.duck(0.35, 0.6); break;
+      // V20: artillery, guns and crashing ships on Frontline: a deep thump with a rolling tail, softer and duller the further off it is
+      case 'boom': this.noise(1.4 + k, 260 + 500 * k, 0.32 * k, 'lowpass', 0, 0.3); this.tone(48, 1.1 + k * 0.6, 'sine', 0.42 * k, 0.45); if (k > 0.5) this.noise(0.25, 1800, 0.12 * k, 'lowpass', 0, 0.2); break;
       case 'boost': this.noise(0.7, 260, 0.28, 'bandpass', 0, 9, null, 1.2); this.tone(70, 0.6, 'sine', 0.25, 1.6); break;
       case 'pad': this.tone(220, 0.45, 'sawtooth', 0.07, 4.5); this.noise(0.55, 400, 0.22, 'bandpass', 0, 7); break;
       case 'cell': [0, 0.05, 0.1].forEach((d, i) => this.tone(1046 * [1, 1.335, 1.5][i], 0.4, 'sine', 0.07, 1, d)); this.tone(2093, 0.6, 'sine', 0.03, 1, 0.12); break;

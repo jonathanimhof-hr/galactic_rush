@@ -54,7 +54,8 @@ with sync_playwright() as pw:
             check(ids == ALL14, f'course select lists fourteen courses, Halo of Vashti fourth, Dune Expanse last: {ids}')
             card = page.evaluate("() => { const e = document.querySelector('[data-act=track][data-arg=dune]'); return e ? e.textContent : ''; }").lower()
             check('dune expanse' in card and 'sandworm' in card, 'its card names it and describes it')
-            page.mouse.move(4, 4); page.eval_on_selector('[data-act=track][data-arg=dune]', 'e => e.click()'); W("() => __game.opts.track === 'dune'")
+            page.eval_on_selector('[data-act=track][data-arg=dune]', "e => e.scrollIntoView({ block: 'center' })"); bb = page.eval_on_selector('[data-act=track][data-arg=dune]', 'e => { const r = e.getBoundingClientRect(); return [r.x + r.width / 2, r.y + r.height / 2]; }')
+            page.mouse.move(bb[0], bb[1]); page.mouse.click(bb[0], bb[1]); W("() => __game.opts.track === 'dune'")  # the pointer on the card itself: a hover elsewhere after the list scrolls must not preview another course
             try: W("() => __game.scene && __game.scene.id === 'dune'", 120000)
             except Exception: pass
             page.evaluate(SCROLL); page.evaluate(FRAMES, 3); shot(page, 'v23-menu-course-select-dune')
@@ -120,11 +121,11 @@ with sync_playwright() as pw:
         elif sc == 'dune':
             page = ctx.new_page(); watch(page, 'dune'); page.set_default_timeout(900000)
             page.goto(BUILD + '?skipmenu=1&autotest=1&track=dune&laps=2&quality=medium&nointro=1'); ready(page); page.evaluate(FRAMES, 3); page.evaluate('() => { __game.timeScale = 0; }')
+            names = page.evaluate(GOTO, 2300); print('notices', names, flush=True)
+            check(all(n in names for n in ['The Great Dunes', 'The Plateau', 'Into the Canyon', 'The Temple of the First Ones', 'The Arches', 'Out of the Canyon', 'Sandstorm', 'Worm Country']), f'the parts of the course are named on the first lap: {names}')
             jump = page.evaluate("""() => { const g = __game, r = g.scene.race, t = r.track, J = new Set(t.sky.leaps.flatMap(l => t.tags.get(l.tag))); let air = 0;
               for (let n = 0; n < 120 * 60; n++) { r.step(1 / 120, null); g.racefx.events(r, true); for (const q of r.racers) { if (q.wrecked || !J.has(q.ti)) continue; const i = q.ti, u = t.nrm[i], p = q.ship.pos; air = Math.max(air, (p.x - t.pos[i].x) * u.x + (p.y - t.pos[i].y) * u.y + (p.z - t.pos[i].z) * u.z + t.h[i]); } } return +air.toFixed(1); }""")
             check(jump > 12, f'the field leaps off the crests: up to {jump} m over the sand')
-            names = page.evaluate(GOTO, 2300); print('notices', names, flush=True)
-            check(all(n in names for n in ['The Great Dunes', 'The Plateau', 'Into the Canyon', 'The Temple of the First Ones', 'The Arches', 'Out of the Canyon', 'Sandstorm', 'Worm Country']), f'the parts of the course are named on the first lap: {names}')
             fog = page.evaluate("""() => { const g = __game, c = g.racefx.course, t = g.scene.race.track, out = {}; for (const [k, tag] of [['dunes', 'dunes'], ['storm', 'storm']]) { const ids = t.tags.get(tag), i = ids[Math.floor(ids.length * 0.5)], cam = { pos: t.pointAt(i, 0, 4), fwd: t.tan[i].clone(), up: t.nrm[i].clone(), fov: 66 };
               for (let n = 0; n < 60; n++) c.update(0.05, n * 0.05, g.scene.race, g.fx, cam, null); out[k] = c.env.fog; } return out; }""")
             check(fog['storm'] > fog['dunes'] * 20, f"the sandstorm thickens the air ({fog})")

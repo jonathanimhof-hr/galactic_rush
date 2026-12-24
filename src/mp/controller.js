@@ -4,6 +4,7 @@
 // what the server says, sends what the player does, and runs the local pilot's ship through the game's own race code
 // (netrace.js). It plugs into the game through a handful of calls from main.js (see README, "Changes to the game").
 import { SHIPS, shipById } from '../config.js';
+import { TRACK_DEFS } from '../sim/tracks.js';
 import { ShipVisual } from '../render/shipvis.js';
 import { esc } from '../ui-garage.js';
 import { C, S, MP, ERRORS, normalizeName, normalizeCode, fmtTime } from './protocol.js';
@@ -56,7 +57,7 @@ export class Multiplayer {
     if (this.conn && ['connecting', 'online', 'reconnecting'].includes(this.conn.state)) return;
     this.dropConn();
     const url = this.server.url;
-    const conn = this.conn = new Connection({ url, hello: () => { const s = loadSession(url); return { name: this.helloName(), token: s ? s.token : undefined, rid: this.netrace && !this.netrace.over ? this.netrace.rid : undefined, auth: this.g.account ? this.g.account.helloAuth() : undefined }; } }); // V12: auth ties a signed-in pilot to their account
+    const conn = this.conn = new Connection({ url, hello: () => { const s = loadSession(url); return { name: this.helloName(), token: s ? s.token : undefined, rid: this.netrace && !this.netrace.over ? this.netrace.rid : undefined, auth: this.g.account ? this.g.account.helloAuth() : undefined, courses: TRACK_DEFS.map(d => d.id) }; } }); // V12: auth ties a signed-in pilot to their account; V23: courses, the courses this game races online (server/maps.mjs)
     const on = (type, fn) => conn.on(type, m => { if (this.conn === conn) fn.call(this, m); });
     on('conn', this.onConn); on(S.WELCOME, this.onWelcome); on(S.ERROR, this.onError); on(S.LOBBY, this.onLobby); on(S.LOBBIES, this.onLobbies); on(S.LEFT, this.onLeft);
     on(S.PREPARE, this.onPrepare); on(S.START, m => { if (this.netrace) this.netrace.onStart(m); }); on(S.SNAP, m => { if (this.netrace) this.netrace.onSnap(m); });

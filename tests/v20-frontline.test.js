@@ -141,12 +141,12 @@ test('Frontline\'s invasion zone leaves every other course alone', () => {
     const race = new Race({ track: o, laps: 1, racers: [{ name: 'A', shipId: 'kestrel', skill: 0.8 }], seed: 1, handling: 'classic', mode: 'race', countdown: 0 }); assert.equal(race.front, null, d.id); }
 });
 
-test('the tournament server keeps to the eight courses every live version knows (Eden Prime, Cryost, Skyreach, Ascension and Frontline are offline)', () => {
+test('the tournament server keeps to the eight courses every live version knows for a field with an older game (Eden Prime, Cryost, Skyreach, Ascension and Frontline are offline; V23 races them online among V23 games)', () => {
   assert.equal(ALL_TRACKS.length, 8); for (const id of ['frontline', 'ascension', 'skyreach', 'cryost', 'eden']) assert.ok(!ALL_TRACKS.includes(id), id);
   const picker = createMapPicker({ rng: n => n - 1 }); const seen = new Set(); let ex = [];
   for (let k = 0; k < 40; k++) { const id = picker.pick(ex); seen.add(id); ex = ex.length >= 7 ? [] : [...ex, id]; }
   assert.ok(!seen.has('frontline')); assert.equal(seen.size, 8);
-  const lc = loadConfig({ ELIGIBLE_TRACKS: 'frontline,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['canopy'], 'not even when configured');
+  const lc = loadConfig({ ELIGIBLE_TRACKS: 'frontline,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['frontline', 'canopy'], 'V23: a configured course is eligible'); { const pk = createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }); for (let k = 0; k < 5; k++) assert.equal(pk.pick([]), 'canopy', 'but a field with an older game (the default) never races it'); assert.equal(createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }).pick([], cfg.eligibleTracks), 'frontline', 'a field of V23 games may'); }
 });
 
 test('a career saved by V19 (it drops Frontline\'s statistics but keeps the totals) is accepted', () => {

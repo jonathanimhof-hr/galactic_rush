@@ -6,7 +6,7 @@ import { parseMessage, checkClientMessage, normalizeName, normalizeCode, C, S, P
 import { LobbyRegistry, LOBBY_RULES } from './lobby.mjs';
 import { Tournament, TOURNAMENT_RULES } from './tournament.mjs';
 import { RACE_RULES } from './race.mjs';
-import { createMapPicker, cryptoRng } from './maps.mjs';
+import { createMapPicker, cryptoRng, knownCourses, commonCourses } from './maps.mjs';
 import { newPid, newId } from './identity.mjs';
 
 export const HUB_RULES = Object.freeze({
@@ -82,6 +82,7 @@ export class Hub {
     let pid = m.token ? this.ident.verify(m.token) : null, s = pid ? this.sessions.get(pid) : null;
     if (s && s.conn && s.conn !== conn) { const old = s.conn; s.conn = null; this.send(old, { t: S.NOTICE, kind: 'replaced' }); try { old.socket.close(4002, 'signed in elsewhere'); } catch (e) { /* closed */ } old.open = false; this.conns.delete(old); }
     if (!s) { pid = pid || newPid(); s = { pid, name, conn: null, lobbyId: null, rtt: 0, lastSeen: now, createdAt: now }; this.sessions.set(pid, s); }
+    s.courses = knownCourses(m.courses); // V23: the courses this pilot's game can race (older games: the eight every version knows)
     clearTimeout(conn.helloTimer); conn.session = s; s.conn = conn; s.lastSeen = now;
     const l = this.lobbyOf(s); if (!l) s.name = name;
     this.send(conn, { t: S.WELCOME, pid, token: this.ident.issue(pid), name: s.name, now, timeScale: this.cfg.timeScale, resumed: !!l, protocol: PROTOCOL });
@@ -176,10 +177,11 @@ export class Hub {
   closeLobby(l) { this.lobbies.remove(l); this.log.info('lobby closed', { code: l.code }); }
   startTournament(l, now) {
     const entrants = l.connected().map(m => ({ pid: m.pid, name: m.name, ship: m.ship, paint: m.paint }));
+    const known = commonCourses(entrants.map(e => { const ss = this.sessions.get(e.pid); return ss && ss.courses ? ss.courses : knownCourses(null); })); // V23: the courses every entrant knows
     const t = new Tournament({ tid: newId('t'), entrants, handling: l.handling, now, timeScale: this.cfg.timeScale, rules: this.tournamentRules, raceRules: this.raceRules, hooks: {
       connected: pid => l.isConnected(pid),
       emit: (type, payload) => this.onTournament(l, t, type, payload),
-      newId, pickTrack: exclude => this.maps.pick(exclude), rand: n => this.rand(n),
+      newId, pickTrack: exclude => this.maps.pick(exclude, known), rand: n => this.rand(n),
       shuffle: a => { for (let i = a.length - 1; i > 0; i--) { const j = this.rand(i + 1); [a[i], a[j]] = [a[j], a[i]]; } return a; },
     } });
     l.phase = 'running'; l.tournament = t; l.cache = {}; l.rematchUntil = 0;

@@ -87,12 +87,12 @@ test('Skyreach\'s fall leaves every other course alone', () => {
   for (const d of TRACK_DEFS) { if (d.id === 'skyreach') continue; const o = getTrack(d.id); assert.equal(o.sky, undefined, d.id); }
 });
 
-test('the tournament server keeps to the eight courses every live version knows (Eden Prime, Cryost and Skyreach are offline)', () => {
+test('the tournament server keeps to the eight courses every live version knows for a field with an older game (Eden Prime, Cryost and Skyreach are offline; V23 races them online among V23 games)', () => {
   assert.equal(ALL_TRACKS.length, 8); assert.ok(!ALL_TRACKS.includes('skyreach') && !ALL_TRACKS.includes('cryost') && !ALL_TRACKS.includes('eden'));
   const picker = createMapPicker({ rng: n => n - 1 }); const seen = new Set(); let ex = [];
   for (let k = 0; k < 40; k++) { const id = picker.pick(ex); seen.add(id); ex = ex.length >= 7 ? [] : [...ex, id]; }
   assert.ok(!seen.has('skyreach')); assert.equal(seen.size, 8);
-  const lc = loadConfig({ ELIGIBLE_TRACKS: 'skyreach,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['canopy'], 'not even when configured');
+  const lc = loadConfig({ ELIGIBLE_TRACKS: 'skyreach,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['skyreach', 'canopy'], 'V23: a configured course is eligible'); { const pk = createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }); for (let k = 0; k < 5; k++) assert.equal(pk.pick([]), 'canopy', 'but a field with an older game (the default) never races it'); assert.equal(createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }).pick([], cfg.eligibleTracks), 'skyreach', 'a field of V23 games may'); }
 });
 
 test('a career saved by V17 (it drops Skyreach\'s statistics but keeps the totals) is accepted', () => {

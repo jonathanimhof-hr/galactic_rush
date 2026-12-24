@@ -14,7 +14,7 @@
 //   ACCOUNTS_DB                firestore (default) | memory (local development only: forgets everything on restart)
 //   FIREBASE_AUTH_EMULATOR_HOST, FIRESTORE_EMULATOR_HOST   local/CI testing against Firebase's emulators only
 import { randomBytes } from 'node:crypto';
-import { ALL_TRACKS } from './maps.mjs';
+import { ONLINE_TRACKS } from './maps.mjs';
 
 const list = v => (v ? String(v).split(',').map(s => s.trim()).filter(Boolean) : []);
 const int = (v, d, lo, hi) => { const n = parseInt(v, 10); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, n)) : d; };
@@ -26,7 +26,7 @@ export function loadConfig(env = process.env) {
     port: int(env.PORT, 8787, 0, 65535), host: env.HOST || '0.0.0.0',
     tokenSecret: env.TOKEN_SECRET || '',
     allowedOrigins: list(env.ALLOWED_ORIGINS),
-    eligibleTracks: list(env.ELIGIBLE_TRACKS).filter(id => ALL_TRACKS.includes(id)),
+    eligibleTracks: list(env.ELIGIBLE_TRACKS).filter(id => ONLINE_TRACKS.includes(id)), // V23: any course this server runs (a field still keeps to the courses its pilots know: maps.mjs)
     maxLobbies: int(env.MAX_LOBBIES, 200, 1, 100000), maxConnections: int(env.MAX_CONNECTIONS, 1000, 1, 1000000),
     logLevel: ['error', 'warn', 'info', 'debug'].includes(env.LOG_LEVEL) ? env.LOG_LEVEL : 'info',
     timeScale: Math.min(16, Math.max(1, Number(env.GR_TIME_SCALE) || 1)),
@@ -36,7 +36,7 @@ export function loadConfig(env = process.env) {
     authEmulator: env.FIREBASE_AUTH_EMULATOR_HOST || '', firestoreEmulator: env.FIRESTORE_EMULATOR_HOST || '',
     serveSite: env.GR_SERVE_SITE === '1', // V12: serve the built game page too (a test deployment on one address)
   };
-  if (!cfg.eligibleTracks.length) cfg.eligibleTracks = ALL_TRACKS.slice();
+  if (!cfg.eligibleTracks.length) cfg.eligibleTracks = ONLINE_TRACKS.slice();
   if (production) {
     if (cfg.tokenSecret.length < 32) throw new Error('TOKEN_SECRET must be set to at least 32 random characters in production');
     if (!cfg.allowedOrigins.length) throw new Error('ALLOWED_ORIGINS must list the website origin(s) in production, e.g. https://you.github.io');

@@ -102,12 +102,12 @@ test('Cryost\'s systems leave every other course alone', () => {
     const race = new Race({ track: o, laps: 1, racers: [{ name: 'P1', shipId: 'kestrel', isPlayer: true }], countdown: 0, seed: 1 }); assert.equal(race.cryo, null, d.id); }
 });
 
-test('the tournament server keeps to the eight courses every live version knows (Eden Prime and Cryost are offline)', () => {
+test('the tournament server keeps to the eight courses every live version knows for a field with an older game (Eden Prime and Cryost are offline; V23 races them online among V23 games)', () => {
   assert.equal(ALL_TRACKS.length, 8); assert.ok(!ALL_TRACKS.includes('cryost') && !ALL_TRACKS.includes('eden'));
   const picker = createMapPicker({ rng: n => n - 1 }); const seen = new Set(); let ex = [];
   for (let k = 0; k < 40; k++) { const id = picker.pick(ex); seen.add(id); ex = ex.length >= 7 ? [] : [...ex, id]; }
   assert.ok(!seen.has('cryost')); assert.equal(seen.size, 8);
-  const lc = loadConfig({ ELIGIBLE_TRACKS: 'cryost,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['canopy'], 'not even when configured');
+  const lc = loadConfig({ ELIGIBLE_TRACKS: 'cryost,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['cryost', 'canopy'], 'V23: a configured course is eligible'); { const pk = createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }); for (let k = 0; k < 5; k++) assert.equal(pk.pick([]), 'canopy', 'but a field with an older game (the default) never races it'); assert.equal(createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }).pick([], cfg.eligibleTracks), 'cryost', 'a field of V23 games may'); }
 });
 
 test('a career saved by V16 (it drops Cryost\'s statistics but keeps the totals) is accepted', () => {

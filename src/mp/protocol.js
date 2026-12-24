@@ -110,7 +110,8 @@ export function parseMessage(text) {
 // Field checks for client messages; the server rejects anything that does not match.
 export function checkClientMessage(m) {
   switch (m.t) {
-    case C.HELLO: return m.v === PROTOCOL && (m.token == null || str(m.token, 200)) && (m.rid == null || str(m.rid, 40)) && str(m.name, 64) && (m.auth == null || str(m.auth, 3000)); // V12: auth = the account's ID token
+    case C.HELLO: return m.v === PROTOCOL && (m.token == null || str(m.token, 200)) && (m.rid == null || str(m.rid, 40)) && str(m.name, 64) && (m.auth == null || str(m.auth, 3000)) // V12: auth = the account's ID token
+      && (m.courses == null || (Array.isArray(m.courses) && m.courses.length <= 64 && m.courses.every(c => str(c, 24)))); // V23: the courses the game can race online
     case C.CREATE: return (m.visibility == null || VISIBILITY.includes(m.visibility)) && (m.handling == null || HANDLINGS.includes(m.handling)) && validShip(m.ship) && (m.paint == null || isObj(m.paint)) && (m.name == null || str(m.name, 64));
     case C.JOIN: return str(m.code, 16) && validShip(m.ship) && (m.paint == null || isObj(m.paint)) && (m.name == null || str(m.name, 64));
     case C.LEAVE: case C.LIST: return true;

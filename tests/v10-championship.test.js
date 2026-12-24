@@ -17,7 +17,7 @@ const round = (P, run, track, place = 2, o = {}) => P.completeRace({ finished: t
 const PICK = ['nexus', 'canopy', 'ignara', 'foundry', 'pelagos', 'ring'];
 
 test('a championship has six rounds; the player picks them from all the courses (nine since V16, ten since V17, eleven since V18, twelve since V19), in any order', () => {
-  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 12);
+  assert.equal(CHAMPIONSHIP_ROUNDS, 6); assert.equal(TRACK_DEFS.length, 13);
   const { P } = fresh(), s = P.startRun({ diff: 'rookie', laps: 2, ship: 'kestrel', tracks: PICK });
   assert.ok(s.ok, s.message); assert.deepEqual(s.run.tracks, PICK);
   // a round on any other course than the next one in the calendar is refused

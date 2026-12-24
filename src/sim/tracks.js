@@ -9,6 +9,7 @@ import { V16_TRACKS } from './tracks-v16.js';
 import { V17_TRACKS } from './tracks-v17.js';
 import { V18_TRACKS } from './tracks-v18.js';
 import { V19_TRACKS } from './tracks-v19.js';
+import { V20_TRACKS } from './tracks-v20.js';
 
 const TOP = 18; // trench rim height for Foundry Trench
 const tv = (x, z, floor, r, w) => ({ x, z, r, w, y: (TOP + floor) / 2, h: (TOP - floor) / 2 });
@@ -132,6 +133,7 @@ TRACK_DEFS.push(...V16_TRACKS); // V16: Eden Prime, the garden world (a 3D path,
 TRACK_DEFS.push(...V17_TRACKS); // V17: Cryost, the ice world (a 3D path, pathtrack10.js; wind and breaking ice, cryo.js)
 TRACK_DEFS.push(...V18_TRACKS); // V18: Skyreach, the floating islands (a 3D path, pathtrack10.js; the fall over its leaps, sky.js)
 TRACK_DEFS.push(...V19_TRACKS); // V19: Ascension, the space elevator (a 3D path, pathtrack10.js; the air thinning out to space, air.js)
+TRACK_DEFS.push(...V20_TRACKS); // V20: Frontline, a planetary invasion (a 3D path, pathtrack10.js; obstacles that keep changing, front.js)
 
 const cache = new Map();
 export function getTrack(id) {

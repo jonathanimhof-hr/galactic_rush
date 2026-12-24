@@ -58,7 +58,7 @@ export const V17_TRACKS = [
     ] },
     // the wind (dir: where it blows to, in plan: 0 = +z, 90 = +x; speed m/s at its gusts' peak) and the blowing snow
     cryo: {
-      wind: [{ tag: 'frozen', speed: 7, dir: 70 }, { tag: 'icefall', from: 0.45, speed: 17, dir: 200 }, { tag: 'storm', speed: 30, dir: 250 }, { tag: 'falls', to: 0.5, speed: 19, dir: 250 }],
+      wind: [{ tag: 'frozen', speed: 12, dir: 70 }, { tag: 'icefall', from: 0.45, speed: 30, dir: 200 }, { tag: 'storm', speed: 48, dir: 250 }, { tag: 'falls', to: 0.5, speed: 32, dir: 250 }],
       storm: [{ tag: 'icefall', from: 0.7, k: 0.35 }, { tag: 'storm', k: 1 }, { tag: 'falls', to: 0.35, k: 0.45 }],
     },
     populate(t, rng) {

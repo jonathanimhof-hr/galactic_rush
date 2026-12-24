@@ -29,7 +29,7 @@ await visit(join(root, 'src/main.js'));
 const missing = importsOf.flatMap(({ file, dep, names }) => names.filter(n => !exportsOf.get(dep).has(n)).map(n => `${n} (imported by ${file.replace(root + '/', '')} from ${dep.replace(root + '/', '')})`));
 if (missing.length) { console.error('bundle error, not exported: ' + missing.join('; ')); process.exit(1); }
 const bundle = '"use strict";\n' + order.map(f => mods.get(f)).join('\n').replace(/<\/script/gi, '<\\/script');
-const html = (await readFile(join(root, 'index.html'), 'utf8')).replace(/<title>Galactic Rush V7<\/title>/, '<title>Galactic Rush V19</title>');
+const html = (await readFile(join(root, 'index.html'), 'utf8')).replace(/<title>Galactic Rush V7<\/title>/, '<title>Galactic Rush V20</title>');
 // V8: the multiplayer server's public address (wss://…) is not a secret. It comes from GR_MP_SERVER at build time or,
 // when that is not set, from the multiplayerServer entry of the config.js committed in the repository root, so editing
 // that file on GitHub is enough. Without either, the online screens explain that no server is set. The claude.ai
@@ -64,15 +64,15 @@ const page = (extraHead = '') => html.replace(/(<meta name="viewport"[^>]*>)/i, 
 const meta = MP_SERVER && MP_SERVER !== 'same-origin' ? `\n<meta name="galactic-rush:mp-server" content="${MP_SERVER}">` : '';
 const full = page(meta);
 await mkdir(join(root, 'dist/site'), { recursive: true });
-await writeFile(join(root, 'dist/galactic-rush-v19.html'), full); // V19: the twelfth course, Ascension; the V5-V18 files in dist/ are never rewritten (the V11-V18 site pages are kept in dist/site-v11 to -v18)
+await writeFile(join(root, 'dist/galactic-rush-v20.html'), full); // V20: the thirteenth course, Frontline; the V5-V19 files in dist/ are never rewritten (the V11-V19 site pages are kept in dist/site-v11 to -v19)
 // Artifact variant: page content only (the host supplies doctype/head/body)
 const art = page().replace(/<!doctype html>\s*<html[^>]*>\s*<head>\s*/i, '').replace(/<meta charset[^>]*>\s*<meta name="viewport"[^>]*>\s*/i, '')
   .replace(/<\/head>\s*<body>\s*/i, '').replace(/<\/body>\s*<\/html>\s*$/i, '')
   // the artifact gallery's search text, after the title
-  .replace('</title>', () => '</title>\n<meta name="claude:search" content="A 3D space racing game in the browser: pilot a starship over twelve courses, tune it in the garage and race rival pilots, ghosts or the clock. A Battle Royale mode adds a last-ship-flying dogfight with an ion cannon in three arenas: a neon megacity, an orbital foundry station and a storm-tossed ocean world of offshore rigs and a floating city. Dark sci-fi look: a full-screen 3D view with a corner HUD. An arcade space racer and flight game.">');
-await writeFile(join(root, 'dist/galactic-rush-v19-artifact.html'), art);
+  .replace('</title>', () => '</title>\n<meta name="claude:search" content="A 3D space racing game in the browser: pilot a starship over thirteen courses, tune it in the garage and race rival pilots, ghosts or the clock. A Battle Royale mode adds a last-ship-flying dogfight with an ion cannon in three arenas: a neon megacity, an orbital foundry station and a storm-tossed ocean world of offshore rigs and a floating city. Dark sci-fi look: a full-screen 3D view with a corner HUD. An arcade space racer and flight game.">');
+await writeFile(join(root, 'dist/galactic-rush-v20-artifact.html'), art);
 // GitHub Pages site: the same page plus config.js, which the build writes from GR_MP_SERVER (the Pages workflow passes the
 // repository variable of that name) or, when that is empty, from the config.js in the repository root
 await writeFile(join(root, 'dist/site/index.html'), page(meta + '\n<script src="config.js"></script>'));
-await writeFile(join(root, 'dist/site/config.js'), `// Galactic Rush V19 site settings (public, no secrets). multiplayerServer: the multiplayer and account server's wss://\n// address (same-origin: the server that serves this page). firebase: the Firebase project's public Web API key and id.\nwindow.GALACTIC_RUSH_CONFIG = ${JSON.stringify(siteConfig)};\n`);
-console.log(`built dist/galactic-rush-v19.html (${(full.length / 1024).toFixed(0)} KB), ${order.length} modules, multiplayer server: ${MP_SERVER ? `${MP_SERVER} (from ${MP_FROM})` : 'not set'}, accounts: ${siteConfig.firebase ? `Firebase project ${FIREBASE.projectId}` : 'off (no Firebase project set)'}`);
+await writeFile(join(root, 'dist/site/config.js'), `// Galactic Rush V20 site settings (public, no secrets). multiplayerServer: the multiplayer and account server's wss://\n// address (same-origin: the server that serves this page). firebase: the Firebase project's public Web API key and id.\nwindow.GALACTIC_RUSH_CONFIG = ${JSON.stringify(siteConfig)};\n`);
+console.log(`built dist/galactic-rush-v20.html (${(full.length / 1024).toFixed(0)} KB), ${order.length} modules, multiplayer server: ${MP_SERVER ? `${MP_SERVER} (from ${MP_FROM})` : 'not set'}, accounts: ${siteConfig.firebase ? `Firebase project ${FIREBASE.projectId}` : 'off (no Firebase project set)'}`);

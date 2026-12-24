@@ -49,7 +49,7 @@ export function cryoField(t, spec) {
 }
 
 // gusts: 0.1 .. 1 of the zone's speed, moving along the course with time
-export function gust(t, i, time) { const s = i * t.D; return 0.55 + 0.28 * Math.sin(0.9 * time + s / 110) + 0.17 * Math.sin(2.3 * time + s / 41 + 1.7); }
+export function gust(t, i, time) { const s = i * t.D; return 0.55 + 0.28 * Math.sin(1.3 * time + s / 110) + 0.17 * Math.sin(3.1 * time + s / 41 + 1.7); }
 // the wind's drift across the course at sample i (m/s along the course's binormal; signed)
 export function windAt(t, i, time) { const c = t.cryo; return c.speed[i] > 0 ? c.speed[i] * gust(t, i, time) * c.cross[i] : 0; }
 

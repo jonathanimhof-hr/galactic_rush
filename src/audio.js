@@ -52,9 +52,13 @@ export class Audio {
     const ns = c.createBufferSource(); ns.buffer = this.noiseBuf; ns.loop = true; ns.start();
     this.roarF = c.createBiquadFilter(); this.roarF.type = 'lowpass'; this.roarF.frequency.value = 400; this.roarG = c.createGain(); this.roarG.gain.value = 0; ns.connect(this.roarF); this.roarF.connect(this.roarG); this.roarG.connect(this.eng);
     this.rushF = c.createBiquadFilter(); this.rushF.type = 'bandpass'; this.rushF.Q.value = 0.7; this.rushG = c.createGain(); this.rushG.gain.value = 0; ns.connect(this.rushF); this.rushF.connect(this.rushG); this.rushG.connect(this.eng);
+    // V20: the roar of the wind in Cryost's gusts (silent elsewhere: wind(0))
+    this.windF = c.createBiquadFilter(); this.windF.type = 'bandpass'; this.windF.Q.value = 1.1; this.windF.frequency.value = 300; this.windG = c.createGain(); this.windG.gain.value = 0; ns.connect(this.windF); this.windF.connect(this.windG); this.windG.connect(this.sfx);
   }
+  wind(k) { if (!this.ctx || !this.windG) return; const t = this.ctx.currentTime; this.windG.gain.setTargetAtTime(this.muted ? 0 : 0.22 * k, t, 0.12); this.windF.frequency.setTargetAtTime(280 + 900 * k, t, 0.15); }
   engine(speedFrac, throttle, boost, active, hull01 = 1) {
     if (!this.ctx) return; const t = this.ctx.currentTime, on = active && !this.muted ? 1 : 0;
+    if (!on && this.windG) this.windG.gain.setTargetAtTime(0, t, 0.1); // V20: no wind roar without a race running
     const stutter = hull01 < 0.3 && Math.random() < 0.15 ? 0.25 : 1;
     this.eng.gain.setTargetAtTime(on * stutter, t, 0.03);
     this.sub.frequency.setTargetAtTime(36 + speedFrac * 22, t, 0.1); this.subG.gain.setTargetAtTime(0.32 + throttle * 0.18 + (boost ? 0.15 : 0), t, 0.1);
@@ -103,6 +107,8 @@ export class Audio {
       case 'scrape': this.noise(0.16, 2600 + Math.random() * 1500, 0.07 * Math.max(0.4, k), 'bandpass', 0, 0.7, null, 4); break;
       case 'explode': this.noise(1.6, 2200, 0.55 * k, 'lowpass', 0, 0.06); this.tone(62, 1.3, 'sine', 0.6 * k, 0.4); this.tone(140, 0.4, 'triangle', 0.25 * k, 0.3);
         for (let i = 0; i < 6; i++) this.noise(0.06, 3000, 0.1 * k, 'highpass', 0.15 + Math.random() * 0.8); if (k > 0.4) this.duck(0.35, 0.6); break;
+      // V20: artillery, guns and crashing ships on Frontline: a deep thump with a rolling tail, softer and duller the further off it is
+      case 'boom': this.noise(1.4 + k, 260 + 500 * k, 0.32 * k, 'lowpass', 0, 0.3); this.tone(48, 1.1 + k * 0.6, 'sine', 0.42 * k, 0.45); if (k > 0.5) this.noise(0.25, 1800, 0.12 * k, 'lowpass', 0, 0.2); break;
       case 'boost': this.noise(0.7, 260, 0.28, 'bandpass', 0, 9, null, 1.2); this.tone(70, 0.6, 'sine', 0.25, 1.6); break;
       case 'pad': this.tone(220, 0.45, 'sawtooth', 0.07, 4.5); this.noise(0.55, 400, 0.22, 'bandpass', 0, 7); break;
       case 'cell': [0, 0.05, 0.1].forEach((d, i) => this.tone(1046 * [1, 1.335, 1.5][i], 0.4, 'sine', 0.07, 1, d)); this.tone(2093, 0.6, 'sine', 0.03, 1, 0.12); break;

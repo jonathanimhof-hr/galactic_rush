@@ -3,7 +3,8 @@
 // Station, flies under its habitat ring and through its docking tunnel, and dives back down on the outer spiral to the
 // sea. The world follows the height the camera stands for (src/sim/air.js, liftkit.js): the planet's horizon drops and
 // curves into a globe, the sky goes from blue to black with stars, the air's haze and the sunlight change, the cloud
-// layer sinks away beneath; ships diving back through the upper air glow with the heat of re-entry. Every solid thing
+// layer sinks away beneath; ships diving back through the upper air glow with the heat of re-entry. V21: the platform and
+// all that stands on the sea are drawn at the planet's scale too, so from orbit they are as small as the planet makes them. Every solid thing
 // inside the racing corridor is drawn exactly where it collides (the course data's obstacles, src/sim/tracks-v19.js;
 // drawn in liftparts.js); nothing else reaches into it (tests/v19-ascension-audit.mjs).
 import { Vec3, Quat, makeRng } from '../../math.js';
@@ -15,7 +16,7 @@ import { ensureV10Programs } from './v10kit.js';
 import { ensureEdenPrograms } from './edenkit.js';
 import { ensureLiftPrograms, capMesh, capShape, PLANET_R } from './liftkit.js';
 import { airAlt, airRho, AIR } from '../../sim/air.js';
-import { buildLiftParts } from './liftparts.js';
+import { buildLiftParts, SINK } from './liftparts.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
@@ -35,7 +36,7 @@ export function buildAscension(gfx, t) {
 
   // ---------------------------------------------------------------- the planet, its clouds, the sky
   const capA = [PLANET_R, 0.003, T.x, T.z], planetU = [0, 0, 900, 0], cloudB = [SEA, 900, 700, 0], cloudC = [0.47, 520, 1, 0];
-  const planet = { mesh: gfx.mesh(capMesh(192, 150)), prog: 'c19planet', uniforms: { uCapA: capA, uCapB: [SEA, 900, 0, 0], uPlanet: planetU, uClouds: cloudC }, visible: true, tag: 'planet' };
+  const planetB = [SEA, 900, 0, 0], planet = { mesh: gfx.mesh(capMesh(192, 150)), prog: 'c19planet', uniforms: { uCapA: capA, uCapB: planetB, uPlanet: planetU, uClouds: cloudC }, visible: true, tag: 'planet' };
   const clouds = { mesh: gfx.mesh(capMesh(160, 110)), prog: 'c19cloud', uniforms: { uCapA: capA, uCapB: cloudB, uPlanet: planetU, uClouds: cloudC }, blend: 'normal', layer: 1, visible: true, tag: 'cloud layer' };
   const skyA = [0, 0, 0.06, 0];
   const skyG = new Geo(); skyG.sphere(1, 48, 24, [1, 1, 1, 1]);
@@ -72,11 +73,16 @@ export function buildAscension(gfx, t) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time); parts.update && parts.update(dt, time, fx, cam, race);
       if (!cam) return;
       // the height the camera stands for, and everything that follows it
-      const y = cam.pos.y, H = Math.max(2, y - SEA), h = airAlt(y), rho = airRho(y), space = Math.pow(smooth(2500, 90000, h), 0.7), sh = capShape(H, h);
+      // V21: the planet and all on it are one world drawn at the scale k about a point SINK metres under the sea at the
+      // tether's foot (liftparts.js: W.surface), with the camera k·h above its drawn sea: k = (y - SEA + SINK) / (h + SINK)
+      const y = cam.pos.y, h = airAlt(y), kw = Math.min(1, (y - SEA + SINK) / (Math.max(2, h) + SINK)), sink = SINK * (1 - kw);
+      const H = Math.max(2, y - SEA + sink), rho = airRho(y), space = Math.pow(smooth(2500, 90000, h), 0.7), sh = capShape(H, h);
+      planetB[2] = -sink;
       view.alt = h; view.space = space; view.rho = rho;
       capA[0] = sh.R; capA[1] = sh.phiMax; planetU[0] = h; planetU[1] = space;
       // the cloud deck: at its height near the sea, sinking onto the planet as the camera climbs (its clear eye with it)
-      const k = sh.R / PLANET_R; cloudB[2] = y <= AIR.deck ? 700 : Math.max(3, 700 * k); cloudC[1] = Math.max(2, 520 * Math.min(1, k * 1.4)); // the clear eye round the tether: both spirals inside it
+      const k = sh.R / PLANET_R; if (W.surface) W.surface.setScale(k); // V21: the platform at the planet's scale (liftparts.js), as the clouds below
+      cloudB[2] = (y <= AIR.deck ? 700 : Math.max(3, 700 * k)) - sink; cloudC[1] = Math.max(2, 520 * Math.min(1, k * 1.4)); // the clear eye round the tether: both spirals inside it
       skyA[0] = space; skyA[1] = sh.dip; skyA[2] = 0.06 * (1 - space) + 0.012 * space; skyA[3] = smooth(0.25, 0.8, space);
       env.sunCol = mix(GROUND.sunCol, SPACE.sunCol, space); env.fogCol = mix(GROUND.fogCol, SPACE.fogCol, space); env.fog = GROUND.fog * (0.12 + 0.88 * rho) + SPACE.fog * space;
       env.envInt = GROUND.envInt + (SPACE.envInt - GROUND.envInt) * space; env.expo = GROUND.expo + (SPACE.expo - GROUND.expo) * space;

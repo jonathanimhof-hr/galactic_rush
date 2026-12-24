@@ -86,7 +86,7 @@ export class Race {
       if (r.isPlayer && r.finished && !r.ai) { r.ai = new AIPilot(r, this, 0.75, makeRng(99)); }
       r.ctrl = c;
       if (r.isPlayer && c.throttleDelta) s.throttle = clamp(s.throttle + c.throttleDelta * dt, 0, 1);
-      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */ });
+      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */, grav: t.air ? t.air.g[r.ti] : undefined /* V21: and its gravity */ });
       if (ev) this.emit(ev, r);
       if (this.H && r.isPlayer && !r.ai) this.guide(r, dt);
       if (t.cryo) cryoWind(t, this, r, dt); // V17: Cryost's wind drifts the ship before its collisions

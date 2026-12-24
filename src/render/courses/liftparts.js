@@ -18,9 +18,14 @@ import { rockTube } from './edenkit.js';
 const UPQ = new Quat().setAxisAngle(1, 0, 0, -Math.PI / 2); // local Z (cylinders, lathes) to world up
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 
+export const SINK = 40; // V21: how far under the sea the drawn world's pivot lies (see W.surface below)
 export function buildLiftParts(gfx, t, W, items) {
   const { okS, T, R, DECK, SEA, at } = W, N = t.N;
   const steel = new Geo(), hull = new Geo(), lamps = new Geo(), panels = new Geo(), obs = new Geo();
+  // V21: what stands on the sea (the platform, its districts, its ships, the lattice tower below the clouds) in geometry of
+  // its own, drawn at the planet's scale for the height the camera stands for (ascension.js); the cables from the tower to
+  // the station in their own, stretched down to the tower's top as it shrinks
+  const sSteel = new Geo(), sHull = new Geo(), sLamps = new Geo(), cables = new Geo();
   const tube = (g, a, b, r, col, sides = 8) => rockTube(g, [a, b], [r, r], [0, 0], sides, 1, col);
   const vcyl = (g, x, y0, z, h, r0, r1, col, seg = 16) => { g.at(x, y0 + h / 2, z, UPQ).cyl(r0, r1, h, seg, col); };
   const torus = (g, c, Rm, rm, col, seg = 96, sides = 14) => { const prof = []; for (let k = 0; k <= sides; k++) { const a = k / sides * Math.PI * 2; prof.push([Rm + rm * Math.cos(a), rm * Math.sin(a)]); } g.at(c.x, c.y, c.z, UPQ).lathe(prof, seg, col); };
@@ -38,7 +43,7 @@ export function buildLiftParts(gfx, t, W, items) {
     ST(st, 3, 0.5, 0.55); for (let j = 0; j < PN; j++) { const a0 = j / PN * Math.PI * 2, a1 = (j + 1) / PN * Math.PI * 2, n = v3(Math.cos((a0 + a1) / 2), 0, Math.sin((a0 + a1) / 2));
       const top = [st.raw(around(PR, a0, DECK + 1.2), n, [0.62, 0.62, 0.6, 0]), st.raw(around(PR, a1, DECK + 1.2), n, [0.62, 0.62, 0.6, 0])], mid = [st.raw(around(PR, a0, SEA + 1.5), n, [0.5, 0.2, 0.14, 0]), st.raw(around(PR, a1, SEA + 1.5), n, [0.5, 0.2, 0.14, 0])], bot = [st.raw(around(PR, a0, SEA - 8), n, [0.16, 0.12, 0.1, 0]), st.raw(around(PR, a1, SEA - 8), n, [0.16, 0.12, 0.1, 0])];
       st.quad(top[0], mid[0], mid[1], top[1]); st.quad(mid[0], bot[0], bot[1], mid[1]);
-      hull.M = [0, 0.9, 1, 0]; const f = around(PR + 1.4, a0 + 0.04, SEA + 3); hull.at(f.x, f.y, f.z, UPQ).cyl(1.5, 1.5, 5.5, 10, [0.1, 0.1, 0.1, 0]);
+      sHull.M = [0, 0.9, 1, 0]; const f = around(PR + 1.4, a0 + 0.04, SEA + 3); sHull.at(f.x, f.y, f.z, UPQ).cyl(1.5, 1.5, 5.5, 10, [0.1, 0.1, 0.1, 0]);
       const bl = around(PR - 1.5, a0 + 0.02, DECK + 0.6); ST(st, 3, 0.5, 0.5).at(bl.x, bl.y, bl.z, UPQ).cyl(0.35, 0.3, 1.2, 8, [0.85, 0.75, 0.1, 0]); }
     // the parapet round the edge
     ST(st, 3, 0.6, 0.5); for (let j = 0; j < PN; j++) { const a0 = j / PN * Math.PI * 2, a1 = (j + 1) / PN * Math.PI * 2; tube(st, around(PR - 1, a0, DECK + 1.1), around(PR - 1, a1, DECK + 1.1), 0.08, [0.75, 0.76, 0.78, 0], 5); }
@@ -67,15 +72,15 @@ export function buildLiftParts(gfx, t, W, items) {
   const TOP = 2230, HUB1 = 2410, CW = 9000;
   { // the lattice tower: four legs, X braces every 35 m, rings
     const legR = y => 58 - 40 * clamp((y - DECK - 32) / (700 - DECK - 32), 0, 1), y0 = DECK + 32, y1 = 700, levels = Math.ceil((y1 - y0) / 35), leg = (k, y) => around(legR(y), Math.PI / 4 + k * Math.PI / 2, y);
-    steel.M = [0.85, 0.42, 1, 0]; const col = [0.62, 0.62, 0.64, 0];
-    for (let k = 0; k < 4; k++) { const pts = [], rad = []; for (let l = 0; l <= levels; l++) { const y = y0 + (y1 - y0) * l / levels; pts.push(leg(k, y)); rad.push(3.4 - 1.6 * l / levels); } rockTube(steel, pts, rad, pts.map(() => 0), 10, k, col); }
+    sSteel.M = [0.85, 0.42, 1, 0]; const col = [0.62, 0.62, 0.64, 0];
+    for (let k = 0; k < 4; k++) { const pts = [], rad = []; for (let l = 0; l <= levels; l++) { const y = y0 + (y1 - y0) * l / levels; pts.push(leg(k, y)); rad.push(3.4 - 1.6 * l / levels); } rockTube(sSteel, pts, rad, pts.map(() => 0), 10, k, col); }
     for (let l = 0; l < levels; l++) { const ya = y0 + (y1 - y0) * l / levels, yb = y0 + (y1 - y0) * (l + 1) / levels, r = 1.2 - 0.5 * l / levels;
-      for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; tube(steel, leg(k, ya), leg(k2, yb), r, col, 6); tube(steel, leg(k2, ya), leg(k, yb), r, col, 6); tube(steel, leg(k, yb), leg(k2, yb), r * 0.9, col, 6); } }
+      for (let k = 0; k < 4; k++) { const k2 = (k + 1) % 4; tube(sSteel, leg(k, ya), leg(k2, yb), r, col, 6); tube(sSteel, leg(k2, ya), leg(k, yb), r, col, 6); tube(sSteel, leg(k, yb), leg(k2, yb), r * 0.9, col, 6); } }
     // the cables above, to the station's hub and on past it to the counterweight; the climbers' rails
-    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; tube(steel, around(10, a, 690), around(10, a, TOP), 2.2, [0.3, 0.3, 0.32, 0], 10); tube(steel, around(10, a, HUB1), around(10, a, CW), 2.2, [0.3, 0.3, 0.32, 0], 8); }
-    for (const s of [-1, 1]) { const a = s > 0 ? 0 : Math.PI; steel.M = [0.9, 0.3, 1, 0]; const p0 = around(5.5, a, 690), p1 = around(5.5, a, TOP); rockTube(steel, [p0, p1], [0.9, 0.9], [0, 0], 4, 3, [0.7, 0.7, 0.72, 0]); }
+    for (let k = 0; k < 4; k++) { const a = Math.PI / 4 + k * Math.PI / 2; cables.M = [0.85, 0.42, 1, 0]; tube(cables, around(10, a, 690), around(10, a, TOP), 2.2, [0.3, 0.3, 0.32, 0], 10); tube(steel, around(10, a, HUB1), around(10, a, CW), 2.2, [0.3, 0.3, 0.32, 0], 8); }
+    for (const s of [-1, 1]) { const a = s > 0 ? 0 : Math.PI; cables.M = [0.9, 0.3, 1, 0]; const p0 = around(5.5, a, 690), p1 = around(5.5, a, TOP); rockTube(cables, [p0, p1], [0.9, 0.9], [0, 0], 4, 3, [0.7, 0.7, 0.72, 0]); }
     // warning lights: red on the tower, white above, every 100 m
-    lamps.M = [0, 0.4, 1, 0]; for (let y = DECK + 60; y < CW; y += y < 2400 ? 100 : 400) { const c = y < 700 ? [1, 0.12, 0.08, 6] : [1, 0.95, 0.9, 5]; for (let k = 0; k < 2; k++) { const p = around(y < 700 ? legR(y) + 2 : 12, k * Math.PI + 0.3, y); lamps.at(p.x, p.y, p.z).sphere(1.2, 6, 4, c); } }
+    sLamps.M = [0, 0.4, 1, 0]; lamps.M = [0, 0.4, 1, 0]; for (let y = DECK + 60; y < CW; y += y < 2400 ? 100 : 400) { const c = y < 700 ? [1, 0.12, 0.08, 6] : [1, 0.95, 0.9, 5]; for (let k = 0; k < 2; k++) { const p = around(y < 700 ? legR(y) + 2 : 12, k * Math.PI + 0.3, y); (y < 700 ? sLamps : lamps).at(p.x, p.y, p.z).sphere(1.2, 6, 4, c); } }
     // the counterweight: a captured rock with machinery, far above the station
     { const c = v3(T.x, CW + 160, T.z), s = icosphere(3); hull.M = [0.1, 0.9, 1, 0]; const ids = []; for (const vv of s.v) { const d = v3(vv[0], vv[1], vv[2]).normalize(), f = 1 + (fbm2(d.x * 2 + 3, d.y * 2 + d.z * 2, 7, 3) - 0.5) * 0.5; ids.push(hull.raw(d.clone().scale(170 * f).add(c), d, [0.36, 0.33, 0.3, 0])); } for (const [a, b, cc] of s.f) hull.tri(ids[a], ids[b], ids[cc]);
       steel.M = [0.8, 0.4, 1, 0]; vcyl(steel, T.x, CW - 40, T.z, 60, 30, 20, [0.6, 0.6, 0.62, 0], 12); } }
@@ -142,7 +147,7 @@ export function buildLiftParts(gfx, t, W, items) {
       const col = [[0.82, 0.83, 0.85], [0.36, 0.38, 0.41], [0.9, 0.88, 0.84]][k % 3];
       ST(st, 1, 0.5, 0.4).at(c.x, DECK + h / 2, c.z, Z.q).box(d, h, w, [...col, 0]); ST(st, 1, 0, 0.9).at(c.x, DECK + h + 0.4, c.z, Z.q).box(d + 0.6, 0.8, w + 0.6, [0.5, 0.5, 0.5, 0]);
       for (let m = 0; m < 3; m++) { const pc = Z.at(u + (m - 1) * w * 0.25, v + (R() - 0.5) * d * 0.4, DECK + h + 2); ST(st, 3, 0.6, 0.5).at(pc.x, pc.y, pc.z, Z.q).box(5 + 3 * R(), 2.6, 4 + 3 * R(), [0.76, 0.77, 0.79, 0]); }
-      if (R() < 0.5) { const ac = Z.at(u + w * 0.3, v, DECK + h + 1); tube(steel, ac, v3(ac.x, ac.y + 12, ac.z), 0.18, [0.8, 0.8, 0.8, 0], 5); }
+      if (R() < 0.5) { const ac = Z.at(u + w * 0.3, v, DECK + h + 1); tube(sSteel, ac, v3(ac.x, ac.y + 12, ac.z), 0.18, [0.8, 0.8, 0.8, 0], 5); }
       W.count.offices++; }
     // the aprons in front of the hangars, the tank farm's bund
     { const c = Z.at(-40, 118, DECK + 0.2); ST(st, 0.6, 0, 0.9).at(c.x, c.y, c.z, Z.q).box(64, 0.02, 470, [0.15, 0.155, 0.16, 0]); ST(st, 3, 0, 0.6); for (let k = 0; k < 3; k++) { const lc = Z.at(-200 + k * 160, 118, DECK + 0.32); st.at(lc.x, lc.y, lc.z, Z.q).box(60, 0.03, 0.4, [0.95, 0.72, 0.1, 0]); } }
@@ -158,10 +163,10 @@ export function buildLiftParts(gfx, t, W, items) {
     // the tank farm: propellant spheres and cylinders in rows, a pipe rack along them
     for (let r = 0; r < 2; r++) for (let k = 0; k < 6; k++) { const u = 60 + k * 30, v = -150 + r * 34, c = Z.at(u, v), sph = r === 0;
       if (!inDeck(c, 20) || !clearOf(v3(c.x, DECK + 12, c.z), 16)) continue;
-      if (sph) { ST(st, 3, 0.4, 0.35); st.at(c.x, DECK + 13, c.z).sphere(11, 20, 12, [0.94, 0.94, 0.92, 0]); for (let l = 0; l < 4; l++) { const lp = Z.at(u + (l % 2 ? 7 : -7), v + (l < 2 ? 7 : -7)); tube(steel, lp, v3(lp.x, DECK + 10, lp.z), 0.7, [0.6, 0.6, 0.62, 0], 6); } }
+      if (sph) { ST(st, 3, 0.4, 0.35); st.at(c.x, DECK + 13, c.z).sphere(11, 20, 12, [0.94, 0.94, 0.92, 0]); for (let l = 0; l < 4; l++) { const lp = Z.at(u + (l % 2 ? 7 : -7), v + (l < 2 ? 7 : -7)); tube(sSteel, lp, v3(lp.x, DECK + 10, lp.z), 0.7, [0.6, 0.6, 0.62, 0], 6); } }
       else { ST(st, 3, 0.4, 0.4); vcyl(st, c.x, DECK, c.z, 22, 10, 10, [0.92, 0.92, 0.9, 0], 24); st.at(c.x, DECK + 22, c.z, UPQ).cyl(10, 4, 3, 24, [0.88, 0.88, 0.86, 0]); }
       W.count.tanks++; }
-    { const a0 = Z.at(40, -133, DECK + 6), a1 = Z.at(235, -133, DECK + 6); if (clearOf(a0.clone().add(a1).scale(0.5), 12)) for (const dy of [0, 1.4]) for (const dv of [-1, 1]) { const o = v3(0, dy, 0), s2 = Z.at(0, dv * 1.2, 0).sub(Z.at(0, 0, 0)); tube(steel, a0.clone().add(o).add(s2), a1.clone().add(o).add(s2), 0.45, [0.55, 0.56, 0.58, 0], 8); } }
+    { const a0 = Z.at(40, -133, DECK + 6), a1 = Z.at(235, -133, DECK + 6); if (clearOf(a0.clone().add(a1).scale(0.5), 12)) for (const dy of [0, 1.4]) for (const dv of [-1, 1]) { const o = v3(0, dy, 0), s2 = Z.at(0, dv * 1.2, 0).sub(Z.at(0, 0, 0)); tube(sSteel, a0.clone().add(o).add(s2), a1.clone().add(o).add(s2), 0.45, [0.55, 0.56, 0.58, 0], 8); } }
     // pads for shuttles, with their markings, and the control tower
     for (const [u, v] of [[-250, -150], [-150, -175]]) { const c = Z.at(u, v); if (!inDeck(c, 30) || !clearOf(v3(c.x, DECK + 3, c.z), 28)) continue;
       ST(st, 0.6, 0, 0.9).at(c.x, DECK + 0.2, c.z, UPQ).cyl(26, 26, 0.04, 40, [0.2, 0.21, 0.22, 0]); ST(st, 3, 0, 0.6).at(c.x, DECK + 0.3, c.z, UPQ).cyl(20, 20, 0.04, 40, [0.92, 0.92, 0.88, 0]);
@@ -170,7 +175,7 @@ export function buildLiftParts(gfx, t, W, items) {
       W.count.pads++; }
     { const c = Z.at(-60, -175); if (inDeck(c, 20) && clearOf(v3(c.x, DECK + 40, c.z), 30)) { ST(st, 3, 0, 0.8); vcyl(st, c.x, DECK, c.z, 62, 6.5, 4.5, [0.86, 0.86, 0.84, 0], 20);
       ST(st, 1, 0.3, 0.1); vcyl(st, c.x, DECK + 62, c.z, 7, 9, 11, [0.3, 0.38, 0.45, 0], 20); ST(st, 3, 0.6, 0.4); vcyl(st, c.x, DECK + 69, c.z, 1.5, 11.5, 8, [0.6, 0.6, 0.62, 0], 20);
-      tube(steel, v3(c.x, DECK + 70, c.z), v3(c.x, DECK + 84, c.z), 0.3, [0.8, 0.8, 0.8, 0], 6); lamps.M = [0, 0.3, 1, 0]; lamps.at(c.x, DECK + 84.5, c.z).sphere(0.8, 8, 6, [1, 0.1, 0.05, 8]); W.tower = 1; } } }
+      tube(sSteel, v3(c.x, DECK + 70, c.z), v3(c.x, DECK + 84, c.z), 0.3, [0.8, 0.8, 0.8, 0], 6); sLamps.M = [0, 0.3, 1, 0]; sLamps.at(c.x, DECK + 84.5, c.z).sphere(0.8, 8, 6, [1, 0.1, 0.05, 8]); W.tower = 1; } } }
   { // the container yard: stacks in rows along the ring, two gantry cranes over them
     const Z = zone(140, 650);
     { const c = Z.at(0, 5, DECK + 0.2); ST(st, 0.6, 0, 0.9).at(c.x, c.y, c.z, Z.q).box(128, 0.02, 400, [0.2, 0.2, 0.2, 0]); }
@@ -179,12 +184,12 @@ export function buildLiftParts(gfx, t, W, items) {
       for (let j = 0; j < hgt; j++) for (let m = 0; m < 2; m++) { const cc = [[0.66, 0.18, 0.1], [0.1, 0.27, 0.5], [0.8, 0.55, 0.12], [0.16, 0.4, 0.26], [0.58, 0.58, 0.6], [0.82, 0.82, 0.8]][Math.floor(R() * 6)], cp = Z.at(u, v + (m - 0.5) * 2.6, DECK + 1.3 + j * 2.6);
         ST(st, 2, 0.5, 0.55).at(cp.x, cp.y, cp.z, Z.q).box(2.45, 2.55, 12.1, [...cc, 0]); W.count.containers++; } }
     for (const u of [-90, 80]) { const c0 = Z.at(u, -62), c1 = Z.at(u, 58); if (!clearOf(Z.at(u, 0, DECK + 20), 70)) continue; const col = [0.92, 0.62, 0.1, 0];
-      for (const du of [-9, 9]) for (const p0 of [c0, c1]) { const b = Z.at(u + du, 0).sub(Z.at(u, 0)); tube(steel, p0.clone().add(b), v3(p0.x + b.x, DECK + 30, p0.z + b.z), 1.1, col, 8); }
-      for (const du of [-9, 9]) { const b = Z.at(u + du, 0).sub(Z.at(u, 0)); tube(steel, v3(c0.x + b.x, DECK + 30, c0.z + b.z), v3(c1.x + b.x, DECK + 30, c1.z + b.z), 1.3, col, 8); }
+      for (const du of [-9, 9]) for (const p0 of [c0, c1]) { const b = Z.at(u + du, 0).sub(Z.at(u, 0)); tube(sSteel, p0.clone().add(b), v3(p0.x + b.x, DECK + 30, p0.z + b.z), 1.1, col, 8); }
+      for (const du of [-9, 9]) { const b = Z.at(u + du, 0).sub(Z.at(u, 0)); tube(sSteel, v3(c0.x + b.x, DECK + 30, c0.z + b.z), v3(c1.x + b.x, DECK + 30, c1.z + b.z), 1.3, col, 8); }
       const tr = Z.at(u, (R() - 0.5) * 60, DECK + 29); ST(st, 3, 0.6, 0.5).at(tr.x, tr.y, tr.z, Z.q).box(6, 3, 20, [0.85, 0.85, 0.82, 0]); } }
   // lamp posts along both ring roads, every 45 m where nothing stands
   for (const r of [222, 552]) for (let j = 0, n = Math.floor(2 * Math.PI * r / 45); j < n; j++) { const a = (j + 0.5) / n * Math.PI * 2, c = around(r + 9, a, DECK); if (!clearOf(v3(c.x, DECK + 6, c.z), 3, 4)) continue;
-    tube(steel, c, v3(c.x, DECK + 12, c.z), 0.16, [0.5, 0.52, 0.55, 0], 6); const hd = around(r + 7, a, DECK + 12); tube(steel, v3(c.x, DECK + 12, c.z), hd, 0.1, [0.5, 0.52, 0.55, 0], 5); ST(lit, 4).at(hd.x, hd.y - 0.2, hd.z).box(1.2, 0.3, 0.6, [1, 0.93, 0.8, 1.5]); W.count.lamps++; }
+    tube(sSteel, c, v3(c.x, DECK + 12, c.z), 0.16, [0.5, 0.52, 0.55, 0], 6); const hd = around(r + 7, a, DECK + 12); tube(sSteel, v3(c.x, DECK + 12, c.z), hd, 0.1, [0.5, 0.52, 0.55, 0], 5); ST(lit, 4).at(hd.x, hd.y - 0.2, hd.z).box(1.2, 0.3, 0.6, [1, 0.93, 0.8, 1.5]); W.count.lamps++; }
   // ships: two cargo ships moored at the edge, a launch support ship and a tanker out at sea
   const ship = (deg, r, L, kind) => { const ac = deg * Math.PI / 180, c = around(r, ac, SEA), q = new Quat().setAxisAngle(0, 1, 0, -ac), et = v3(-Math.sin(ac), 0, Math.cos(ac)), B = L * 0.14, fb = 9;
     ST(st, 3, 0.4, 0.55).at(c.x, SEA + fb / 2 - 1, c.z, q).box(B, fb + 2, L * 0.86, kind === 'tanker' ? [0.55, 0.1, 0.08, 0] : [0.12, 0.17, 0.26, 0]);
@@ -195,7 +200,7 @@ export function buildLiftParts(gfx, t, W, items) {
     if (kind === 'cargo') for (let row = 0; row < 7; row++) for (let j = 0; j < 2 + Math.floor(R() * 3); j++) { const cp = c.clone().addScaled(et, -L * 0.24 + row * L * 0.085); const cc = [[0.66, 0.18, 0.1], [0.1, 0.27, 0.5], [0.8, 0.55, 0.12], [0.58, 0.58, 0.6]][Math.floor(R() * 4)];
       ST(st, 2, 0.5, 0.55).at(cp.x, SEA + fb + 1.4 + j * 2.6, cp.z, q).box(B * 0.85, 2.55, 12.1, [...cc, 0]); }
     if (kind === 'support') { const hp = c.clone().addScaled(et, L * 0.2); ST(st, 0.6, 0, 0.9).at(hp.x, SEA + fb + 0.3, hp.z, UPQ).cyl(B * 0.42, B * 0.42, 0.2, 32, [0.25, 0.27, 0.28, 0]); ST(st, 3, 0, 0.6).at(hp.x, SEA + fb + 0.45, hp.z, UPQ).cyl(B * 0.3, B * 0.3, 0.05, 32, [0.92, 0.92, 0.88, 0]); }
-    if (kind === 'tanker') for (let k2 = 0; k2 < 3; k2++) { const pp = c.clone().addScaled(et, -L * 0.2 + k2 * L * 0.2); tube(steel, v3(pp.x, SEA + fb + 0.6, pp.z).addScaled(et, -L * 0.08), v3(pp.x, SEA + fb + 0.6, pp.z).addScaled(et, L * 0.08), 0.6, [0.7, 0.7, 0.68, 0], 6); } };
+    if (kind === 'tanker') for (let k2 = 0; k2 < 3; k2++) { const pp = c.clone().addScaled(et, -L * 0.2 + k2 * L * 0.2); tube(sSteel, v3(pp.x, SEA + fb + 0.6, pp.z).addScaled(et, -L * 0.08), v3(pp.x, SEA + fb + 0.6, pp.z).addScaled(et, L * 0.08), 0.6, [0.7, 0.7, 0.68, 0], 6); } };
   ship(18, PR + 24, 230, 'cargo'); ship(-150, PR + 24, 190, 'cargo'); ship(80, 1150, 150, 'support'); ship(-95, 2600, 280, 'tanker');
   W.turbines = 0; for (let k = 0; k < 16; k++) { const a = k / 16 * Math.PI * 2 + 0.3 * R(), r = 1900 + R() * 2400, c = around(r, a, SEA), yaw = -0.4;
     ST(st, 3, 0.2, 0.5); vcyl(st, c.x, SEA - 2, c.z, 9, 4.5, 4.5, [0.9, 0.75, 0.1, 0], 12); vcyl(st, c.x, SEA + 7, c.z, 105, 3.2, 2, [0.94, 0.94, 0.94, 0], 12);
@@ -226,7 +231,21 @@ export function buildLiftParts(gfx, t, W, items) {
     else if (o.kind === 'balloon') sphere(o, [0.95, 0.95, 0.93, 0], [0, 0.5, 1, 0], [0.9, 0.35, 0.2, 0]);
   }
 
-  for (const [g, prog, tag] of [[steel, 'pbr', 'tether'], [hull, 'pbr', 'station'], [panels, 'pbr', 'station'], [lamps, 'pbr', 'lights'], [obs, 'pbr', 'obstacles'], [st, 'c19struct', 'spaceport'], [lit, 'c19struct', 'spaceport lights']]) if (g.i.length) items.push({ mesh: gfx.mesh(g.build()), prog, visible: true, cast: tag !== 'spaceport lights', tag });
+  for (const [g, prog, tag] of [[steel, 'pbr', 'tether'], [hull, 'pbr', 'station'], [panels, 'pbr', 'station'], [lamps, 'pbr', 'lights'], [obs, 'pbr', 'obstacles']]) if (g.i.length) items.push({ mesh: gfx.mesh(g.build()), prog, visible: true, cast: tag !== 'spaceport lights', tag });
+  // V21: the platform and all that stands on the sea, scaled about the tether's foot at sea level (ascension.js sets the
+  // scale every frame: 1 near the sea, so there everything is exactly where it was), and the cables over the tower
+  // The pivot lies SINK metres under the sea at the tether's foot: the planet (ascension.js) is drawn scaled about the same
+  // point, so the platform always sits on the drawn sea; scaled about a point that deep, all of it stays under the course
+  // at every height (the course itself is never scaled; tests/v19-ascension-audit.mjs checks the heights in between).
+  const surface = [], pivot = v3(T.x, SEA - SINK, T.z);
+  for (const [g, prog, tag] of [[st, 'c19struct', 'spaceport'], [lit, 'c19struct', 'spaceport lights'], [sSteel, 'pbr', 'spaceport'], [sHull, 'pbr', 'spaceport'], [sLamps, 'pbr', 'spaceport lights']]) if (g.i.length) {
+    const it = { mesh: gfx.mesh(g.build()), prog, pos: v3(0, 0, 0), quat: new Quat(), scale: 1, visible: true, cast: tag !== 'spaceport lights', tag }; items.push(it); surface.push(it); }
+  const cablesIt = { mesh: gfx.mesh(cables.build()), prog: 'pbr', pos: v3(0, 0, 0), quat: new Quat(), sx: 1, sy: 1, sz: 1, visible: true, cast: true, tag: 'tether' }; items.push(cablesIt);
+  // k: the planet's scale (its drawn radius over its true one). Everything on the sea shrinks toward the tether's foot by
+  // it; the cables keep their top at the station and reach down to the tower's top wherever that is drawn.
+  const setScale = k => { for (const it of surface) { it.scale = k; it.pos.set(pivot.x * (1 - k), pivot.y * (1 - k), pivot.z * (1 - k)); }
+    const bot = pivot.y + (690 - pivot.y) * k, sy = (TOP - bot) / (TOP - 690); cablesIt.sy = sy; cablesIt.pos.set(0, TOP * (1 - sy), 0); };
+  W.surface = { items: surface, cables: cablesIt, setScale, pivot, top: TOP };
 
   // ---------------------------------------------------------------- climbers riding the tether
   const cg = new Geo(); cg.M = [0.3, 0.45, 1, 0]; cg.at(0, 0, 0, UPQ).lathe([[0.1, -13], [6, -11], [8.5, -4], [8.5, 6], [6, 11], [0.1, 13]], 20, [0.92, 0.92, 0.9, 0]);

@@ -15,7 +15,7 @@ import { Frustum } from '../lod.js';
 import { ensurePrograms, Clearance, domeGeo, fbm2, ridged2 } from './v9kit.js';
 import { ensureV10Programs } from './v10kit.js';
 import { release } from './v11kit.js';
-import { ensureEdenPrograms, rockTube } from './edenkit.js';
+import { ensureEdenPrograms, ensureFall21, rockTube } from './edenkit.js';
 import { buildEdenWorks } from './edencity.js';
 import { buildEdenFlora } from './edenflora.js';
 
@@ -290,7 +290,7 @@ export function buildEden(gfx, t) {
   // cascades on the gorge stream where it steps down
   { const G = rivers.find(r => r.id === 'gorge').P; for (let k = 0; k < 4; k++) { const a = G[k], b = G[k + 1], d = a.y - b.y; if (d < 18) continue; const top = v3((a.x + b.x) / 2, (a.y + b.y) / 2 + d * 0.22, (a.z + b.z) / 2);
       sheet(top, v3(b.x - a.x, 0, b.z - a.z), a.w * 1.4, a.w * 2, d * 0.44, 2.5, 1, 0.5); mists.push({ p: v3(top.x, top.y - d * 0.44, top.z), s: 0.35 }); } }
-  items.push({ mesh: gfx.mesh(falls.build()), prog: 'e16fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' });
+  ensureFall21(gfx); items.push({ mesh: gfx.mesh(falls.build()), prog: 'e21fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' }); // V21: falling water (edenkit.js)
   // a rainbow in the spray of the Great Falls, seen from the viaduct and the climb
   { const g = new Geo(), c = W.fallBase.clone().add(v3(-40, -20, 70)), fwd = v3(-0.62, 0, 0.78).normalize(), sd = v3(-fwd.z, 0, fwd.x), RB = 150, rows = [];
     for (const [r, al] of [[RB, 0], [RB * 1.09, 1]]) { const row = []; for (let k = 0; k <= 40; k++) { const a = 0.15 + k / 40 * (Math.PI - 0.3), p = c.clone().addScaled(sd, Math.cos(a) * r); p.y += Math.sin(a) * r; g.M = [Math.min(1, Math.sin(a) * 2.2) * 0.9, 0, 0, 0]; row.push(g.raw(p, fwd, [1, 1, 1, al])); } rows.push(row); }

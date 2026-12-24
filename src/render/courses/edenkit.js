@@ -127,6 +127,24 @@ const FALL_FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
+void main(){
+  vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) < 0.) n0 = -n0;
+  float u = vM.x, down = vM.y, sp = vM.z, thick = vM.w, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
+  vec3 q = vec3(u*vC.g*.18, down*.022 - uTime*sp*.022, .37), q2 = vec3(u*vC.g*.6, down*.08 - uTime*sp*.08, .73);
+  float a1 = texture(uNoise, q).r, a2 = texture(uNoise, q2).g, a3 = texture(uNoise, q*vec3(2.1, 3.3, 1.) + .5).b;
+  float streak = mix(.6, smoothstep(.25, .8, a1*.6 + a2*.55*k), .8), core = thick*(1. - smoothstep(.0, .6, down/45.));
+  float edge = smoothstep(0., .3, vC.a + (a3 - .5)*.45), alpha = clamp((.55 + .45*streak)*edge, 0., 1.)*vC.r; /* colour r: the sheet's opacity (a thin curtain is mostly spray) */
+  vec3 L = uSunDir, skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
+  float lit = .3 + .4*max(dot(n0, L), 0.) + .35*pow(max(dot(-v, L), 0.), 3.); /* light through the spray from behind */
+  vec3 foamC = vec3(.93, .96, 1.)*(skyI*1.25 + uSunCol*lit*.5);
+  vec3 glassy = vec3(.3, .46, .45)*(skyI + uSunCol*.15) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.3;
+  vec3 col = mix(glassy, foamC, clamp(.35 + streak*.75 - core*.35, 0., 1.));
+  col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
+
+const FALL21_FS = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
+${LIGHT}
 /* V21: falling water. The pattern rides with the water: tau, the seconds a parcel has been falling (sqrt(2 d / g) after d
    metres), less the clock, so it accelerates down the fall and its streaks lengthen as they speed up, with no smearing.
    Glassy and green near the lip, aerated and white within the first tens of metres, breaking into clumps and spray on a
@@ -294,3 +312,7 @@ export function dome(g, gm, x, y, z, r, k = 1.1, drumH = 0, ribs = 16, colStone 
   const top = y + drumH + H; gm.at(x, top + r * 0.08, z, QX(-90)).cyl(r * 0.1, r * 0.08, r * 0.16, 12, colDome, true); gm.at(x, top + r * 0.22, z).sphere(r * 0.05, 10, 6, colDome);
   return top + r * 0.27;
 }
+
+// V21: Eden Prime's falls (FALL21_FS), registered by its builder alone, so that every other course keeps exactly the
+// programs it had (Skyreach's waterfalls keep e16fall)
+export function ensureFall21(gfx) { if (!gfx.P.e21fall) gfx.P.e21fall = gfx.prog(VS, FALL21_FS); }

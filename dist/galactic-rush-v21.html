@@ -17235,6 +17235,24 @@ const FALL_FS = `#version 300 es
 precision highp float; precision highp sampler2DShadow;
 in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
 ${LIGHT}
+void main(){
+  vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) < 0.) n0 = -n0;
+  float u = vM.x, down = vM.y, sp = vM.z, thick = vM.w, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
+  vec3 q = vec3(u*vC.g*.18, down*.022 - uTime*sp*.022, .37), q2 = vec3(u*vC.g*.6, down*.08 - uTime*sp*.08, .73);
+  float a1 = texture(uNoise, q).r, a2 = texture(uNoise, q2).g, a3 = texture(uNoise, q*vec3(2.1, 3.3, 1.) + .5).b;
+  float streak = mix(.6, smoothstep(.25, .8, a1*.6 + a2*.55*k), .8), core = thick*(1. - smoothstep(.0, .6, down/45.));
+  float edge = smoothstep(0., .3, vC.a + (a3 - .5)*.45), alpha = clamp((.55 + .45*streak)*edge, 0., 1.)*vC.r; /* colour r: the sheet's opacity (a thin curtain is mostly spray) */
+  vec3 L = uSunDir, skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
+  float lit = .3 + .4*max(dot(n0, L), 0.) + .35*pow(max(dot(-v, L), 0.), 3.); /* light through the spray from behind */
+  vec3 foamC = vec3(.93, .96, 1.)*(skyI*1.25 + uSunCol*lit*.5);
+  vec3 glassy = vec3(.3, .46, .45)*(skyI + uSunCol*.15) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.3;
+  vec3 col = mix(glassy, foamC, clamp(.35 + streak*.75 - core*.35, 0., 1.));
+  col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
+
+const FALL21_FS = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
+${LIGHT}
 /* V21: falling water. The pattern rides with the water: tau, the seconds a parcel has been falling (sqrt(2 d / g) after d
    metres), less the clock, so it accelerates down the fall and its streaks lengthen as they speed up, with no smearing.
    Glassy and green near the lip, aerated and white within the first tens of metres, breaking into clumps and spray on a
@@ -17403,7 +17421,11 @@ function dome(g, gm, x, y, z, r, k = 1.1, drumH = 0, ribs = 16, colStone = [0.82
   return top + r * 0.27;
 }
 
-return { rockTube, ensureEdenPrograms, conifer, cypress, column, dome };
+// V21: Eden Prime's falls (FALL21_FS), registered by its builder alone, so that every other course keeps exactly the
+// programs it had (Skyreach's waterfalls keep e16fall)
+function ensureFall21(gfx) { if (!gfx.P.e21fall) gfx.P.e21fall = gfx.prog(VS, FALL21_FS); }
+
+return { rockTube, ensureEdenPrograms, conifer, cypress, column, dome, ensureFall21 };
 })();
 const __m__src_render_courses_edencity_js = (() => {
 // GALACTIC RUSH V16 — Eden Prime's works: Aurelia, the city of pale stone, gold domes, colonnades and gardens on the
@@ -17886,7 +17908,7 @@ const { Frustum } = __m__src_render_lod_js;
 const { ensurePrograms, Clearance, domeGeo, fbm2, ridged2 } = __m__src_render_courses_v9kit_js;
 const { ensureV10Programs } = __m__src_render_courses_v10kit_js;
 const { release } = __m__src_render_courses_v11kit_js;
-const { ensureEdenPrograms, rockTube } = __m__src_render_courses_edenkit_js;
+const { ensureEdenPrograms, ensureFall21, rockTube } = __m__src_render_courses_edenkit_js;
 const { buildEdenWorks } = __m__src_render_courses_edencity_js;
 const { buildEdenFlora } = __m__src_render_courses_edenflora_js;
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
@@ -18160,7 +18182,7 @@ function buildEden(gfx, t) {
   // cascades on the gorge stream where it steps down
   { const G = rivers.find(r => r.id === 'gorge').P; for (let k = 0; k < 4; k++) { const a = G[k], b = G[k + 1], d = a.y - b.y; if (d < 18) continue; const top = v3((a.x + b.x) / 2, (a.y + b.y) / 2 + d * 0.22, (a.z + b.z) / 2);
       sheet(top, v3(b.x - a.x, 0, b.z - a.z), a.w * 1.4, a.w * 2, d * 0.44, 2.5, 1, 0.5); mists.push({ p: v3(top.x, top.y - d * 0.44, top.z), s: 0.35 }); } }
-  items.push({ mesh: gfx.mesh(falls.build()), prog: 'e16fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' });
+  ensureFall21(gfx); items.push({ mesh: gfx.mesh(falls.build()), prog: 'e21fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' }); // V21: falling water (edenkit.js)
   // a rainbow in the spray of the Great Falls, seen from the viaduct and the climb
   { const g = new Geo(), c = W.fallBase.clone().add(v3(-40, -20, 70)), fwd = v3(-0.62, 0, 0.78).normalize(), sd = v3(-fwd.z, 0, fwd.x), RB = 150, rows = [];
     for (const [r, al] of [[RB, 0], [RB * 1.09, 1]]) { const row = []; for (let k = 0; k <= 40; k++) { const a = 0.15 + k / 40 * (Math.PI - 0.3), p = c.clone().addScaled(sd, Math.cos(a) * r); p.y += Math.sin(a) * r; g.M = [Math.min(1, Math.sin(a) * 2.2) * 0.9, 0, 0, 0]; row.push(g.raw(p, fwd, [1, 1, 1, al])); } rows.push(row); }

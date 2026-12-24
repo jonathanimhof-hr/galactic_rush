@@ -23,21 +23,22 @@ test('Skyreach is the eleventh course: floating islands raced offline (quick rac
   assert.ok(TRACK_DEFS.length >= 11); assert.equal(TRACK_DEFS[10].id, 'skyreach'); // V19 appends Ascension after it
   assert.equal(def.name, 'Skyreach'); assert.equal(def.theme, 'sky'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.skyreach, 'the career keeps statistics for it');
-  assert.ok(t.length > 9800 && t.length < 10400, `lap length ${t.length.toFixed(0)} m`);
+  assert.ok(t.length > 10300 && t.length < 10900, `lap length ${t.length.toFixed(0)} m (V20: the steeper drops lengthen it)`);
   for (const tag of ['start', 'meadow', 'leap1', 'jungle', 'plunge', 'under', 'stone', 'spiral', 'alpine', 'leap2', 'mesa', 'drop', 'clouds', 'rise', 'final']) assert.ok((t.tags.get(tag) || []).length > 10, `section ${tag}`);
 });
 
-test('Skyreach spans heights of more than 550 m: from the highland isle down to the cloud sea, a long drop and climbs', () => {
+test('Skyreach spans heights of more than 900 m (V20): from the highland isle down to the cloud sea, abrupt drops and steep climbs', () => {
   let lo = 1e9, hi = -1e9; for (let i = 0; i < t.N; i++) { lo = Math.min(lo, t.pos[i].y); hi = Math.max(hi, t.pos[i].y); }
-  assert.ok(hi - lo > 550, `course from ${lo.toFixed(0)} to ${hi.toFixed(0)} m`);
+  assert.ok(hi - lo > 900, `course from ${lo.toFixed(0)} to ${hi.toFixed(0)} m`);
+  let down = 0; for (let i = 0; i < t.N; i++) down = Math.max(down, -Math.asin(t.tan[i].y) * 180 / Math.PI); assert.ok(down > 45, `steepest descent ${down.toFixed(1)}°`);
   const y = tag => { const a = t.tags.get(tag); return [t.pos[a[0]].y, t.pos[a[a.length - 1]].y]; };
-  assert.ok(y('drop')[0] - y('drop')[1] > 380, 'the long drop'); assert.ok(y('spiral')[1] - y('spiral')[0] > 300, 'the climb round the Spindle');
+  assert.ok(y('drop')[0] - y('drop')[1] > 800, 'the long drop off the mesa'); assert.ok(y('plunge')[0] - y('under')[1] > 280, 'the dive off the rainforest island'); assert.ok(y('spiral')[1] - y('spiral')[0] > 600, 'the climb round the Spindle');
   assert.ok(y('leap1')[0] > y('leap1')[1] + 20 && y('leap2')[0] > y('leap2')[1] + 20, 'both leaps land lower than they start');
 });
 
 test('Skyreach: closed and continuous, smooth frames everywhere, ten checkpoints in order from the start line', () => {
   for (let i = 0; i < t.N; i++) { const j = t.wrapIdx(i + 1), d = t.pos[i].dist(t.pos[j]); assert.ok(Math.abs(d - t.D) < 0.05, `step ${i}: ${d}`);
-    assert.ok(t.tan[i].dot(t.tan[j]) > 0.995, `tangent turns sharply at ${i}`); assert.ok(t.nrm[i].dot(t.nrm[j]) > 0.995, `frame rolls sharply at ${i}`); assert.ok(t.nrm[i].y > 0.8, `no loops: up stays up at ${i}`); }
+    assert.ok(t.tan[i].dot(t.tan[j]) > 0.995, `tangent turns sharply at ${i}`); assert.ok(t.nrm[i].dot(t.nrm[j]) > 0.995, `frame rolls sharply at ${i}`); assert.ok(t.nrm[i].y > 0.6, `no loops: up stays up at ${i}`); }
   assert.equal(t.cpIdx.length, 10); assert.equal(t.cpIdx[0], 0); for (let k = 1; k < 10; k++) assert.ok(t.cpIdx[k] > t.cpIdx[k - 1]);
   assert.ok(t.pads.length >= 8 && t.cells.length >= 20, `${t.pads.length} boost rings, ${t.cells.length} energy cells`);
 });

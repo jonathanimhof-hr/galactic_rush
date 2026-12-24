@@ -63,8 +63,8 @@ export function buildSkyParts(gfx, t, W, items) {
   const fallsAlong = (isle, ids, n, w0, drop) => { let made = 0; for (let k = 0; k < 40 && made < n; k++) { const i = ids[Math.floor(R() * ids.length)], p = t.pos[i], B = t.bin[i], s = R() < 0.5 ? -1 : 1, d = t.w[i] + 30 + R() * 90;
     if (sheet(p.x + B.x * d * s, p.z + B.z * d * s, isle, w0 * (0.7 + 0.6 * R()), drop * (0.7 + 0.5 * R()))) made++; } return made; };
   W.falls = 0;
-  { const j = isl('jungle'); W.falls += fallsAlong(j, at('plunge').slice(0, 40), 3, 14, 300); for (let k = 0; k < 4; k++) { const a = R() * 6.283; if (sheet(j.cx + Math.cos(a) * 400, j.cz + Math.sin(a) * 400, j, 8 + R() * 10, 240)) W.falls++; } }
-  { const al = isl('alpine'); for (let k = 0; k < 10 && W.falls < 9; k++) { const a = 0.3 + (R() - 0.5) * 1.2; if (sheet(al.cx + Math.cos(a) * 500, al.cz + Math.sin(a) * 500, al, 26 + R() * 10, 520, 6, 3)) { W.falls++; break; } } }
+  { const j = isl('jungle'); W.falls += fallsAlong(j, at('plunge').slice(0, 40), 3, 14, 420); /* V20: as far as the deeper dive */ for (let k = 0; k < 4; k++) { const a = R() * 6.283; if (sheet(j.cx + Math.cos(a) * 400, j.cz + Math.sin(a) * 400, j, 8 + R() * 10, 240)) W.falls++; } }
+  { const al = isl('alpine'); for (let k = 0; k < 10 && W.falls < 9; k++) { const a = 0.3 + (R() - 0.5) * 1.2; if (sheet(al.cx + Math.cos(a) * 500, al.cz + Math.sin(a) * 500, al, 26 + R() * 10, 700, 6, 3)) { W.falls++; break; } } }
   { const h = isl('hanging'); for (let k = 0; k < 3; k++) { const a = R() * 6.283; if (sheet(h.cx + Math.cos(a) * 400, h.cz + Math.sin(a) * 400, h, 6 + R() * 6, 200)) W.falls++; } }
   { const h = isl('harbour'); if (sheet(h.cx - 600, h.cz + 200, h, 12, 260)) W.falls++; }
   if (falls.i.length) items.push({ mesh: gfx.mesh(falls.build()), prog: 'e16fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' });

@@ -9,6 +9,8 @@ import { Vec3, Quat, clamp } from '../math.js';
 import { cryoAim } from './cryo.js';
 // V18: Skyreach's leaps (no other course has track.sky)
 import { skyAim } from './sky.js';
+// V20: Frontline's invasion zone (no other course has track.front)
+import { frontObs } from './front.js';
 
 const tmp = new Vec3(), tgt = new Vec3(), qi = new Quat(), near = [];
 
@@ -70,6 +72,7 @@ export class AIPilot {
       if (di < 2 || di > 150) continue;
       for (let k = 0; k < lane.n; k++) obs.push({ di, i: lane.i, k: 0, x: t.trafficCarX(lane, k, race.time + arrive(di)), y: lane.y, r: lane.r + 1.5 });
     }
+    if (t.front) frontObs(t, race, i0, arrive, obs); // V20: Frontline's invasion zone, where it will be on arrival
     for (const o of race.racers) {
       if (o === r || o.wrecked) continue;
       const di = o.prog - r.prog;
@@ -165,6 +168,7 @@ export class AIPilot {
       if (di < 2 || di > 150) continue;
       for (let k = 0; k < lane.n; k++) obs.push({ di, i: lane.i, k: 0, x: t.trafficCarX(lane, k, race.time + arrive(di)), y: lane.y, r: lane.r + 1.5 });
     }
+    if (t.front) frontObs(t, race, i0, arrive, obs); // V20: Frontline's invasion zone, where it will be on arrival
     for (const o of race.racers) {
       if (o === r || o.wrecked) continue;
       const di = o.prog - r.prog;

@@ -7,6 +7,8 @@ import { shipById } from '../config.js';
 import { gravityStep } from './gravity.js';
 // V17: Cryost only (a course with wind and breaking ice)
 import { cryoState, cryoWind, cryoIce } from './cryo.js';
+// V20: Frontline only (a course with an invasion zone: obstacles that keep changing)
+import { frontState, frontHit } from './front.js';
 // V18: Skyreach only (a course with leaps between its islands)
 import { skyFall } from './sky.js';
 
@@ -52,6 +54,7 @@ export class Race {
     });
     this.player = this.racers.find(r => r.isPlayer) || null;
     this.cryo = t.cryo ? cryoState(t) : null; // V17: Cryost's ice panes (no other course has track.cryo)
+    this.front = t.front ? frontState(t) : null; // V20: Frontline's blasts (no other course has track.front)
     this.updateStandings();
   }
 
@@ -145,6 +148,7 @@ export class Race {
       if (Math.abs(wrapDelta(r.s - lane.i * t.D, t.length)) > 12) continue;
       for (let k = 0; k < lane.n; k++) { t.pointAt(lane.i, t.trafficCarX(lane, k, this.time), lane.y, tmp); this.sphereHit(r, tmp, lane.r, 0.36); }
     }
+    if (t.front) frontHit(t, this, r); // V20: Frontline's invasion zone (no other course has track.front)
   }
 
   // relaxed handling: in the outer quarter of the corridor the player is eased back toward the middle

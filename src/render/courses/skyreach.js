@@ -19,7 +19,7 @@ import { buildSkyParts } from './skyparts.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-export const CLOUD_Y = -215; // the sea of cloud: its troughs (its billows rise up to 40 m above)
+export const CLOUD_Y = -413; // the sea of cloud: its troughs (its billows rise up to 40 m above); V20: 198 m lower, under the lower course
 
 // the biomes: the ground's program and colours, the rock of the cliffs and undersides
 const BIOME = {
@@ -134,20 +134,20 @@ export function buildSkyreach(gfx, t) {
       ground: groundE(BIOME.jungle.tint, { rock: (x2, z2, y2) => 0 }) }); }
   // the Hanging Isle: a forested island the course flies under
   { const ids = S('under'), [x, z] = centre(ids, -60, 30);
-    W.hanging = makeIsland({ name: 'hanging', biome: 'forest', cx: x, cz: z, carry: [], topY: 150, depthMax: 150, rMax: 600, prefer: 'up',
-      Rof: lobe(260, null, 11), seed: 11, hillK: 1, excl: nearSamples({ cx: x, cz: z, topY: 150, depthMax: 150, rMax: 600 }, ids, i => tagOf[i] === 'under'),
+    W.hanging = makeIsland({ name: 'hanging', biome: 'forest', cx: x, cz: z, carry: [], topY: 20, depthMax: 150, rMax: 600, prefer: 'up', // V20: 130 m lower, over the lower dive
+      Rof: lobe(260, null, 11), seed: 11, hillK: 1, excl: nearSamples({ cx: x, cz: z, topY: 20, depthMax: 150, rMax: 600 }, ids, i => tagOf[i] === 'under'),
       ground: groundE(BIOME.forest.tint) }); }
   // the highland isle: the course climbs onto it from the Spindle and leaves it by the second leap; pines, a lake, a peak
   { const carry = [...cut(S('spiral'), 0.9, 1), ...S('alpine')], [x, z] = centre(carry, 160, 0);
     const peak = [x + 330, z + 120];
-    W.alpine = makeIsland({ name: 'alpine', biome: 'alpine', cx: x, cz: z, carry, inclCut: 8, inclFrom: 4, topY: 420, depthMax: 380, rMax: 900,
+    W.alpine = makeIsland({ name: 'alpine', biome: 'alpine', cx: x, cz: z, carry, inclCut: 8, inclFrom: 4, topY: 590, depthMax: 380, rMax: 900, // V20: 170 m higher
       Rof: lobe(260, a => 1 + 1.0 * ax(a, 0.3, 0.7), 13), seed: 13, hillK: 1.1,
       extra: (x2, z2) => { const d = Math.hypot(x2 - peak[0], z2 - peak[1]); return 260 * Math.exp(-(d * d) / (2 * 150 * 150)) * (0.75 + 0.5 * ridged2(x2 / 120, z2 / 120, 5, 3)); },
-      excl: [], ground: groundE(BIOME.alpine.tint, { snow: 520, rock: (x2, z2, y2) => smooth(480, 560, y2) * 0.6 }) });
+      excl: [], ground: groundE(BIOME.alpine.tint, { snow: 690, rock: (x2, z2, y2) => smooth(650, 730, y2) * 0.6 }) });
     W.peak = peak; }
   // the red mesa: desert; the course lands on it from the second leap and dives off its southern edge
   { const carry = [...S('mesa')], [x, z] = centre(carry, 150, 0);
-    W.mesa = makeIsland({ name: 'mesa', biome: 'mesa', cx: x, cz: z, carry, inclCut: 8, inclFrom: 2, topY: 370, depthMax: 340, rMax: 800, cliff: 0.3, taper: 0.5, rimDrop: 2,
+    W.mesa = makeIsland({ name: 'mesa', biome: 'mesa', cx: x, cz: z, carry, inclCut: 8, inclFrom: 2, topY: 532, depthMax: 340, rMax: 800, cliff: 0.3, taper: 0.5, rimDrop: 2, // V20: 162 m higher
       Rof: lobe(250, a => 1 + 0.9 * ax(a, 0, 0.7), 17), seed: 17, hillK: 1, flatW: 20,
       extra: (x2, z2) => 40 * smooth(0.62, 0.7, fbm2(x2 / 160, z2 / 160, 19, 3)), // buttes
       ground: groundS() }); }
@@ -167,13 +167,13 @@ export function buildSkyreach(gfx, t) {
   const pillarOK = (x, z, r, y0, y1) => { for (let y = y0; y <= y1; y += Math.max(6, r)) if (!okS(v3(x, y, z), r * 1.2, 8)) return false; return true; };
   { // the Spindle: the centre of the climb's arc
     const sp = S('spiral'); let sx = 0, sz = 0; for (const i of sp) { const p = t.pos[i], B = t.bin[i]; sx += p.x - B.x * 330; sz += p.z - B.z * 330; } sx /= sp.length; sz /= sp.length; W.spindle = [sx, sz];
-    addPillar({ x: sx, z: sz, y0: CLOUD_Y - 80, y1: 520, na: 96, dy: 9, seed: 5, r: u => 205 - 40 * u + 25 * Math.sin(u * 7), rockAttr: rockA([0.44, 0.42, 0.37], 0.8, 0.9), capAttr: capA([0.24, 0.38, 0.11]) }, 'rock'); }
+    addPillar({ x: sx, z: sz, y0: CLOUD_Y - 80, y1: 700, na: 96, dy: 9, seed: 5, r: u => 205 - 40 * u + 25 * Math.sin(u * 7), rockAttr: rockA([0.44, 0.42, 0.37], 0.8, 0.9), capAttr: capA([0.24, 0.38, 0.11]) }, 'rock'); }
   { // the stone forest
     const sf = [...S('under'), ...S('stone'), ...cut(S('spiral'), 0, 0.3)];
     let placed = 0;
     for (let k = 0; k < 900 && placed < 46; k++) { const i = sf[Math.floor(R() * sf.length)], p = t.pos[i], B = t.bin[i], side = R() < 0.5 ? -1 : 1, d = t.w[i] + 40 + Math.pow(R(), 1.6) * 520, x = p.x + B.x * d * side + (R() - 0.5) * 60, z = p.z + B.z * d * side + (R() - 0.5) * 60;
       if (Math.hypot(x - W.spindle[0], z - W.spindle[1]) < 330) continue;
-      const r0 = 16 + Math.pow(R(), 1.5) * 50, top = -60 + Math.pow(R(), 0.8) * 420;
+      const r0 = 16 + Math.pow(R(), 1.5) * 50, top = -195 + Math.pow(R(), 0.8) * 480; // V20: round the lower stone forest
       if (islands.some(il => il.toRim(x, z) > -r0 - 30)) continue;
       if (pillars.some(q => Math.hypot(q.x - x, q.z - z) < q.r + r0 + 30)) continue;
       if (!pillarOK(x, z, r0 * 1.15, CLOUD_Y - 40, top + 10)) continue;
@@ -189,7 +189,7 @@ export function buildSkyreach(gfx, t) {
     W.buttes = placed; }
   { // pillars and spires further out, in the clouds
     let placed = 0;
-    for (let k = 0; k < 400 && placed < 40; k++) { const a = R() * Math.PI * 2, d = 900 + R() * 4200, x = cx + Math.cos(a) * d * 0.8, z = cz + Math.sin(a) * d * 1.1, r0 = 25 + Math.pow(R(), 1.4) * 110, top = -40 + Math.pow(R(), 0.9) * 700;
+    for (let k = 0; k < 400 && placed < 40; k++) { const a = R() * Math.PI * 2, d = 900 + R() * 4200, x = cx + Math.cos(a) * d * 0.8, z = cz + Math.sin(a) * d * 1.1, r0 = 25 + Math.pow(R(), 1.4) * 110, top = -240 + Math.pow(R(), 0.9) * 950; // V20: from the lower cloud sea
       if (islands.some(il => il.toRim(x, z) > -r0 - 60) || pillars.some(q => Math.hypot(q.x - x, q.z - z) < q.r + r0 + 60)) continue;
       if (!pillarOK(x, z, r0 * 1.2, CLOUD_Y, top + 10)) continue;
       addPillar({ x, z, y0: CLOUD_Y - 40, y1: top, na: 28, dy: 18, seed: 300 + k, r: u => r0 * (1.15 - 0.3 * u + 0.1 * Math.sin(u * 3 + k)), rockAttr: rockA(R() < 0.3 ? [0.58, 0.33, 0.2] : [0.53, 0.51, 0.46], 0.8, 0.9), capAttr: capA([0.24, 0.38, 0.11]) }, 'far rock'); placed++; } }
@@ -198,7 +198,7 @@ export function buildSkyreach(gfx, t) {
 
   // ---------------------------------------------------------------- islands far out: the world goes on in every direction
   { const kinds = ['meadow', 'forest', 'alpine', 'mesa', 'jungle', 'karst']; let placed = 0;
-    for (let k = 0; k < 300 && placed < 26; k++) { const a = R() * Math.PI * 2, d = 1400 + Math.pow(R(), 0.7) * 6500, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * 1.2, r0 = 70 + Math.pow(R(), 1.3) * 520, y = -60 + R() * 820;
+    for (let k = 0; k < 300 && placed < 26; k++) { const a = R() * Math.PI * 2, d = 1400 + Math.pow(R(), 0.7) * 6500, x = cx + Math.cos(a) * d, z = cz + Math.sin(a) * d * 1.2, r0 = 70 + Math.pow(R(), 1.3) * 520, y = -240 + R() * 1000; // V20: over the greater span of heights
       if (islands.some(il => Math.hypot(il.cx - x, il.cz - z) < (il.rMax ?? 600) * 0.6 + r0 + 120) || pillars.some(q => Math.hypot(q.x - x, q.z - z) < q.r + r0 + 60)) continue;
       let ok = true; for (let i = 0; i < N && ok; i += 6) { const p = t.pos[i]; if (Math.hypot(p.x - x, p.z - z) < r0 * 1.5 + 200) ok = false; } if (!ok) continue;
       const biome = kinds[Math.floor(R() * kinds.length)], Bk = BIOME[biome];
@@ -246,7 +246,7 @@ export function buildSkyreach(gfx, t) {
   // ---------------------------------------------------------------- the sky: a high sun, cumulus above, a pale moon
   const U = { uCloud: [2200, 0.00028, 0.3, 0.0], uWind: [0.0016, 0.0006, 0], uFlash: [0, 0, 0, 1], uCloudLo: [0.78, 0.82, 0.9], uCloudHi: [1.9, 1.85, 1.75], uGlow: [0.02, 0.02, 0.03], uCloud2: [1300, 0.0004, 0, 0], uWind2: [0, 0, 0], uScud: [0, 0, 0] };
   const domeIt = { mesh: gfx.mesh(domeGeo(64, 18).build()), prog: 'v9cloud', pos: new Vec3(), quat: new Quat(), scale: 26000, uniforms: U, blend: 'normal', layer: -1, visible: true }; items.push(domeIt);
-  const env = { sunDir: v3(0.42, 0.58, -0.7).normalize(), sunCol: [3.15, 2.95, 2.65], fogCol: [0.63, 0.74, 0.9], fog: 0.00021, fogH: [CLOUD_Y, 380], sky: 'atmo', zen: [0.05, 0.17, 0.48], hor: [0.62, 0.74, 0.9],
+  const env = { sunDir: v3(0.42, 0.58, -0.7).normalize(), sunCol: [3.15, 2.95, 2.65], fogCol: [0.63, 0.74, 0.9], fog: 0.00021, fogH: [CLOUD_Y, 560], sky: 'atmo', zen: [0.05, 0.17, 0.48], hor: [0.62, 0.74, 0.9],
     dirt: 0.2, streak: 0.35, flare: 0.75, envInt: 1.05, expo: 0.84, shafts: 0.4, reverb: 'open', nebA: [0.3, 0.4, 0.6], nebB: [0.4, 0.5, 0.7], nebC: [0.9, 0.95, 1], base: [0.02, 0.03, 0.05], neb: 0, seed: 8.1, sat: 1.06, lift: [0.004, 0.006, 0.01], gain: [1.0, 1.0, 1.02],
     planet: { dir: v3(-0.55, 0.32, 0.77), dist: 34000, r: 1700, type: 2, tilt: 14, bright: 0.45, a: [0.86, 0.86, 0.88], b: [0.66, 0.67, 0.7], c: [0.95, 0.96, 0.98], atmo: [0.7, 0.8, 1] } };
   items.push(...planetItems(gfx, env, t.def.seed));

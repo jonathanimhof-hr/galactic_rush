@@ -38,7 +38,8 @@ export function frontField(t, spec) {
   const drops = (spec.drops || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const bolts = (spec.bolts || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const worms = (spec.worms || []).map(o => wormPrep(t, { ...o, i: t.wrapIdx(o.i) })); // V23: Dune Expanse
-  t.front = { shells, wrecks, drops, bolts, worms, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o]), ...worms.map(o => ['worm', o])] };
+  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o]), ...worms.map(o => ['worm', o])] };
+  if (worms.length) t.front.worms = worms; // only a course with a sandworm has the field (Frontline's course data stays as it was)
   t.front.all.forEach(e => { e[1].id = n++; }); // a hazard's number (the race remembers which ship each blast has struck)
   return t.front;
 }

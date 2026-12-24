@@ -16,7 +16,7 @@ const mod = (a, p) => ((a % p) + p) % p;
 const fromZ = (d, out) => { const z = d.clone().normalize(), up = Math.abs(z.y) > 0.95 ? v3(1, 0, 0) : v3(0, 1, 0), x = new Vec3().crossVectors(up, z).normalize(), y = new Vec3().crossVectors(z, x); return out.fromBasis(x, y, z); };
 
 export function buildDuneWorm(gfx, t, W, items) {
-  const worms = t.front ? t.front.worms : [];
+  const worms = (t.front && t.front.worms) || [];
   if (!worms.length) return { update() {} };
   const r = worms[0].r, sp = worms[0].sp;
   // a body segment: a ringed swell between two folds (radius r at its middle, the spheres' waist at its ends)

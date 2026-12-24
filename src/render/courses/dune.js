@@ -52,7 +52,7 @@ export function buildDune(gfx, t) {
   const RG = 160, rgrid = new Map(); for (const i of spine) { const k = gk(Math.floor(PX[i] / RG), Math.floor(PZ[i] / RG)); let a = rgrid.get(k); if (!a) rgrid.set(k, a = []); a.push(i); }
   const spineDist = (x, z) => { let bd = 1e18; const cx = Math.floor(x / RG), cz = Math.floor(z / RG); for (let a = cx - 3; a <= cx + 3; a++) for (let b = cz - 3; b <= cz + 3; b++) { const l = rgrid.get(gk(a, b)); if (!l) continue; for (const i of l) { const d = (PX[i] - x) ** 2 + (PZ[i] - z) ** 2; if (d < bd) bd = d; } } return Math.sqrt(bd); };
   // the worm's pan: flat sand round the worm's sites
-  const wormSites = (t.front ? t.front.worms : []).map(o => ({ i: o.i, p: t.pos[o.i], X: o.X }));
+  const wormSites = ((t.front && t.front.worms) || []).map(o => ({ i: o.i, p: t.pos[o.i], X: o.X }));
   // the dunes: transverse ridges across the wind (gentle windward slopes, slip faces to leeward), their crests wandering
   const WIND = v3(0.8, 0, -0.6).normalize(), CROSS = v3(-WIND.z, 0, WIND.x);
   const dunesAt = (x, z) => { const u = x * WIND.x + z * WIND.z, c = x * CROSS.x + z * CROSS.z, warp = 170 * fbm2(c / 520, u / 800, 3, 3) + 60 * Math.sin(c / 190 + 3 * fbm2(x / 600, z / 600, 5, 2)) + 40 * fbm2(x / 240, z / 240, 4, 2); // crests curving into horns

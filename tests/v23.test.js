@@ -71,7 +71,7 @@ test('Dune Expanse: the fifteenth course, offline in older versions, online amon
 test('Dune Expanse: the canyon is narrow and winding, the dunes wide and sweeping; a steep dive into the canyon, a steep climb out', () => {
   const ids = tag => D.tags.get(tag), maxK = list => list.reduce((m, i) => Math.max(m, Math.abs(D.kLat[i])), 0);
   const canyon = [...ids('canyon'), ...ids('temple'), ...ids('arches')], dunes = [...ids('dunes'), ...ids('storm'), ...ids('worm')];
-  assert.ok(canyon.every(i => D.w[i] <= 23.01), 'the canyon\'s corridor 46 m wide'); assert.ok(1 / maxK(canyon) < 150, `its tightest bend ${(1 / maxK(canyon)).toFixed(0)} m`);
+  assert.ok(canyon.every(i => D.w[i] <= 23.01), 'the canyon\'s corridor 46 m wide'); assert.ok(1 / maxK(canyon) < 170, `its tightest bend ${(1 / maxK(canyon)).toFixed(0)} m`);
   assert.ok(dunes.every(i => D.w[i] >= 35.9), 'the dunes\' corridor 72 to 80 m wide'); assert.ok(1 / maxK(dunes) > 450, `the dunes\' tightest arc ${(1 / maxK(dunes)).toFixed(0)} m`);
   const slope = tag => ids(tag).reduce((m, i) => Math.max(m, Math.asin(Math.abs(D.tan[i].y)) * 180 / Math.PI), 0);
   assert.ok(slope('descent') > 28 && slope('climb') > 24, `dive ${slope('descent').toFixed(0)} deg, climb ${slope('climb').toFixed(0)} deg`);

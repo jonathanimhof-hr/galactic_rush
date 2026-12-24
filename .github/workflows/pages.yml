@@ -1,5 +1,5 @@
 # Galactic Rush V22: builds the game and publishes it to GitHub Pages on every push to main.
-#   /       the V22 game (thirteen courses with Eden Prime, Cryost, Skyreach, Ascension and Frontline; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+#   /       the V22 game (thirteen courses with Eden Prime, Cryost, Skyreach, Ascension, Frontline and Halo of Vashti's new route, the classic route kept for the online tournaments; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
 #   /v21/   the V21 game, exactly as published before V22 (dist/site-v21); it keeps its own saves
 #   /v20/   the V20 game, exactly as published before V21 (dist/site-v20); it keeps its own saves
 #   /v19/   the V19 game, exactly as published before V20 (dist/site-v19); it keeps its own saves

@@ -8215,7 +8215,8 @@ class RaceFX {
       // V20: the wind is felt as well as shown: the gusts buffet the camera and the controller and roar, harder the stronger
       // they are and the faster they change (nothing here moves the ship: the drift is the simulation's, src/sim/cryo.js)
       const wk = w ? w.k : 0, dw = w && this.windW !== undefined ? Math.abs(w.w - this.windW) / Math.max(dt, 1e-3) : 0; this.windW = w ? w.w : undefined;
-      if (wk > 0.2 && !g.reduced) g.rig.addTrauma(dt * (0.55 * wk * wk + Math.min(0.3, dw * 0.006)));
+      // (a level the camera's shake is held at while the wind blows, not added to: added a frame at a time it would decay away unseen)
+      if (wk > 0.2 && !g.reduced) g.rig.trauma = Math.max(g.rig.trauma, Math.min(0.65, 0.2 + 0.45 * wk * wk + Math.min(0.15, dw * 0.004)));
       if (wk > 0.35 && (this.windRum = (this.windRum || 0) - dt) <= 0) { this.windRum = 0.3; if (g.settings.rumble === 'on') g.input.rumble(0.12 + 0.3 * wk, 0.25 * wk, 260); }
       if (g.audio.wind) g.audio.wind(g.state === 'race' ? wk : 0); }
     // V20: what the course itself sets off (Frontline's guns, shells, crashing ships): heard, and felt when close, by distance

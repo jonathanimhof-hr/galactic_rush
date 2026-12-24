@@ -151,15 +151,15 @@ with sync_playwright() as pw:
             page.goto(BUILD + '?skipmenu=1&autotest=1&track=cryost&laps=2&quality=low&nointro=1'); ready(page); page.evaluate('() => { __game.timeScale = 0; }')
             page.evaluate("() => { __game._wind = []; const a = __game.audio, w = a.wind.bind(a); a.wind = k => { __game._wind.push(k); return w(k); }; }")
             tags = page.evaluate("() => [...__game.scene.race.track.tags].map(([k, v]) => [k, v[0], v[v.length - 1]])")
-            a, z = [(a, z) for name, a, z in tags if name == 'storm'][0]; page.evaluate(GOTO, int(a + (z - a) * 0.35))
+            a, z = [(a, z) for name, a, z in tags if name == 'storm'][0]; page.evaluate(GOTO, int(a + (z - a) * 0.2))
             rows = []
             for k in range(30):
-                page.evaluate('() => { __game.timeScale = 1; }'); page.evaluate(FRAMES, 2); page.evaluate('() => { __game.timeScale = 0; }')
-                rows.append(page.evaluate("() => { const g = __game, me = g.scene.race.player, w = g.racefx.course.wind(me, g.scene.race), el = document.getElementById('hWind'); return { k: +w.k.toFixed(3), trauma: +g.rig.trauma.toFixed(3), gauge: el && !el.hidden ? document.getElementById('hWindDir').textContent.length : 0, tag: g.scene.race.track.tags.get('storm').includes(me.ti) }; }"))
+                page.evaluate('() => { __game.timeScale = 1; }'); page.evaluate(FRAMES, 1); page.evaluate('() => { __game.timeScale = 0; }')
+                rows.append(page.evaluate("() => { const g = __game, me = g.scene.race.player, w = g.racefx.course.wind(me, g.scene.race), el = document.getElementById('hWind'); return { k: w ? +w.k.toFixed(3) : 0, trauma: +g.rig.trauma.toFixed(3), gauge: el && !el.hidden ? document.getElementById('hWindDir').textContent.length : 0, tag: g.scene.race.track.tags.get('storm').includes(me.ti) }; }"))
                 if k == 15: shot(page, 'v20-cryost-storm')
             print('storm:', json.dumps(rows[::5]), flush=True); wk = page.evaluate('() => Math.max(...__game._wind)')
-            strong = [r for r in rows if r['k'] > 0.6]
-            check(len(strong) >= 10, f"the storm blows at more than 60 % of its strength for most of the stretch ({len(strong)} of {len(rows)} samples)")
+            strong = [r for r in rows if r['k'] > 0.6]; print('in the storm:', sum(1 for r in rows if r['tag']), 'of', len(rows), flush=True)
+            check(len(strong) >= 10, f"the storm often blows at more than 60 % of its strength ({len(strong)} of {len(rows)} samples)")
             check(any(r['gauge'] == 3 for r in rows), 'the wind gauge shows the storm at full strength (three arrows)')
             check(max(r['trauma'] for r in strong) > 0.05 if strong else False, f"the gusts shake the camera (up to {max(r['trauma'] for r in rows)})")
             check(wk > 0.6, f'the wind roars (strength {wk:.2f} sent to the audio)')

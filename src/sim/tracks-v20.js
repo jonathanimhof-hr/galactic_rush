@@ -61,10 +61,10 @@ export const V20_TRACKS = [
       // Bastion: a refuelling gantry over the runway, an anti-aircraft gun's mast beside the taxiway
       { const i = I('start', 0.55); lintel(t, i, 0.5 * H(i), 1.6, 'gantry'); }
       { const i = I('base', 0.29); column(t, i, -0.55 * W(i), 2.4, 'aamast'); }
-      // no man's land: a ruined signal pylon, burnt-out tanks
+      // no man's land: a ruined signal pylon, two combat drones shot down (spherical, as the ones crossing it)
       { const i = I('nomans', 0.16); column(t, i, 0.55 * W(i), 2.2, 'pylon'); }
-      { const i = I('nomans', 0.34); sphere(t, i, -0.55 * W(i), -H(i) + 3.5, 4.5, 'tankwreck'); }
-      { const i = I('nomans', 0.92); sphere(t, i, 0.55 * W(i), -H(i) + 3.5, 4.5, 'tankwreck'); }
+      { const i = I('nomans', 0.34); sphere(t, i, -0.55 * W(i), -H(i) + 3.5, 4.5, 'dronewreck'); }
+      { const i = I('nomans', 0.92); sphere(t, i, 0.55 * W(i), -H(i) + 3.5, 4.5, 'dronewreck'); }
       // the landing zone: beacon masts at its pads
       { const i = I('lz', 0.09); column(t, i, 0.55 * W(i), 1.8, 'beacon'); }
       { const i = I('lz', 0.43); column(t, i, -0.55 * W(i), 1.8, 'beacon'); }

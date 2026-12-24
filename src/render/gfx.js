@@ -293,6 +293,20 @@ void main(){
     float win = row*step(.35, h2(wc + 5.))*smoothstep(.25, .32, wf.x)*smoothstep(.75, .68, wf.x)*smoothstep(.3, .37, wf.y)*smoothstep(.7, .63, wf.y);
     float e2 = mix(win, row*.08, smoothstep(.12, .45, wl)); alb = mix(alb, vec3(1., .78, .52)*.9, e2); emi = max(emi, e2*1.2);
   }
+  if (det > 21.25 && det < 21.75) { // V23 fleet plating (src/render/fleetkit.js, Halo of Vashti; code 21.5, which nothing else uses): finer plates and seams, stronger panel-to-panel tone, grime and
+    // streaks, sparse rows of small windows (a ship, not an office block)
+    vec3 q = vL, n0 = normalize(vLN); float fq = length(fwidth(q));
+    float s1 = seams(q, n0, vec3(14., 5., 18.)), s2 = seams(q + vec3(2.1, 1.3, 3.7), n0, vec3(4.5, 2.2, 6.));
+    vec3 pc = floor(q/vec3(14., 5., 18.)); float pv = h2(pc.xz + pc.y*7.13), pv2 = h2(floor(q.xz/vec2(4.5, 6.)) + floor(q.y/2.2)*3.1), gg = fbmL(q*.03, fq*.03, .2), gr = fbmL(q*.4, fq*.4, .3);
+    vec3 sq = vec3(q.x*.12, q.y*.6, q.z*.016); float streak = fbmL(sq, length(fwidth(sq)), .3);
+    float h = (1. - s1)*.65 + (1. - s2)*.3 + gr*.1; n = bump(vW/vO.w, n, h, .3);
+    alb *= (.8 + .34*pv)*(.93 + .14*pv2)*(.84 + .26*gg)*(1. - s1*.4 - s2*.18)*(1. - smoothstep(.55, .8, streak)*.32);
+    rough = clamp(rough + (gg - .5)*.3 + s1*.12 - pv*.08, .18, 1.); metal = clamp(metal + (pv2 - .5)*.2, 0., 1.); ao = .74 + .26*(1. - s1);
+    vec2 wq = abs(n0.x) > abs(n0.z) ? vec2(q.z, q.y) : vec2(q.x, q.y), wg = wq/vec2(3., 2.4), wc = floor(wg), wf = fract(wg);
+    float side = step(abs(n0.y), .35), row = step(.94, h2(vec2(wc.y*1.7, floor(wc.x/30.) + 5.)))*side, wl = max(fwidth(wg.x), fwidth(wg.y));
+    float win = row*step(.3, h2(wc + 7.))*smoothstep(.3, .36, wf.x)*smoothstep(.7, .64, wf.x)*smoothstep(.38, .44, wf.y)*smoothstep(.62, .56, wf.y);
+    float e2 = mix(win, row*.05, smoothstep(.12, .45, wl)); alb = mix(alb, vec3(1., .86, .66)*.9, e2); emi = max(emi, e2*1.4);
+  }
   if (det > 15.5 && det < 16.5) { // V6 cargo containers: corrugated walls, faded and patched paint, rust gathering at the edges and in streaks
     vec3 q = vL, an = abs(vLN); float fq = length(fwidth(q)), u = an.x > an.y && an.x > an.z ? q.z : an.z > an.y ? q.x : q.x + q.z;
     float cor = sin(u*2.6)*(1. - smoothstep(.25, .7, fq*2.6)); n = bump(vW/vO.w, n, cor*.5, .3);

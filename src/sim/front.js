@@ -15,6 +15,11 @@
 //     muzzle glows), then fires a bolt straight across the corridor at its height, from wall to wall at `speed` m/s,
 //     every `period` seconds. A ship the bolt meets is knocked aside, loses part of its speed and some hull, once per
 //     shot. (Strafing runs are rows of shells walking along the course; crashing fighters are wreckage.)
+//   * V23: the sandworm of Dune Expanse: every `period` seconds the sand trembles at a site for `warn` seconds, then
+//     the worm breaks out of the floor on one side of the corridor, arcs across and over it and dives back into the sand on
+//     the other side, its body following its head: a row of spheres (radius r, sp metres apart) along the arc. A ship
+//     its body meets is thrown off it like off any obstacle; its maw (the head's sphere) also costs speed and hull, once
+//     per breach. (src/render/courses/dunebattle.js draws the body exactly on its spheres.)
 // The race loop calls frontHit() for a ship after its collisions with the corridor and the static obstacles, only when
 // its course has t.front; the AI pilots take the hazards where they will be when they get there into their choice of
 // line (frontObs(), one guarded call in each of the AI's two steering functions; the other courses' AI is unchanged,
@@ -32,7 +37,9 @@ export function frontField(t, spec) {
   const wrecks = (spec.wrecks || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const drops = (spec.drops || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const bolts = (spec.bolts || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
-  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o])] };
+  const worms = (spec.worms || []).map(o => wormPrep(t, { ...o, i: t.wrapIdx(o.i) })); // V23: Dune Expanse
+  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o]), ...worms.map(o => ['worm', o])] };
+  if (worms.length) t.front.worms = worms; // only a course with a sandworm has the field (Frontline's course data stays as it was)
   t.front.all.forEach(e => { e[1].id = n++; }); // a hazard's number (the race remembers which ship each blast has struck)
   return t.front;
 }
@@ -64,10 +71,29 @@ export function dropAt(t, o, time) {
 // a laser bolt at a time: 0 quiet, 1 charging (k: 0..1 until it fires), 2 crossing the corridor (x: where it is in the
 // cross-section, from the emplacement's wall to the other: side -1 left, 1 right)
 export function boltAt(t, o, time) {
-  const u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + FRONT.boltOut), span = 2 * (w + FRONT.boltOut), fly = span / o.speed;
+  const out = o.out ?? FRONT.boltOut, u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + out), span = 2 * (w + out), fly = span / o.speed; // V23: o.out, how far beside the corridor the gun stands (Halo of Vashti)
   if (u < FRONT.boltWarn) return { state: 1, k: u / FRONT.boltWarn, x: from };
   if (u < FRONT.boltWarn + fly) { const k = (u - FRONT.boltWarn) / fly; return { state: 2, k, x: from - o.side * span * k }; }
   return { state: 0, k: 0, x: from };
+}
+
+// V23: the sandworm's arc in its site's cross-section (a: 0 where it breaks out, 1 where it dives back in): lateral x
+// from side*X to -side*X, height from under the floor up to `peak` and back, z along the course from -lead/2 to lead/2
+export function wormArc(t, o, a, out = { x: 0, y: 0, z: 0 }) {
+  const h = t.h[o.i], low = -h - o.r * 1.6; out.x = o.side * o.X * (1 - 2 * a); out.y = low + (o.peak - low) * Math.sin(Math.PI * a); out.z = o.lead * (a - 0.5); return out;
+}
+function wormPrep(t, o) { let L = 0; const p = { x: 0, y: 0, z: 0 }, q = { x: 0, y: 0, z: 0 }; wormArc(t, o, 0, p);
+  for (let k = 1; k <= 200; k++) { wormArc(t, o, k / 200, q); L += Math.hypot(q.x - p.x, q.y - p.y, q.z - p.z); p.x = q.x; p.y = q.y; p.z = q.z; }
+  o.len = L; o.da = o.sp / L; o.dur = o.rise * (1 + (o.n - 1) * o.da); return o; } // len: the arc's length; da: a segment's step in a; dur: how long it is out of the sand
+// the radius of the worm's k-th sphere: its body tapers over its last half to 60 % at the tail
+export const wormR = (o, k) => o.r * (1 - 0.4 * Math.max(0, (k / (o.n - 1) - 0.5) * 2) ** 1.5);
+// the sandworm at a time: 0 quiet, 1 the sand trembling (k: 0..1 until it breaks out), 2 out (head: its head's place on
+// the arc, from 0 past 1 while its body follows)
+export function wormAt(o, time) {
+  const u = mod(time + o.phase, o.period);
+  if (u < o.warn) return { state: 1, k: u / o.warn, head: 0 };
+  if (u < o.warn + o.dur) return { state: 2, k: (u - o.warn) / o.dur, head: (u - o.warn) / o.rise };
+  return { state: 0, k: 0, head: 0 };
 }
 
 // the spheres a hazard fills at a time (in the cross-section of its own sample, plus an offset along the course):
@@ -77,6 +103,7 @@ export function frontSpheres(t, kind, o, time, out = []) {
   if (kind === 'shell') { const s = shellAt(o, time); if (s.state === 2) out.push({ x: o.x, y: o.y, z: 0, r: s.rad, blast: true }); }
   else if (kind === 'wreck') { const s = wreckAt(t, o, time); if (s.state === 1) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: false }); else if (s.state === 2) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: true }); }
   else if (kind === 'bolt') { const s = boltAt(t, o, time); if (s.state === 2) out.push({ x: s.x, y: o.y, z: 0, r: o.r, blast: true }); }
+  else if (kind === 'worm') { const s = wormAt(o, time); if (s.state === 2) for (let k = 0; k < o.n; k++) { const a = s.head - k * o.da; if (a < 0 || a > 1) continue; const p = wormArc(t, o, a, WP); out.push({ x: p.x, y: p.y, z: p.z, r: wormR(o, k), blast: k === 0 }); } }
   else { const s = dropAt(t, o, time); if (s.state !== 0) for (const p of o.parts) out.push({ x: o.x, y: s.y, z: p.z, r: p.r, blast: false }); }
   return out;
 }
@@ -84,7 +111,7 @@ export function frontSpheres(t, kind, o, time, out = []) {
 // a race's own state: which ship a blast has already struck (once per blast)
 export function frontState() { return { struck: new Map() }; }
 
-const P = new Vec3(), tmpS = [];
+const P = new Vec3(), tmpS = [], WP = { x: 0, y: 0, z: 0 };
 function worldOf(t, i, x, y, z, out) { // a point of sample i's cross-section, z metres along the course from it
   const p = t.pos[i], B = t.bin[i], N = t.nrm[i], T = t.tan[i];
   out.x = p.x + B.x * x + N.x * y + T.x * z; out.y = p.y + B.y * x + N.y * y + T.y * z; out.z = p.z + B.z * x + N.z * y + T.z * z; return out;

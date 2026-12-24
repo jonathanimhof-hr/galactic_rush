@@ -56,12 +56,12 @@ test('Eden Prime: the fall across the climb to the tunnel is soft (no collision 
   assert.ok(passed, 'the ship flew through the curtain'); assert.equal(hits, 0, 'nothing was hit there');
 });
 
-test('the tournament server keeps to the eight courses every live version knows (Eden Prime is offline)', () => {
+test('the tournament server keeps to the eight courses every live version knows for a field with an older game (Eden Prime is offline; V23 races them online among V23 games)', () => {
   assert.equal(ALL_TRACKS.length, 8); assert.ok(!ALL_TRACKS.includes('eden'));
   const picker = createMapPicker({ rng: n => n - 1 }); const seen = new Set(); let ex = [];
   for (let k = 0; k < 40; k++) { const id = picker.pick(ex); seen.add(id); ex = ex.length >= 7 ? [] : [...ex, id]; }
   assert.ok(!seen.has('eden')); assert.equal(seen.size, 8);
-  const lc = loadConfig({ ELIGIBLE_TRACKS: 'eden,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['canopy'], 'not even when configured');
+  const lc = loadConfig({ ELIGIBLE_TRACKS: 'eden,canopy', TOKEN_SECRET: 'x'.repeat(40) }), cfg = lc.cfg || lc; assert.deepEqual(cfg.eligibleTracks, ['eden', 'canopy'], 'V23: a configured course is eligible'); { const pk = createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }); for (let k = 0; k < 5; k++) assert.equal(pk.pick([]), 'canopy', 'but a field with an older game (the default) never races it'); assert.equal(createMapPicker({ eligible: cfg.eligibleTracks, rng: n => 0 }).pick([], cfg.eligibleTracks), 'eden', 'a field of V23 games may'); }
 });
 
 test('a career saved by V15 (it drops Eden Prime\'s statistics but keeps the totals) is accepted; one that adds up to more races still is not', () => {

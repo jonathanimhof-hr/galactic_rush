@@ -8,6 +8,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createRequire } from 'node:module';
 import { startServer } from '../../server/index.mjs';
+import { TRACK_DEFS } from '../../src/sim/tracks.js';
 import { RACE_RULES } from '../../server/race.mjs';
 import { LOBBY_RULES } from '../../server/lobby.mjs';
 import { HUB_RULES } from '../../server/hub.mjs';
@@ -238,6 +239,31 @@ test('V10 courses: three real clients race a whole tournament on Verdant Canopy 
     console.log(`    Nexus gravity sync: ${n} relayed states in gravity sections, ${onDeck} with the ship's up within 45° of the deck's (median up·deck: upright ${med(byRoll.upright)} (${byRoll.upright.length}), wall ${med(byRoll.wall)} (${byRoll.wall.length}), ceiling ${med(byRoll.ceiling)} (${byRoll.ceiling.length}))`);
     assert.ok(n > 50 && byRoll.wall.length > 10 && byRoll.ceiling.length > 10, `states seen on the walls and ceilings: ${n}`); assert.ok(onDeck / n > 0.9, `${onDeck} of ${n} relayed states stand on the deck`);
     for (const x of list) assert.deepEqual(x.errors, [], x.name);
+  } finally { await srv.close(); }
+});
+
+test('V23 courses: a field of V23 games races a whole tournament on the courses added since V16 (the new route of Halo of Vashti in the classic one\'s place); a field with an older game keeps to the eight every version knows', async () => {
+  const { srv, url } = await server({ ELIGIBLE_TRACKS: 'ring,vashti,eden,frontline' });
+  try {
+    const ALL = TRACK_DEFS.map(d => d.id);
+    const { list } = await lobbyOf(url, ['DELTA', 'ECHO', 'FOXTROT'], { bot: { courses: ALL } });
+    const [a] = list;
+    const p1 = await startTournament(list);
+    assert.ok(['vashti', 'eden', 'frontline'].includes(p1.track), `qualifier on ${p1.track} (never the classic route when every pilot knows the new one)`);
+    await until(() => list.every(x => x.prepares.some(p => p.rid === p1.rid && p.track === p1.track)), 5000, 'every pilot gets the same course');
+    const r1 = await a.waitFor(S.RESULTS, m => m.stage === 1, 150000);
+    const fins = r1.rows.filter(r => r.status === 'finished'); assert.ok(fins.length >= 2, JSON.stringify(r1.rows));
+    const p2 = await a.waitFor(S.PREPARE, m => m.stage === 2, 20000);
+    assert.ok(['vashti', 'eden', 'frontline'].includes(p2.track) && p2.track !== p1.track, `final on ${p2.track}`);
+    const done = await a.waitFor(S.COMPLETE, () => true, 150000);
+    const fin = done.stages.find(x => x.stage === 2); assert.equal(done.outcome, 'raced'); assert.equal(fin.track, p2.track); assert.equal(fin.rows[0].status, 'finished');
+    console.log(`    V23 tournament: qualifier on ${p1.track} (${fins.map(r => r.name + ' ' + r.time.toFixed(1) + 's').join(', ')}), final on ${p2.track}, winner ${done.winnerName}`);
+    for (const x of list) assert.deepEqual(x.errors, [], x.name);
+    assert.equal(srv.hub.stats.rejected, 0, 'no valid state was refused on the new courses');
+    // a lobby with one game of V22 (it announces nothing): the classic route, the only one of the four every version knows
+    const mixed = await lobbyOf(url, ['GOLF', 'HOTEL'], { bot: { courses: ALL } }); const old = bot(url, 'OLDGAME', { ship: 'wisp', skill: 0.8 }); await old.connect();
+    const r = await old.join(mixed.list[0].lobby.code); assert.equal(r.t, S.LOBBY);
+    const q = await startTournament([...mixed.list, old]); assert.equal(q.track, 'ring', `with an older game in the field: ${q.track}`);
   } finally { await srv.close(); }
 });
 

@@ -40,7 +40,7 @@ export function homeHTML(v) {
   return `<div class="col mpcol">
     <div class="row between"><div class="kicker">Online multiplayer</div>${walletHTML(v.wallet)}</div>
     <h2>Tournament</h2>
-    <p class="lede">Race real pilots over the internet. Everyone in the lobby races a <b>five-lap qualifier</b>; the top two meet in a <b>five-lap final</b>. The server picks both courses.</p>
+    <p class="lede">Race real pilots over the internet. Everyone in the lobby races a <b>five-lap qualifier</b>; the top two meet in a <b>five-lap final</b>. The server picks both courses: from every course when all pilots in the lobby are on this version, from the eight courses every version knows when someone races an older one.</p>
     ${ok ? `<div class="mpconn">${connLine(v.conn, s)}</div>` : ''}
     ${v.error ? `<p class="reason" role="alert">${esc(v.error)}</p>` : ''}
     ${body}

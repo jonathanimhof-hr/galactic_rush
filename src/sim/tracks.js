@@ -11,6 +11,7 @@ import { V18_TRACKS } from './tracks-v18.js';
 import { V19_TRACKS } from './tracks-v19.js';
 import { V20_TRACKS } from './tracks-v20.js';
 import { V22_TRACKS } from './tracks-v22.js';
+import { V23_TRACKS } from './tracks-v23.js';
 
 const TOP = 18; // trench rim height for Foundry Trench
 const tv = (x, z, floor, r, w) => ({ x, z, r, w, y: (TOP + floor) / 2, h: (TOP - floor) / 2 });
@@ -136,6 +137,7 @@ TRACK_DEFS.push(...V18_TRACKS); // V18: Skyreach, the floating islands (a 3D pat
 TRACK_DEFS.push(...V19_TRACKS); // V19: Ascension, the space elevator (a 3D path, pathtrack10.js; the air thinning out to space, air.js)
 TRACK_DEFS.push(...V20_TRACKS); // V20: Frontline, a planetary invasion (a 3D path, pathtrack10.js; obstacles that keep changing, front.js)
 TRACK_DEFS.push(...V22_TRACKS); // V22: Halo of Vashti's new route (a 3D path, pathtrack10.js)
+TRACK_DEFS.push(...V23_TRACKS); // V23: Dune Expanse, the desert planet (a 3D path, pathtrack10.js; leaps over the crests, sky.js; the sandworm, front.js)
 // V22: the classic route of Halo of Vashti stays for the online tournaments (every live version races it there), but the
 // menus offer the new route in its place (fourth in the list): quick races, championships, time trials and the attract mode pick from these.
 export const CLASSIC = new Set(['ring']);

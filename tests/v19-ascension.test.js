@@ -23,7 +23,7 @@ import { createProfile } from '../src/progress/profile.js';
 const t = getTrack('ascension'), def = TRACK_DEFS.find(d => d.id === 'ascension');
 
 test('Ascension is the twelfth course: a space elevator raced offline (quick race, championship, time trial), with its menu texts', () => {
-  assert.equal(TRACK_DEFS.length, 12); assert.equal(TRACK_DEFS[11].id, 'ascension');
+  assert.ok(TRACK_DEFS.length >= 12); assert.equal(TRACK_DEFS[11].id, 'ascension'); // V20 appends Frontline after it
   assert.equal(def.name, 'Ascension'); assert.equal(def.theme, 'lift'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.ascension, 'the career keeps statistics for it');
   assert.ok(t.length > 9500 && t.length < 10200, `lap length ${t.length.toFixed(0)} m`);

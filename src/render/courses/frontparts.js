@@ -140,7 +140,7 @@ export function buildFrontParts(gfx, t, W, items) {
       ST(st, 3, 0.7, 0.45, c.y).at(c.x, c.y, c.z, q0).lathe(prof, 18, [0.18, 0.14, 0.12, 0]);
       for (const e of [-1, 1]) { ST(st, 3, 0.7, 0.45, c.y).at(c.x, c.y - 4, c.z, q0.clone().multiply(yawQ(e * 0.6))).box(1, 8, 1, [0.15, 0.12, 0.1, 0]); }
       ST(lit, 4).at(c.x, c.y + 6.5, c.z, q0).box(0.5, 0.4, 10, [1, 0.25, 0.1, 3]);
-      W.troops.push({ c: v3(c.x, c.y - 7.5, c.z), q: q0, side }); landed++; }
+      W.troops.push({ c: v3(c.x, c.y - 7.5, c.z), q: q0, side, out: Math.atan2(t.bin[i].z * side, t.bin[i].x * side) }); landed++; } // out: the heading away from the course
     W.counts.landedShips = landed; }
 
   // ---------------------------------------------------------------- the crash site: a capital ship broken in two

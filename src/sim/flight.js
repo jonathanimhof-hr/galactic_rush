@@ -1,5 +1,5 @@
 // Arcade flight model. Ship local axes: +Z forward, +Y up, -X right.
-// V19: Ascension's thin air (src/sim/air.js); env.air is absent on every other course
+// V19: Ascension's thin air (src/sim/air.js); env.air is absent on every other course. V21: and its gravity (env.grav)
 import { AIR } from './air.js';
 import { Vec3, Quat, clamp, damp } from '../math.js';
 
@@ -73,9 +73,11 @@ export function stepFlight(s, c, dt, env) {
   if (drift) target *= 0.94;
   if (s.stun > 0) target *= 0.5;
   if (s.hull < P.hull * 0.25) target *= 0.93;
+  if (env.grav !== undefined) target *= Math.sqrt(Math.max(0.3, 1 - env.grav * F.y / acc)); // V21: gravity's pull along the path against the engine (Ascension only: air.js)
   if (c.brake) nvf = Math.max(-25, nvf - P.brakeDecel * dt);
   else if (nvf < target) nvf = Math.min(target, nvf + acc * dt);
   else nvf = Math.max(target, nvf - P.drag * dt * (1 + (nvf - target) / 30));
+  if (env.grav !== undefined) nvf -= env.grav * F.y * dt; // V21: and on the speed itself
   s.vel.copy(F).scale(nvf).add(lat);
 
   // drift: reward a held, committed slide with a short boost on release

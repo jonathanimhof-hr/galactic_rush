@@ -9,6 +9,9 @@
 //  - every obstacle's collision surface inside the corridor (sampled every metre round it) must have drawn solid
 //    geometry within 1 m (no invisible wall: nothing collides where nothing is drawn);
 //  - the climbers riding the tether stay out of the corridor on their whole way up and down.
+//  - V21: the platform and all that stands on the sea, drawn at the planet's scale for the height the camera stands for
+//    (ascension.js, liftparts.js: W.surface), and the cables stretched down to the shrunken tower stay out of the corridor
+//    at every camera height from the sea to above the station.
 // Soft by design and left out: the planet, the cloud layer, the sky, glows and particles, and the course kit's markers
 // (gates, boost rings, energy cells, route lights, the energy walls on the corridor's faces), as on every other course.
 // usage: node tests/v19-ascension-audit.mjs [ROOT=this repository] [--json=out.json]     exit code 1 on any failure
@@ -102,7 +105,25 @@ try {
   report.climbers = { items: cl.length, samples: csamp, inCorridor: cin };
   console.log(`climbers: ${cl.length}, ${csamp.toLocaleString('en')} samples of their way, ${cin} inside the corridor`);
   if (!cl.length) fails.push('no climbers were drawn'); if (cin) fails.push(`the climbers' way reaches into the corridor (${cin} samples)`);
+  // ---------------------------------------------------------------- 4. V21: the platform at the planet's scale
+  if (course.W.surface) {
+    const { SINK } = await import(pathToFileURL(join(TMP, 'src/render/courses/liftparts.js'))), { airAlt } = await import(pathToFileURL(join(TMP, 'src/sim/air.js')));
+    const S = course.W.surface, rows = []; let worstIn = 0;
+    for (const camY of [...Array.from({ length: 41 }, (_, j) => 700 + j * 10), 1150, 1250, 1400, 1600, 1800, 2000, 2200, 2400]) {
+      const k = Math.min(1, (camY - course.W.SEA + SINK) / (Math.max(2, airAlt(camY)) + SINK)); S.setScale(k); let n = 0, inside = 0; // as ascension.js draws it
+      for (const it of [...S.items, S.cables]) { const { pos, idx } = it.mesh.geo, sx = it.sx ?? it.scale, sy = it.sy ?? it.scale, sz = it.sz ?? it.scale, o = it.pos;
+        const W3 = j => [pos[j] * sx + o.x, pos[j + 1] * sy + o.y, pos[j + 2] * sz + o.z];
+        for (let f = 0; f < idx.length; f += 3) { const A = W3(idx[f] * 3), B = W3(idx[f + 1] * 3), C = W3(idx[f + 2] * 3);
+          let hitV = false; for (let a = Math.floor(Math.min(A[0], B[0], C[0]) / VX); a <= Math.floor(Math.max(A[0], B[0], C[0]) / VX) && !hitV; a++) for (let b = Math.floor(Math.min(A[1], B[1], C[1]) / VX); b <= Math.floor(Math.max(A[1], B[1], C[1]) / VX) && !hitV; b++) for (let c = Math.floor(Math.min(A[2], B[2], C[2]) / VX); c <= Math.floor(Math.max(A[2], B[2], C[2]) / VX) && !hitV; c++) if (vox.has(vk(a, b, c))) hitV = true;
+          if (!hitV) continue; const e = Math.max(Math.hypot(B[0] - A[0], B[1] - A[1], B[2] - A[2]), Math.hypot(C[0] - B[0], C[1] - B[1], C[2] - B[2]), Math.hypot(A[0] - C[0], A[1] - C[1], A[2] - C[2])), m = Math.max(1, Math.ceil(e / STEP));
+          for (let u = 0; u <= m; u++) for (let v = 0; v <= m - u; v++) { const a = u / m, b = v / m, c = 1 - a - b, x = A[0] * c + B[0] * a + C[0] * b, y = A[1] * c + B[1] * a + C[1] * b, z = A[2] * c + B[2] * a + C[2] * b; n++;
+            if (!vox.has(vk(Math.floor(x / VX), Math.floor(y / VX), Math.floor(z / VX)))) continue; const r = classify(x, y, z); if (r && r.inside && !r.cover) inside++; } } }
+      rows.push({ camY, k: +k.toPrecision(4), samplesNearCorridor: n, inCorridor: inside }); worstIn = Math.max(worstIn, inside); }
+    S.setScale(1); report.surface = rows;
+    console.log(`the platform at the planet's scale, at ${rows.length} camera heights from 700 to 2,400 m (scale ${rows[0].k} to ${rows[rows.length - 1].k}): ${rows.reduce((a, r) => a + r.samplesNearCorridor, 0).toLocaleString('en')} samples near the corridor, ${rows.reduce((a, r) => a + r.inCorridor, 0)} in it` + rows.filter(r => r.inCorridor).map(r => `; camera ${r.camY} m: ${r.inCorridor}`).join(''));
+    if (worstIn) fails.push(`the platform drawn at the planet's scale reaches into the corridor (${worstIn} samples at worst)`);
+  } else fails.push('no W.surface: the platform is not drawn at the planet\'s scale');
 } finally { rmSync(TMP, { recursive: true, force: true }); }
 if (OUT) writeFileSync(OUT, JSON.stringify({ ...report, fails }, null, 1));
-console.log(fails.length ? 'collision audit FAILED:\n  ' + fails.join('\n  ') : 'collision audit passed: solid scenery stays out of the corridor except where it is an obstacle, every obstacle is drawn where it collides, the climbers stay out of the corridor');
+console.log(fails.length ? 'collision audit FAILED:\n  ' + fails.join('\n  ') : 'collision audit passed: solid scenery stays out of the corridor except where it is an obstacle, every obstacle is drawn where it collides, the climbers stay out of the corridor, and so does the platform drawn at the planet\'s scale from every height');
 process.exit(fails.length ? 1 : 0);

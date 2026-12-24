@@ -24,6 +24,8 @@ const scaleDef = (d, H) => H ? { ...d, maxSpeed: d.maxSpeed * H.speed, accel: d.
 const F = new Vec3(), U = new Vec3(), n = new Vec3(), tmp = new Vec3(), loc = {}, near = [];
 const NOCTRL = { pitch: 0, yaw: 0, roll: 0, brake: false, boost: false, drift: false, fire: false, shield: false };
 
+export const WATER = Object.freeze({ keep: 0.985, push: 0.8 }); // V21: what Eden Prime's water curtain takes of a ship's speed, and how hard it pushes it down (m/s)
+
 export class Race {
   // opts: { track, laps, racers:[{name, shipId, isPlayer, skill, paint}], mode, seed, assist, sens, countdown }
   constructor(opts) { this.opts = opts; this.track = opts.track; this.reset(); }
@@ -86,7 +88,7 @@ export class Race {
       if (r.isPlayer && r.finished && !r.ai) { r.ai = new AIPilot(r, this, 0.75, makeRng(99)); }
       r.ctrl = c;
       if (r.isPlayer && c.throttleDelta) s.throttle = clamp(s.throttle + c.throttleDelta * dt, 0, 1);
-      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */ });
+      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */, grav: t.air ? t.air.g[r.ti] : undefined /* V21: and its gravity */ });
       if (ev) this.emit(ev, r);
       if (this.H && r.isPlayer && !r.ai) this.guide(r, dt);
       if (t.cryo) cryoWind(t, this, r, dt); // V17: Cryost's wind drifts the ship before its collisions
@@ -144,6 +146,12 @@ export class Race {
         }
       }
     }
+    // V21: Eden Prime's curtain of falling water (its soft zone of kind 'spray', the only one): flying through it costs a
+    // little speed and pushes the ship down, as the water's momentum would (a few hundred kilograms of water against a ship
+    // of many tonnes); it stays soft: no hull, no stun
+    if (t.soft) for (const z of t.soft) { if (z.kind !== 'spray') continue;
+      const a = wrapDelta(prevS - z.i * t.D, t.length), b = wrapDelta(r.s - z.i * t.D, t.length);
+      if (a < 0 && b >= 0 && b < 20 && r.lx >= z.x0 && r.lx <= z.x1 && r.ly >= z.y0 && r.ly <= z.y1) { s.vel.scale(WATER.keep); s.vel.y -= WATER.push; this.emit('splash', r, { pos: s.pos.clone() }); } }
     for (const lane of t.traffic) {
       if (Math.abs(wrapDelta(r.s - lane.i * t.D, t.length)) > 12) continue;
       for (let k = 0; k < lane.n; k++) { t.pointAt(lane.i, t.trafficCarX(lane, k, this.time), lane.y, tmp); this.sphereHit(r, tmp, lane.r, 0.36); }

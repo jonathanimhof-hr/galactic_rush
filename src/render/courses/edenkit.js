@@ -141,6 +141,33 @@ void main(){
   vec3 col = mix(glassy, foamC, clamp(.35 + streak*.75 - core*.35, 0., 1.));
   col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
 
+const FALL21_FS = `#version 300 es
+precision highp float; precision highp sampler2DShadow;
+in vec3 vN; in vec3 vW; in vec4 vC; in vec4 vM; in vec3 vL; out vec4 o;
+${LIGHT}
+/* V21: falling water. The pattern rides with the water: tau, the seconds a parcel has been falling (sqrt(2 d / g) after d
+   metres), less the clock, so it accelerates down the fall and its streaks lengthen as they speed up, with no smearing.
+   Glassy and green near the lip, aerated and white within the first tens of metres, breaking into clumps and spray on a
+   long fall; frayed edges; lit through from behind. vM: across (0..1), metres fallen, -, thickness; vC: opacity, width,
+   -, edge fade. */
+void main(){
+  vec3 n0 = normalize(vN), v = normalize(uCam - vW); if (dot(n0, v) < 0.) n0 = -n0;
+  float across = vM.x, down = max(vM.y, 0.), thick = vM.w, x = across*vC.g, fw = length(fwidth(vW)), k = 1. - smoothstep(.4, 1.6, fw*.12);
+  float tau = sqrt(2.*down/9.8), ph = tau - uTime;
+  float s1 = texture(uNoise, vec3(x*.11, ph*.85, .37)).r, s2 = texture(uNoise, vec3(x*.37, ph*2.6, .73)).g, s3 = texture(uNoise, vec3(x*.045, ph*.33, .11)).b;
+  float streak = smoothstep(.28, .78, s1*.55 + s2*.5*k);
+  float aer = smoothstep(1.5, 32., down), brk = smoothstep(50., 230., down);
+  float clumps = smoothstep(.33 + .3*brk, .62 + .22*brk, s3*.6 + s1*.4);
+  float edge = smoothstep(0., .3, vC.a + (texture(uNoise, vec3(x*.08, ph*.5, .5)).b - .5)*.5);
+  float alpha = clamp((.5 + .5*streak)*mix(1., clumps, .5 + .4*brk)*edge, 0., 1.)*vC.r;
+  vec3 L = uSunDir, skyI = textureLod(uEnv, vec3(0., 1., 0.), 4.).rgb*uEnvInt;
+  float back = pow(max(dot(-v, L), 0.), 4.), lit = .34 + .36*max(dot(n0, L), 0.) + .5*back;
+  vec3 white = vec3(.93, .96, 1.)*(skyI*1.22 + uSunCol*lit*.55);
+  vec3 glass = vec3(.15, .3, .29)*(skyI*.9 + uSunCol*.12) + textureLod(uEnv, reflect(-v, n0), 2.).rgb*uEnvInt*.35;
+  vec3 col = mix(glass, white, clamp(aer*.78 + streak*.45 - thick*(1. - aer)*.3, 0., 1.));
+  col += uSunCol*.3*pow(max(dot(reflect(-L, n0), v), 0.), 48.)*(1. - aer)*streak;
+  col = fogged(col, vW, 0.); o = vec4(col*alpha, alpha); }`;
+
 // ---------------------------------------------------------------- the city's stone
 // Elegant buildings of pale marble, limestone and sandstone: walls with tall round-headed windows in bays between
 // pilasters, a string course at every floor and coursed stone close up; plain stone (columns, cornices, balustrades);
@@ -285,3 +312,7 @@ export function dome(g, gm, x, y, z, r, k = 1.1, drumH = 0, ribs = 16, colStone 
   const top = y + drumH + H; gm.at(x, top + r * 0.08, z, QX(-90)).cyl(r * 0.1, r * 0.08, r * 0.16, 12, colDome, true); gm.at(x, top + r * 0.22, z).sphere(r * 0.05, 10, 6, colDome);
   return top + r * 0.27;
 }
+
+// V21: Eden Prime's falls (FALL21_FS), registered by its builder alone, so that every other course keeps exactly the
+// programs it had (Skyreach's waterfalls keep e16fall)
+export function ensureFall21(gfx) { if (!gfx.P.e21fall) gfx.P.e21fall = gfx.prog(VS, FALL21_FS); }

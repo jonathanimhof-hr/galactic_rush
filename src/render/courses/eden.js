@@ -15,7 +15,7 @@ import { Frustum } from '../lod.js';
 import { ensurePrograms, Clearance, domeGeo, fbm2, ridged2 } from './v9kit.js';
 import { ensureV10Programs } from './v10kit.js';
 import { release } from './v11kit.js';
-import { ensureEdenPrograms, rockTube } from './edenkit.js';
+import { ensureEdenPrograms, ensureFall21, rockTube } from './edenkit.js';
 import { buildEdenWorks } from './edencity.js';
 import { buildEdenFlora } from './edenflora.js';
 
@@ -290,7 +290,7 @@ export function buildEden(gfx, t) {
   // cascades on the gorge stream where it steps down
   { const G = rivers.find(r => r.id === 'gorge').P; for (let k = 0; k < 4; k++) { const a = G[k], b = G[k + 1], d = a.y - b.y; if (d < 18) continue; const top = v3((a.x + b.x) / 2, (a.y + b.y) / 2 + d * 0.22, (a.z + b.z) / 2);
       sheet(top, v3(b.x - a.x, 0, b.z - a.z), a.w * 1.4, a.w * 2, d * 0.44, 2.5, 1, 0.5); mists.push({ p: v3(top.x, top.y - d * 0.44, top.z), s: 0.35 }); } }
-  items.push({ mesh: gfx.mesh(falls.build()), prog: 'e16fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' });
+  ensureFall21(gfx); items.push({ mesh: gfx.mesh(falls.build()), prog: 'e21fall', blend: 'normal', layer: 2, visible: true, tag: 'falls' }); // V21: falling water (edenkit.js)
   // a rainbow in the spray of the Great Falls, seen from the viaduct and the climb
   { const g = new Geo(), c = W.fallBase.clone().add(v3(-40, -20, 70)), fwd = v3(-0.62, 0, 0.78).normalize(), sd = v3(-fwd.z, 0, fwd.x), RB = 150, rows = [];
     for (const [r, al] of [[RB, 0], [RB * 1.09, 1]]) { const row = []; for (let k = 0; k <= 40; k++) { const a = 0.15 + k / 40 * (Math.PI - 0.3), p = c.clone().addScaled(sd, Math.cos(a) * r); p.y += Math.sin(a) * r; g.M = [Math.min(1, Math.sin(a) * 2.2) * 0.9, 0, 0, 0]; row.push(g.raw(p, fwd, [1, 1, 1, al])); } rows.push(row); }
@@ -379,13 +379,18 @@ export function buildEden(gfx, t) {
 
   // ---------------------------------------------------------------- per frame: mist and spray at the falls, the curtain
   // bursting round ships that fly through it, pollen and petals in the air, the tunnel's lamps
-  const fr = new Frustum(); let sprayT = 0;
+  // V21: how loud the falling water is at a point (0..1): the Great Falls' column from its lip to its pool (heard far), the
+  // curtain over the course from the arch to the ground (heard close)
+  const segD = (p, a, b) => { const ab = b.clone().sub(a), u = clamp(p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lenSq()), 0, 1); return p.dist(a.clone().addScaled(ab, u)); };
+  const curtainA = W.archAt ? W.archAt.top.clone() : null, curtainB = W.archAt ? v3(W.archAt.top.x, hAt(W.archAt.top.x, W.archAt.top.z), W.archAt.top.z) : null;
+  const roar = p => { let k = 0; if (W.fallTop && W.fallBase) k = Math.max(k, 1 - segD(p, W.fallTop, W.fallBase) / 900); if (curtainA) k = Math.max(k, 1 - segD(p, curtainA, curtainB) / 380); return clamp(k, 0, 1); };
+  const fr = new Frustum(); let sprayT = 0, dropT = 0;
   const motes = []; for (let k = 0; k < 140; k++) motes.push({ o: v3((R() - 0.5) * 150, (R() - 0.5) * 60, (R() - 0.5) * 150), ph: R() * 6.28, c: R() < 0.25 ? [1.5, 1.1, 1.3] : [1.4, 1.35, 0.9] });
-  const haze = []; { for (const m of mists) { const n = m.big ? 18 : Math.round(8 * m.s); for (let k = 0; k < n; k++) { const a = R() * 6.283, d = R() * (m.big ? 60 : 25), p = v3(m.p.x + Math.cos(a) * d, m.p.y + 4 + R() * (m.big ? 50 : 20), m.p.z + Math.sin(a) * d);
+  const haze = []; { for (const m of mists) { const n = m.big ? 24 : Math.round(8 * m.s); /* V21: a heavier cloud of mist at the Great Falls' foot */ for (let k = 0; k < n; k++) { const a = R() * 6.283, d = R() * (m.big ? 60 : 25), p = v3(m.p.x + Math.cos(a) * d, m.p.y + 4 + R() * (m.big ? 50 : 20), m.p.z + Math.sin(a) * d);
       if (okS(p, 6, 0)) haze.push({ p, s: (m.big ? 34 : 18) + R() * (m.big ? 40 : 16), rot: R() * 9, sd: [R() * 9, R() * 9, R()], k: m.big ? 0.26 : 0.2 }); } }
     for (let k = 0; k < 90; k++) { const x = minX - 1300 + R() * (maxX - minX + 2600), z = minZ - 1300 + R() * (maxZ - minZ + 2600), wa = waterAt(x, z); if (wa.d > 60) continue; const p = v3(x, wa.y + 8 + R() * 30, z), s = 90 + R() * 120; if (okS(p, s * 0.3, 0)) haze.push({ p, s, rot: R() * 9, sd: [R() * 9, R() * 9, R()], k: 0.12 }); } }
   release(ch, water, falls, rocks);
-  return { items, env, notice,
+  return { items, env, notice, roar, W, // V21: the falls heard (racefx.js); the world for the tests
     cull(cam) { fr.set(cam, gfx); flora.cull(fr); works.cull(fr); },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     // in the tunnel the lining's light falls on the ship and the walls round it
@@ -398,9 +403,14 @@ export function buildEden(gfx, t) {
           fx.bbHaze.add(m.p.x, m.p.y, m.p.z, m.s, 0.62, 0.68, 0.74, a, m.rot + time * 0.03, m.sd[0], m.sd[1], m.sd[2]); } }
       for (const s of motes) { const p = v3(c.x + ((s.o.x + time * 1.6 + 75) % 150 + 150) % 150 - 75, c.y + s.o.y + Math.sin(time * 0.8 + s.ph) * 2, c.z + ((s.o.z + time * 1.1 + 75) % 150 + 150) % 150 - 75);
         fx.bbAdd.add(p.x, p.y, p.z, 0.28, s.c[0], s.c[1], s.c[2], 0.45 + 0.4 * Math.sin(time * 2.4 + s.ph)); }
-      if ((sprayT -= dt) < 0) { sprayT = 0.06; for (const m of mists) { const d = m.p.dist(c); if (d > 2200) continue; const k = m.big ? 4 : 2;
+      if ((sprayT -= dt) < 0) { sprayT = 0.06; for (const m of mists) { const d = m.p.dist(c); if (d > 2200) continue; const k = m.big ? 5 : 2;
           for (let n = 0; n < k; n++) fx.spawn(m.p.x + (Math.random() - 0.5) * 30 * m.s, m.p.y + 2, m.p.z + (Math.random() - 0.5) * 30 * m.s, (Math.random() - 0.5) * 10, 9 + Math.random() * 12, (Math.random() - 0.5) * 10, 2.6, 7 * m.s + 2, 34 * m.s + 6, 0.82, 0.86, 0.9, 0.32, false, 0.35); } }
       for (const l of tunLit) if (l.dist(c) < 700) fx.bbAdd.add(l.x, l.y, l.z, 3, 1.2, 1.1, 0.95, 0.6);
+      // V21: strings of water falling from the arch's lip through the corridor, and spray off them, when the camera is near
+      if (curtainA && c.dist(curtainA) < 420 && (dropT -= dt) <= 0) { dropT = 0.03; const A = W.archAt, i = A.i, w = t.w[i];
+        for (let n = 0; n < 6; n++) { const x = (Math.random() - 0.5) * (2 * w + 26), p = P(t, i, x, t.h[i] + 3.5 - Math.random() * 3), vy = -(9 + Math.random() * 12);
+          fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 1.5, vy, (Math.random() - 0.5) * 1.5, 1.4 + Math.random() * 1.2, 0.35, 0.8, 0.86, 0.9, 0.95, 0.5, false, 0.05); }
+        for (let n = 0; n < 2; n++) { const p = P(t, i, (Math.random() - 0.5) * 2 * w, -t.h[i] + Math.random() * 4); fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 2.2, 3, 11, 0.86, 0.9, 0.94, 0.22, false, 0.5); } }
       if (race) for (const sf of softFx) { const s = sf.s; for (const r of race.racers) { if (r.wrecked || Math.abs(t.deltaS(r.s, s.i * t.D)) > 4) continue; const key = r.id * 1000 + (r.lap || 0); if (sf.done.has(key)) continue; sf.done.add(key);
         const p = r.ship.pos, vv = r.ship.vel; if (p.dist(c) > 500) continue; for (let k = 0; k < 40; k++) fx.spawn(p.x, p.y, p.z, vv.x * 0.2 + (Math.random() - 0.5) * 34, vv.y * 0.2 + (Math.random() - 0.5) * 22, vv.z * 0.2 + (Math.random() - 0.5) * 34, 1.6, 1.2, 4, 0.85, 0.9, 0.95, 0.55, false, 0.5); } }
     } };

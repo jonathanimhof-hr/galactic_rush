@@ -7,7 +7,7 @@ export const Q = (ax, ay, az, deg) => new Quat().setAxisAngle(ax, ay, az, deg * 
 export const QX = d => Q(1, 0, 0, d);
 export const QY = d => Q(0, 1, 0, d);
 export const QZ = d => Q(0, 0, 1, d);
-export const DET = { none: 0, hull: 1, glass: 2, rock: 3, struct: 4, facade: 5, capital: 15, container: 16, fleet: 17, interior: 25 }; // interior: 25..29 encodes baked openness (sun and sky reach)
+export const DET = { none: 0, hull: 1, glass: 2, rock: 3, struct: 4, facade: 5, capital: 15, container: 16, fleet: 21.5, interior: 25 }; // interior: 25..29 encodes baked openness (sun and sky reach)
 
 // small deterministic value noise for geometry displacement
 function h3(x, y, z, s) { const v = Math.sin(x * 127.1 + y * 311.7 + z * 74.7 + s * 19.19) * 43758.5453; return v - Math.floor(v); }

@@ -293,7 +293,7 @@ void main(){
     float win = row*step(.35, h2(wc + 5.))*smoothstep(.25, .32, wf.x)*smoothstep(.75, .68, wf.x)*smoothstep(.3, .37, wf.y)*smoothstep(.7, .63, wf.y);
     float e2 = mix(win, row*.08, smoothstep(.12, .45, wl)); alb = mix(alb, vec3(1., .78, .52)*.9, e2); emi = max(emi, e2*1.2);
   }
-  if (det > 16.5 && det < 17.5) { // V23 fleet plating (src/render/fleetkit.js, Halo of Vashti): finer plates and seams, stronger panel-to-panel tone, grime and
+  if (det > 21.25 && det < 21.75) { // V23 fleet plating (src/render/fleetkit.js, Halo of Vashti; code 21.5, which nothing else uses): finer plates and seams, stronger panel-to-panel tone, grime and
     // streaks, sparse rows of small windows (a ship, not an office block)
     vec3 q = vL, n0 = normalize(vLN); float fq = length(fwidth(q));
     float s1 = seams(q, n0, vec3(14., 5., 18.)), s2 = seams(q + vec3(2.1, 1.3, 3.7), n0, vec3(4.5, 2.2, 6.));

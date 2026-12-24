@@ -92,7 +92,7 @@ export const V20_TRACKS = [
       [0.07, 0.18, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.85, 0.95].forEach((f, k) => { const i = I('nomans', f);
         shells.push({ i, x: (k % 3 - 1) * 0.5 * W(i) + rng.range(-3, 3), y: -H(i) + 2.5, r: 9, period: rng.range(6.5, 10.5), phase: rng.range(0, 10) }); });
       [['breach', 0.25], ['lz', 0.35], ['lz', 0.9], ['descent', 0.75]].forEach(([tag, f], k) => { const i = I(tag, f); shells.push({ i, x: (k % 2 ? 1 : -1) * 0.4 * W(i), y: -H(i) + 2.5, r: 9, period: rng.range(7, 11), phase: rng.range(0, 10) }); });
-      [['wreck', 0.12], ['wreck', 0.36], ['wreck', 0.64], ['wreck', 0.9], ['ridge', 0.18], ['ridge', 0.5]].forEach(([tag, f], k) => { const i = I(tag, f);
+      [['wreck', 0.16], ['wreck', 0.36], ['wreck', 0.64], ['wreck', 0.9], ['ridge', 0.18], ['ridge', 0.5]].forEach(([tag, f], k) => { const i = I(tag, f);
         wrecks.push({ i, x: (k % 2 ? 1 : -1) * rng.range(4, 0.55 * W(i)), r: 3.5, blast: 7, fall: 1.4, period: rng.range(8, 12.5), phase: rng.range(0, 12) }); });
       const hull = [{ z: -9, r: 5.5 }, { z: 0, r: 7 }, { z: 9, r: 5.5 }];
       [[0.08, 1], [0.42, -1], [0.66, 1]].forEach(([f, side]) => { const i = I('lz', f); drops.push({ i, x: side * 0.55 * W(i), parts: hull, down: 4.5, stay: 5, up: 3.5, period: rng.range(19, 24), phase: rng.range(0, 20) }); });

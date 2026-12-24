@@ -2343,7 +2343,7 @@ const V20_TRACKS = [
       [0.07, 0.18, 0.28, 0.36, 0.44, 0.52, 0.6, 0.68, 0.76, 0.85, 0.95].forEach((f, k) => { const i = I('nomans', f);
         shells.push({ i, x: (k % 3 - 1) * 0.5 * W(i) + rng.range(-3, 3), y: -H(i) + 2.5, r: 9, period: rng.range(6.5, 10.5), phase: rng.range(0, 10) }); });
       [['breach', 0.25], ['lz', 0.35], ['lz', 0.9], ['descent', 0.75]].forEach(([tag, f], k) => { const i = I(tag, f); shells.push({ i, x: (k % 2 ? 1 : -1) * 0.4 * W(i), y: -H(i) + 2.5, r: 9, period: rng.range(7, 11), phase: rng.range(0, 10) }); });
-      [['wreck', 0.12], ['wreck', 0.36], ['wreck', 0.64], ['wreck', 0.9], ['ridge', 0.18], ['ridge', 0.5]].forEach(([tag, f], k) => { const i = I(tag, f);
+      [['wreck', 0.16], ['wreck', 0.36], ['wreck', 0.64], ['wreck', 0.9], ['ridge', 0.18], ['ridge', 0.5]].forEach(([tag, f], k) => { const i = I(tag, f);
         wrecks.push({ i, x: (k % 2 ? 1 : -1) * rng.range(4, 0.55 * W(i)), r: 3.5, blast: 7, fall: 1.4, period: rng.range(8, 12.5), phase: rng.range(0, 12) }); });
       const hull = [{ z: -9, r: 5.5 }, { z: 0, r: 7 }, { z: 9, r: 5.5 }];
       [[0.08, 1], [0.42, -1], [0.66, 1]].forEach(([f, side]) => { const i = I('lz', f); drops.push({ i, x: side * 0.55 * W(i), parts: hull, down: 4.5, stay: 5, up: 3.5, period: rng.range(19, 24), phase: rng.range(0, 20) }); });
@@ -20499,7 +20499,7 @@ function buildFrontParts(gfx, t, W, items) {
       ST(st, 3, 0.7, 0.45, c.y).at(c.x, c.y, c.z, q0).lathe(prof, 18, [0.18, 0.14, 0.12, 0]);
       for (const e of [-1, 1]) { ST(st, 3, 0.7, 0.45, c.y).at(c.x, c.y - 4, c.z, q0.clone().multiply(yawQ(e * 0.6))).box(1, 8, 1, [0.15, 0.12, 0.1, 0]); }
       ST(lit, 4).at(c.x, c.y + 6.5, c.z, q0).box(0.5, 0.4, 10, [1, 0.25, 0.1, 3]);
-      W.troops.push({ c: v3(c.x, c.y - 7.5, c.z), q: q0, side }); landed++; }
+      W.troops.push({ c: v3(c.x, c.y - 7.5, c.z), q: q0, side, out: Math.atan2(t.bin[i].z * side, t.bin[i].x * side) }); landed++; } // out: the heading away from the course
     W.counts.landedShips = landed; }
 
   // ---------------------------------------------------------------- the crash site: a capital ship broken in two
@@ -20712,11 +20712,11 @@ function buildFrontBattle(gfx, t, W, items) {
     const g = new Geo(); g.M = [0.7, 0.45, 1, 0]; g.lathe(prof, 32, [0.15, 0.14, 0.14, 0]);
     // markings, nacelles and lights, all within a metre of the hull's spheres
     const mid = parts[1], fore = parts[parts.length - 1], aft = parts[0];
-    g.M = [0.5, 0.5, 1, 0]; for (const s of [-1, 1]) { g.at(s * (mid.r - 0.9), -0.8, mid.z).cyl(1.5, 1.2, mid.r * 2.2, 14, [0.11, 0.1, 0.1, 0]); g.at(s * (mid.r - 0.9), -0.8, mid.z - mid.r * 1.1).cyl(1.3, 1.3, 0.3, 14, [1, 0.45, 0.15, 6]); }
-    for (let k = -2; k <= 2; k++) { const a = k * 0.32, r = mid.r + 0.06; g.at(Math.sin(a) * r, Math.cos(a) * r, mid.z, new Quat().setAxisAngle(0, 0, 1, -a)).box(0.6, 0.06, mid.r * 1.6, k === 0 ? [0.55, 0.06, 0.04, 0] : [0.2, 0.19, 0.18, 0]); }
+    g.M = [0.5, 0.5, 1, 0]; for (const s of [-1, 1]) { g.at(s * (mid.r - 1.4), -0.9, mid.z).cyl(1, 0.85, mid.r, 14, [0.11, 0.1, 0.1, 0]); g.at(s * (mid.r - 1.4), -0.9, mid.z - mid.r * 0.5 - 0.15).cyl(0.9, 0.9, 0.3, 14, [1, 0.45, 0.15, 6]); }
+    for (let k = -2; k <= 2; k++) { const a = k * 0.32, r = mid.r + 0.06; g.at(Math.sin(a) * r, Math.cos(a) * r, mid.z, new Quat().setAxisAngle(0, 0, 1, -a)).box(0.6, 0.06, mid.r * 0.8, k === 0 ? [0.55, 0.06, 0.04, 0] : [0.2, 0.19, 0.18, 0]); }
     g.M = [0, 0.3, 1, 0]; for (const p of parts) for (const s of [-1, 1]) g.at(s * p.r * 0.55, -p.r * 0.8, p.z).sphere(0.7, 8, 6, [1, 0.5, 0.15, 7]);
     g.at(0, fore.r * 0.35, fore.z + fore.r * 0.88).box(fore.r * 0.9, fore.r * 0.18, 0.3, [1, 0.3, 0.12, 4]); // the cockpit's slit
-    for (const s of [-1, 1]) g.at(s * 0.8, mid.r * 0.96, aft.z - 1).box(0.5, 0.2, 6, [1, 0.25, 0.1, 4]);
+    for (const s of [-1, 1]) g.at(s * 0.8, mid.r * 0.97, mid.z - 1).box(0.5, 0.2, 3, [1, 0.25, 0.1, 4]);
     return gfx.mesh(g.build()); };
   const drops = F.drops.map(o => { const it = { mesh: dropMesh(o.parts), prog: 'pbr', pos: new Vec3(), quat: frameQ(o.i), scale: 1, visible: false, cast: true, tag: 'dropships', br: 25 }; items.push(it); return { o, it }; });
   // falling wreckage: a jagged lump of hull, glowing where it is torn
@@ -20731,16 +20731,21 @@ function buildFrontBattle(gfx, t, W, items) {
   // the citadel's laser fences: emitters set into the walls (outside the corridor) and the beams, lit while active
   const laserG = []; { const em = new Geo(); em.M = [0.7, 0.4, 1, 0];
     for (const g of t.lasers) { const i = g.i, w = t.w[i], h = t.h[i], hor = g.side === 'L' || g.side === 'R', bm = new Geo();
-      for (const s of [-1, 1]) { const c = hor ? P(t, i, (g.side === 'L' ? -w / 2 : w / 2) + s * (w / 2 + 1.4), 0) : P(t, i, s * (w + 1.4), g.side === 'B' ? -h / 2 : h / 2); em.at(c.x, c.y, c.z, frameQ(i)).box(hor ? 2.2 : 2.2, hor ? 2 * h + 3 : h + 2, 3, [0.18, 0.19, 0.21, 0]); }
+      // the fence's frame, all of it outside the corridor: a post beyond each wall from the ground up, a beam over the
+      // corridor and a sill sunk under its floor; the beams run between them across the half the gate closes
+      const fq = frameQ(i), up = v3(t.nrm[i].x, t.nrm[i].y, t.nrm[i].z);
+      for (const s of [-1, 1]) { const top = P(t, i, s * (w + 1.6), h + 2.6), gy = W.ground(top.x, top.z) - 1.5, len = Math.max(4, (top.y - gy) / Math.max(0.5, up.y)), c = top.clone().addScaled(up, -len / 2);
+        em.at(c.x, c.y, c.z, fq).box(2, len, 3, [0.18, 0.19, 0.21, 0]); em.at(top.x, top.y - 0.6, top.z, fq).box(2.3, 0.5, 3.3, [0.5, 0.08, 0.04, 0]); }
+      { const c = P(t, i, 0, h + 1.6); em.at(c.x, c.y, c.z, fq).box(2 * w + 5.2, 2, 3, [0.18, 0.19, 0.21, 0]); const d = P(t, i, 0, -h - 1.4); em.at(d.x, d.y, d.z, fq).box(2 * w + 5.2, 2, 3, [0.16, 0.16, 0.17, 0]); }
       for (let k = 0; k < 7; k++) { const red = [1, 0.12, 0.06, 1];
-        if (hor) { const c = P(t, i, g.side === 'L' ? -w / 2 : w / 2, -h + (k + 0.5) * 2 * h / 7); bm.at(c.x, c.y, c.z, frameQ(i).multiply(yawQ(Math.PI / 2))).cyl(0.14, 0.14, w, 6, red, false); }
-        else { const c = P(t, i, -w + (k + 0.5) * 2 * w / 7, g.side === 'B' ? -h / 2 : h / 2); bm.at(c.x, c.y, c.z, frameQ(i).multiply(new Quat().setAxisAngle(1, 0, 0, Math.PI / 2))).cyl(0.14, 0.14, h, 6, red, false); } }
+        if (hor) { const c = P(t, i, (g.side === 'L' ? -w : 0) + (k + 0.5) * w / 7, 0); bm.at(c.x, c.y, c.z, fq.clone().multiply(new Quat().setAxisAngle(1, 0, 0, Math.PI / 2))).cyl(0.14, 0.14, 2 * h + 0.8, 6, red, false); }
+        else { const c = P(t, i, 0, (g.side === 'B' ? -h : 0) + (k + 0.5) * h / 7); bm.at(c.x, c.y, c.z, fq.clone().multiply(yawQ(Math.PI / 2))).cyl(0.14, 0.14, 2 * w + 1.2, 6, red, false); } }
       const it = { mesh: gfx.mesh(bm.build()), prog: 'unlit', blend: 'add', intensity: 5, color: [1, 1, 1, 1], visible: false, layer: 3, tag: 'laser fences' }; items.push(it); laserG.push({ g, it }); }
     if (em.i.length) items.push({ mesh: gfx.mesh(em.build()), prog: 'pbr', visible: true, cast: true, tag: 'emitters' }); }
   // troops marching out of the landed dropships beside the course
   const walkerG = new Geo(); walkerG.M = [0.6, 0.5, 1, 0]; walkerG.at(0, 2.2, 0).box(1.4, 1.2, 1.8, [0.18, 0.14, 0.12, 0]); for (const s of [-1, 1]) walkerG.at(s * 0.5, 0.9, 0).box(0.3, 1.8, 0.3, [0.15, 0.12, 0.1, 0]);
   walkerG.M = [0, 0.3, 1, 0]; walkerG.at(0, 2.3, 0.92).box(0.6, 0.15, 0.05, [1, 0.2, 0.08, 6]); const walkerMesh = gfx.mesh(walkerG.build());
-  const troops = []; for (const tr of W.troops) for (let k = 0; k < 6; k++) { const it = { mesh: walkerMesh, prog: 'pbr', pos: tr.c.clone(), quat: new Quat(), scale: 1, visible: true, cast: true, tag: 'troops', br: 3 }; items.push(it); troops.push({ tr, k, it, a: R() * 6.28, sp: 1.2 + R() * 0.8, off: R() * 40 }); }
+  const troops = []; for (const tr of W.troops) for (let k = 0; k < 6; k++) { const it = { mesh: walkerMesh, prog: 'pbr', pos: tr.c.clone(), quat: new Quat(), scale: 1, visible: true, cast: true, tag: 'troops', br: 3 }; items.push(it); troops.push({ tr, k, it, a: tr.out + (R() - 0.5) * 1.4, sp: 1.2 + R() * 0.8, off: R() * 40 }); } // marching away from the course, never into it
 
   // ---------------------------------------------------------------- per frame
   let flakT = 0, fireT = 0, emberT = 0, lastBoom = -1, lastFall = -1;

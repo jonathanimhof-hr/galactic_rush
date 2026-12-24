@@ -6,6 +6,7 @@ import { buildWreck, buildCarrier, buildPatrol, buildHauler, CARRIER_ENGINES } f
 import { lodPair, Frustum, InstanceSet } from '../lod.js';
 import { rockGeo } from './belt.js';
 import { capitalShip } from '../capital.js';
+import { pbrVariant } from '../gfx.js';
 
 export function buildRing(gfx, t) {
   const rng = makeRng(t.def.seed * 23 + 11), items = [], N = t.N;
@@ -18,7 +19,7 @@ export function buildRing(gfx, t) {
   // ring particle slab hugging the racing line (never inside the corridor): water-ice, dusty rock and fractured
   // chunks, three levels of detail each, culled and LOD-bucketed every frame; soft dust sheets give the ring depth
   const KIND = [{ fam: 'ice', c: [0.52, 0.56, 0.6], s: 3, st: [1, 0.6, 1.2], fresh: 1.1, rough: 0.45 }, { fam: 'ancient', c: [0.4, 0.36, 0.32], s: 8.7, st: [1, 0.7, 1.1], rough: 0.8 }, { fam: 'frac', c: [0.46, 0.42, 0.37], s: 14.4, st: [1.2, 0.6, 1], fresh: 1.15, rough: 0.8 }];
-  const chunkSets = KIND.map(K => new InstanceSet(gfx, [2, 1, 0].map((d, l) => ({ mesh: gfx.mesh(rockGeo({ fam: K.fam, c: K.c, craters: 2, fresh: K.fresh, rough: K.rough }, d, K.s, 0.7, 1.3, K.st).build(), 3000), px: [60, 10, 0][l] })), 3000, { prog: 'pbrRock' }));
+  const chunkSets = KIND.map(K => new InstanceSet(gfx, [2, 1, 0].map((d, l) => ({ mesh: gfx.mesh(rockGeo({ fam: K.fam, c: K.c, craters: 2, fresh: K.fresh, rough: K.rough }, d, K.s, 0.7, 1.3, K.st).build(), 3000), px: [60, 10, 0][l] })), 3000, { prog: pbrVariant(gfx, 'pbrRockSafe', 'M_ROCK M_STRUCT SAFE_ATTR') }));
   const sample = []; for (let i = 0; i < N; i += 4) sample.push(i);
   const clearOf = (p, r) => { for (const i of sample) if (t.pos[i].distSq(p) < (t.w[i] + 12 + r) ** 2) return false; return true; };
   const m = mat4.create(), q = new Quat(), ax = new Vec3(), cnt = [0, 0, 0];

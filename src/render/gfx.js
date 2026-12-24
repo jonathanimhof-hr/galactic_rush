@@ -98,6 +98,9 @@ void main(){
   vec3 n = normalize(vN); vec3 v = normalize(uCam - vW); float dist = length(uCam - vW);
   vec3 gn = cross(dFdx(vW), dFdy(vW)); if (dot(gn, v) < 0.) gn = -gn; if (dot(n, gn) < 0.) n = -n;
   vec3 alb = pow(vC.rgb, vec3(2.2)); float emi = vC.a, metal = vM.x, rough = vM.y, det = vM.w; float ao = 1., clear = 0., so = .3, trans = 0.;
+#ifdef SAFE_ATTR
+  alb = pow(max(vC.rgb, 0.), vec3(2.2)); metal = clamp(metal, 0., 1.); rough = clamp(rough, 0., 1.); /* V22: with MSAA a sub-pixel triangle is shaded at the pixel centre, where its attributes extrapolate out of range (a negative colour or roughness turned whole pixels NaN: black dots that bloom drew as white halos) */
+#endif
   float occ = 1.; if (det > 24.5 && det < 29.5) { occ = (det - 25.)*.25; det = 0.; } /* baked interiors: how much sun and sky reach in through the opening */
 #ifdef M_CUSTOM
   float cuOn = uCu0.x, cuR = cuOn > .5 ? floor(fract(det)*10. + .5) : 0., cuAA = length(fwidth(vL))*.7; vec2 cuM = vec2(0.); /* paint region tagged in models.js */
@@ -324,6 +327,9 @@ void main(){
   vec3 fogC = uFogCol + uSunCol*.045*pow(max(dot(-v, uSunDir), 0.), 6.); col = mix(col, fogC, fog*(1. - min(emi, 1.)*.6));
   o = vec4(col*uOpacity, uOpacity);
 }`;
+
+// V22: a PBR variant with extra defines, compiled once by the course that asks for it (as the courses' own programs are)
+export function pbrVariant(gfx, name, defs) { if (!gfx.P[name]) gfx.P[name] = gfx.prog(VS, PBR_FS.replace('precision highp float;', defs.split(' ').map(d => '#define ' + d).join('\n') + '\nprecision highp float;')); return name; }
 
 const FS_TRI = `#version 300 es
 layout(location=0) in vec2 aPos; out vec2 vUv; void main(){ vUv = aPos*.5+.5; gl_Position = vec4(aPos,0.,1.); }`;

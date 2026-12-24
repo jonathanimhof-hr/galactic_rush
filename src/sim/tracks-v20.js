@@ -96,7 +96,18 @@ export const V20_TRACKS = [
         wrecks.push({ i, x: (k % 2 ? 1 : -1) * rng.range(4, 0.55 * W(i)), r: 3.5, blast: 7, fall: 1.4, period: rng.range(8, 12.5), phase: rng.range(0, 12) }); });
       const hull = [{ z: -9, r: 5.5 }, { z: 0, r: 7 }, { z: 9, r: 5.5 }];
       [[0.08, 1], [0.42, -1], [0.66, 1]].forEach(([f, side]) => { const i = I('lz', f); drops.push({ i, x: side * 0.55 * W(i), parts: hull, down: 4.5, stay: 5, up: 3.5, period: rng.range(19, 24), phase: rng.range(0, 20) }); });
-      frontField(t, { shells, wrecks, drops });
+      // V22: more action. Strafing runs: fighters rake the course, a row of six impacts 12 m apart walking along it (each
+      // impact a shell with its marker); fighters shot down crash into the corridor (wreckage that falls longer and bursts
+      // wider); laser bolts fired straight across the corridor from gun emplacements beside it, at the heights a pilot
+      // can still dodge (src/sim/front.js)
+      [['nomans', 0.2, -1], ['nomans', 0.66, 1], ['lz', 0.2, 1], ['river', 0.35, -1]].forEach(([tag, f, dir], line) => { const i0 = I(tag, f), period = rng.range(12, 16), ph = rng.range(0, 12);
+        for (let k = 0; k < 6; k++) { const i = t.wrapIdx(i0 + k * 3), x = dir * (-0.42 + 0.168 * k) * W(i); shells.push({ i, x, y: -H(i) + 2.5, r: 5, period, phase: ph - k * 0.12, strafe: line }); } });
+      [['nomans', 0.27], ['lz', 0.62], ['river', 0.7], ['final', 0.25]].forEach(([tag, f], k) => { const i = I(tag, f);
+        wrecks.push({ i, x: (k % 2 ? -1 : 1) * rng.range(3, 0.45 * W(i)), r: 4, blast: 10, fall: 2.2, period: rng.range(10, 14), phase: rng.range(0, 12), crash: true }); });
+      const bolts = [];
+      [['breach', 0.6, 1, -0.3], ['nomans', 0.12, -1, 0.3], ['nomans', 0.48, 1, -0.4], ['nomans', 0.86, -1, 0.1], ['lz', 0.78, 1, 0.35], ['ridge', 0.35, -1, -0.2], ['ridge', 0.85, 1, 0.4], ['descent', 0.5, -1, 0], ['river', 0.55, 1, -0.35], ['final', 0.7, -1, 0.3]]
+        .forEach(([tag, f, side, yk]) => { const i = I(tag, f); bolts.push({ i, side, y: yk * H(i), r: 1.8, speed: 120, period: rng.range(5.5, 8), phase: rng.range(0, 8) }); });
+      frontField(t, { shells, wrecks, drops, bolts });
     },
   },
 ];

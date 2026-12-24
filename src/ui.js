@@ -1,7 +1,7 @@
 // Menus, banners and messages (DOM). The in-race HUD lives in hud.js.
 import { SHIPS, STAT_BARS, DIFFICULTY, DIFF_NOTE, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS } from './config.js';
 const ROUNDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][CHAMPIONSHIP.length] || String(CHAMPIONSHIP.length); // V9: the calendar has six rounds
-import { TRACK_DEFS } from './sim/tracks.js';
+import { TRACK_DEFS, SOLO_DEFS } from './sim/tracks.js';
 import { walletHTML, rewardHTML, ladderHTML, DIFF_LABEL } from './ui-garage.js';
 
 const $ = s => document.querySelector(s);
@@ -96,9 +96,9 @@ export class UI {
 
   trackSelect(o, save, maps) {
     const champ = o.mode === 'champ', trial = o.mode === 'trial', picks = champ ? o.champTracks || [] : null, full = champ && picks.length === CHAMPIONSHIP_ROUNDS;
-    const list = TRACK_DEFS; // V10: a championship's six courses are picked from all of them; the order of the picks is the order of the rounds
+    const list = SOLO_DEFS; // V10: a championship's six courses are picked from all of them; the order of the picks is the order of the rounds (V22: the new route of Halo of Vashti in place of the classic one)
     this.show(`<div class="col center" style="width:min(1000px,100%)">
-      <h3>${champ ? `Championship · pick ${ROUNDS.toLowerCase()} of the ${TRACK_DEFS.length} courses` : trial ? 'Time trial · choose a course' : 'Quick race · choose a course'}</h3>
+      <h3>${champ ? `Championship · pick ${ROUNDS.toLowerCase()} of the ${SOLO_DEFS.length} courses` : trial ? 'Time trial · choose a course' : 'Quick race · choose a course'}</h3>
       <h2>${champ ? `${picks.length} of ${CHAMPIONSHIP_ROUNDS} rounds chosen` : 'Select course'}</h2>
       ${champ ? `<div class="row" style="gap:12px"><p class="lede small" style="margin:0">Pick a course to make it the next round; pick it again to take it out. You race them in the order you pick them.</p><button class="btn" data-act="champRandom">Random ${ROUNDS.toLowerCase()}</button><button class="btn" data-act="champClear"${picks.length ? '' : ' disabled'}>Clear</button></div>` : ''}
       <div class="cards">${list.map(d => { const b = save.best[this.recKey ? this.recKey(d.id) : d.id], k = champ ? picks.indexOf(d.id) : -1;

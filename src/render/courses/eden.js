@@ -1,7 +1,7 @@
 // GALACTIC RUSH V16 — Eden Prime, the garden world. The course leaves Aurelia, a city of pale marble, gold domes and
 // gardens on the shore of a lake; skims the lake past the pillars of a drowned temple; climbs a river valley between
 // wooded hills and rock spires, under a natural arch; crosses a side gorge on a stone viaduct; climbs a ledge round the
-// plunge pool of the Great Falls and flies through the curtain of a second fall; bores through the mountain in a lit
+// plunge pool of the Great Falls and flies through a second waterfall pouring over the tunnel's mouth; bores through the mountain in a lit
 // tunnel; sweeps over the highland meadows past standing stones with snowy peaks beyond; winds down terraced gardens
 // and vineyards past a hill town; crosses the plain under an aqueduct and returns to the city over its river through
 // the city gate. Every solid thing inside the racing corridor is drawn exactly where it collides (the course data's
@@ -172,6 +172,20 @@ export function buildEden(gfx, t) {
     for (let j = 1; j < NZ - 1; j++) for (let k = 1; k < NX - 1; k++) { const m = j * NX + k, g = G2[m]; if (g < 0.8) continue; const x = X0 + k * SP, z = Z0 + j * SP, dc = coarse(CDc, x, z), dt = coarse(CDt, x, z); if (dc < 70 || dt < 70) continue;
       H[m] -= 16 * ridged2(x / 34, z / 34, 19, 3) * smooth(0.8, 1.8, g) * smooth(70, 130, Math.min(dc, dt)); } }
   const hAt = (x, z) => { const fi = (x - X0) / SP, fj = (z - Z0) / SP; if (fi < 0 || fj < 0 || fi >= NX - 1 || fj >= NZ - 1) return natural(x, z); const i = Math.floor(fi), j = Math.floor(fj), u = fi - i, v = fj - j, A = H[j * NX + i], B = H[j * NX + i + 1], C = H[(j + 1) * NX + i], D = H[(j + 1) * NX + i + 1]; return A + (B - A) * u + (C - A) * v + (A - B - C + D) * u * v; };
+  // V22: the waterfall over the tunnel's mouth (built with the other falls below). Its lip is the top of the cliff above
+  // the mouth; its arc is set so that the water crosses the corridor's centre line at the soft zone the simulation has
+  // (tracks-v16.js). Where the land stands above the water's arc (the slope beside the lip, a buttress of the face), it
+  // is cut back at least 5 m behind the water: the fall pours from a notch in the cliff top and clears the face all the way down.
+  const FALL22 = (() => { const s = t.soft.find(z => z.kind === 'spray'); if (!s) return null; const i = s.i, c = t.pos[i], T = t.tan[i], out = v3(-T.x, 0, -T.z).normalize(), side = v3(-out.z, 0, out.x);
+    let lip = null; for (let d = 2; d < 120; d += 1) { const x = c.x - out.x * d, z = c.z - out.z * d, y = hAt(x, z); if (y > c.y + 60) { const y2 = hAt(x - out.x * 4, z - out.z * 4); if (y2 - y < 6) { lip = v3(x, y + 1.2, z); break; } } }
+    if (!lip) lip = c.clone().addScaled(out, -24).add(v3(0, 80, 0));
+    const toC = Math.hypot(c.x - lip.x, c.z - lip.z), v0 = toC / Math.sqrt(2 * Math.max(1, lip.y - c.y) / 9.8), w = t.w[i], w0 = 2 * w + 26, w1 = 2 * w + 52;
+    const ground = hAt(lip.x + out.x * (v0 * 5.5), lip.z + out.z * (v0 * 5.5)), drop = lip.y - ground - 0.5, tf = Math.sqrt(2 * drop / 9.8);
+    for (let j = 0; j < NZ; j++) for (let k = 0; k < NX; k++) { const x = X0 + k * SP, z = Z0 + j * SP, dx = x - lip.x, dz = z - lip.z; if (Math.abs(dx) > 160 || Math.abs(dz) > 160) continue;
+      const d = dx * out.x + dz * out.z, sl = Math.abs(dx * side.x + dz * side.z); if (d < -3 || d > v0 * tf + 6) continue;
+      const tt = Math.max(0, d) / v0, u = Math.min(1, tt / tf), t5 = (Math.max(0, d) + 5) / v0, ys = lip.y - 4.9 * t5 * t5, half = (w0 + (w1 - w0) * Math.pow(u, 0.7)) * 1.16 / 2 + 6; // ys: the water 5 m further out (its inner layer runs 2 m nearer the cliff)
+      if (sl > half || ys < lip.y - drop + 12) continue; const lim = d < 0 ? lip.y - 2.5 : ys - 1, m = j * NX + k; if (H[m] > lim) H[m] = lim; }
+    return { i, lip, out, v0, w, w0, w1, drop }; })();
   const lakeAt = (x, z) => { const fi = clamp((x - X0) / SP, 0, NX - 1), fj = clamp((z - Z0) / SP, 0, NZ - 1); return LK[Math.round(fj) * NX + Math.round(fi)]; };
   const waterAt = (x, z) => { const fi = (x - X0) / SP, fj = (z - Z0) / SP, pd = Math.hypot(x - EDEN.pool.x, z - EDEN.pool.z) - EDEN.pool.r; // nearest open water: distance (negative over it) and its surface
     if (fi >= 0 && fj >= 0 && fi <= NX - 1 && fj <= NZ - 1) { const m = Math.round(fj) * NX + Math.round(fi), lk = LK[m], rd = RV[m]; if (pd < lk && pd < rd) return { d: pd, y: EDEN.pool.y }; return lk < rd ? { d: lk, y: 0 } : { d: rd, y: RVY[m] }; }
@@ -256,16 +270,16 @@ export function buildEden(gfx, t) {
   const falls = new Geo(), mists = [], sprays = [];
   // a sheet from a lip falling in a parabola: top centre, outward direction (plan), width at the top and bottom,
   // height, outward speed; several layers for depth
-  const sheet = (top, out, w0, w1, drop, v0, layers = 2, thick = 0.6, seedK = 0) => { const o = new Vec3(out.x, 0, out.z).normalize(), side = v3(-o.z, 0, o.x), n = Math.max(8, Math.ceil(drop / 9)), tf = Math.sqrt(2 * drop / 9.8);
+  const sheet = (top, out, w0, w1, drop, v0, layers = 2, thick = 0.6, seedK = 0, rowStep = 9, cols = 8) => { const o = new Vec3(out.x, 0, out.z).normalize(), side = v3(-o.z, 0, o.x), n = Math.max(8, Math.ceil(drop / rowStep)), tf = Math.sqrt(2 * drop / 9.8);
     // the water clears the face by at least 5 m: where the face leans out further than its arc, it slides down the face
     const face = y => { let d = 0; for (; d < 220; d += 2) { const p = top.clone().addScaled(o, d); if (hAt(p.x, p.z) < y - 1) break; } return d; };
     for (let L = 0; L < layers; L++) { const off = (L - (layers - 1) / 2) * 1.6, rows = [], wv = 1 + L * 0.08;
       for (let s = 0; s <= n; s++) { const u = s / n, tt = u * tf, dy = 0.5 * 9.8 * tt * tt, ox = Math.max(v0 * tt, face(top.y - dy) + 5) + off * (0.3 + u), w = (w0 + (w1 - w0) * Math.pow(u, 0.7)) * wv, row = [], c = top.clone().addScaled(o, ox); c.y -= dy;
         const vel = new Vec3(o.x * v0, -9.8 * tt, o.z * v0).normalize(), nn = new Vec3().crossVectors(side, vel).normalize();
-        for (let m = 0; m <= 8; m++) { const f = m / 8, e = Math.sin(Math.PI * f), bul = e * w * 0.05 * (1 + u); falls.M = [f, dy, 14 + u * 22 + L * 3, thick * (1 - L * 0.4)];
+        for (let m = 0; m <= cols; m++) { const f = m / cols, e = Math.sin(Math.PI * f), bul = e * w * 0.05 * (1 + u); falls.M = [f, dy, 14 + u * 22 + L * 3, thick * (1 - L * 0.4)];
           const pp = c.clone().addScaled(side, (f - 0.5) * w).addScaled(o, bul * (L % 2 ? -1 : 1)); row.push(falls.raw(pp, nn, [1, w, 1, Math.pow(e, 0.6) * (0.9 - L * 0.15)])); }
         rows.push(row); }
-      for (let s = 0; s < n; s++) for (let m = 0; m < 8; m++) falls.quad(rows[s][m], rows[s][m + 1], rows[s + 1][m + 1], rows[s + 1][m]); } };
+      for (let s = 0; s < n; s++) for (let m = 0; m < cols; m++) falls.quad(rows[s][m], rows[s][m + 1], rows[s + 1][m + 1], rows[s + 1][m]); } };
   { // the Great Falls: over the mountain's north cliff into the pool, nearly 300 m
     const lx = EDEN.lip.x, lz = EDEN.lip.z; let top = null; for (let z = lz - 30; z < lz + 40; z += 2) { const y = hAt(lx, z); if (y > 250) top = v3(lx, y + 1.5, z); } if (!top) top = v3(lx, 300, lz);
     W.fallTop = top.clone(); const drop = top.y - EDEN.pool.y; sheet(top, v3(0.05, 0, 1), 46, 84, drop, 6.5, 3, 0.9);
@@ -275,18 +289,18 @@ export function buildEden(gfx, t) {
     let prev = null; for (let k = 0; k < pts.length; k++) { const p = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], dx = a.x - b.x, dz = a.z - b.z, L = Math.hypot(dx, dz) || 1; water.M = [6, dx / L, dz / L, 1];
       const ww = 9 - k * 0.3, i0 = water.raw(v3(p.x - dz / L * ww, p.y, p.z + dx / L * ww), v3(0, 1, 0), [...WCOL, 0.08]), i1 = water.raw(v3(p.x + dz / L * ww, p.y, p.z - dx / L * ww), v3(0, 1, 0), [...WCOL, 0.08]); if (prev) water.quad(prev[0], i0, i1, prev[1]); prev = [i0, i1]; }
     void prev; }
-  // the fall across the course: from the lip of a natural stone arch over the climb to the tunnel, through the corridor
+  // V22: the fall across the course is a real waterfall: a mountain stream pours over the cliff above the tunnel's
+  // mouth and falls 150 m to the valley floor; the course flies through its sheet just before the tunnel. Its arc is
+  // set so that the water crosses the corridor's centre line exactly at the soft zone the simulation has (tracks-v16.js)
   const softFx = [];
-  for (const s of t.soft) { const i = s.i, w = t.w[i], h = t.h[i], q = fq(t, i), top = P(t, i, 0, h + 4.2); W.archAt = { i, top };
-    const T = t.tan[i], out = v3(T.x, 0, T.z).normalize(); // the curtain falls along the corridor's lateral axis: its sheet spans the corridor's width
-    const bin = v3(t.bin[i].x, 0, t.bin[i].z).normalize(), drop = top.y - (hAt(top.x, top.z) + 1);
-    const n = Math.max(10, Math.ceil(drop / 6)), rows = [];
-    for (let k = 0; k <= n; k++) { const u = k / n, y = top.y - drop * u, row = [], bow = 3 * u * u;
-      for (let m = 0; m <= 12; m++) { const f = m / 12, e = Math.sin(Math.PI * f), x = (f - 0.5) * (2 * w + 30 + 18 * u); falls.M = [f, drop * u, 18 + 18 * u, 0.25];
-        const pp = top.clone().addScaled(bin, x).addScaled(out, bow + 0.6 * Math.sin(f * 9 + u * 4)); pp.y = y; row.push(falls.raw(pp, out, [0.42, 2 * w, 1, Math.pow(e, 0.4) * 0.8])); }
-      rows.push(row); }
-    for (let k = 0; k < n; k++) for (let m = 0; m < 12; m++) falls.quad(rows[k][m], rows[k][m + 1], rows[k + 1][m + 1], rows[k + 1][m]);
-    mists.push({ p: v3(top.x, top.y - drop, top.z), s: 0.6 }); softFx.push({ s, done: new Set() }); void q; }
+  for (const s of t.soft) { const { i, lip, out, v0, w, w0, w1, drop } = FALL22; // the lip, its arc and its width: worked out with the land, above
+    sheet(lip, out, w0, w1, drop, v0, 3, 0.9, 0, 2.5, 28); // finely divided: the course flies right through it
+    const tB = Math.sqrt(2 * drop / 9.8), base = v3(lip.x + out.x * v0 * tB, lip.y - drop - 0.5, lip.z + out.z * v0 * tB);
+    W.archAt = { i, top: lip.clone(), base, v0 }; mists.push({ p: base, s: 0.9 }); softFx.push({ s, done: new Set() });
+    // the stream that feeds it, down the mountain's slope to the lip
+    const pts = []; for (let k = 0; k <= 10; k++) { const d = k * 14, x = lip.x - out.x * d + Math.sin(k * 0.7) * 6 * (k / 10), z = lip.z - out.z * d; pts.push(v3(x, (k ? hAt(x, z) : lip.y - 1.2) + 0.7, z)); }
+    let prev = null; for (let k = 0; k < pts.length; k++) { const p = pts[k], a = pts[Math.max(0, k - 1)], b = pts[Math.min(pts.length - 1, k + 1)], dx = a.x - b.x, dz = a.z - b.z, L = Math.hypot(dx, dz) || 1; water.M = [8, dx / L, dz / L, 1];
+      const ww = w + 13 - k * 1.6, i0 = water.raw(v3(p.x - dz / L * ww, p.y, p.z + dx / L * ww), v3(0, 1, 0), [...WCOL, 0.1]), i1 = water.raw(v3(p.x + dz / L * ww, p.y, p.z - dx / L * ww), v3(0, 1, 0), [...WCOL, 0.1]); if (prev) water.quad(prev[0], i0, i1, prev[1]); prev = [i0, i1]; } }
   // cascades on the gorge stream where it steps down
   { const G = rivers.find(r => r.id === 'gorge').P; for (let k = 0; k < 4; k++) { const a = G[k], b = G[k + 1], d = a.y - b.y; if (d < 18) continue; const top = v3((a.x + b.x) / 2, (a.y + b.y) / 2 + d * 0.22, (a.z + b.z) / 2);
       sheet(top, v3(b.x - a.x, 0, b.z - a.z), a.w * 1.4, a.w * 2, d * 0.44, 2.5, 1, 0.5); mists.push({ p: v3(top.x, top.y - d * 0.44, top.z), s: 0.35 }); } }
@@ -344,12 +358,6 @@ export function buildEden(gfx, t) {
       if (waterAt(x, z).d < r + 6 || !okS(v3(x, y + hh / 2, z), Math.max(r * 1.6, hh / 2), 4)) continue; const pts = [], rad = [], jit = [];
       for (let k = 0; k <= 8; k++) { const u = k / 8; pts.push(v3(x + Math.sin(u * 3 + n) * r * 0.15, y - 6 + (hh + 6) * u, z + Math.cos(u * 2 + n) * r * 0.15)); rad.push(r * (1.5 - 0.9 * u) * (u > 0.95 ? 0.6 : 1)); jit.push(0.18); }
       rockTube(rocks, pts, rad, jit, 10, 900 + n, j => rockCol(900 + n, j)); } }
-  // the natural stone bridge over the climb to the tunnel, from which the fall pours across the course (above the roof)
-  if (W.archAt) { const { i } = W.archAt, w = t.w[i], h = t.h[i], pts = [], rad = [], jit = [];
-    const legs = s => { const p = P(t, i, s * (w + 30), 0); p.y = hAt(p.x, p.z) - 8; return p; };
-    pts.push(legs(-1)); for (const [x, y] of [[-(w + 20), h + 8], [-(w + 6), h + 8.5]]) pts.push(P(t, i, x, y)); for (let x = -w; x <= w; x += 6) pts.push(P(t, i, x, h + 8.5)); for (const [x, y] of [[w + 6, h + 8.5], [w + 20, h + 8]]) pts.push(P(t, i, x, y)); pts.push(legs(1));
-    for (const p of pts) { rad.push(p === pts[0] || p === pts[pts.length - 1] ? 12 : 4.8); jit.push(0.16); }
-    rockTube(rocks, pts, rad, jit, 10, i, j => rockCol(i * 3, j)); }
   items.push({ mesh: gfx.mesh(rocks.build()), prog: 'pbrRock', visible: true, cast: true, tag: 'rocks' });
 
   // ---------------------------------------------------------------- the city, the works of the countryside, the woods
@@ -380,11 +388,11 @@ export function buildEden(gfx, t) {
   // ---------------------------------------------------------------- per frame: mist and spray at the falls, the curtain
   // bursting round ships that fly through it, pollen and petals in the air, the tunnel's lamps
   // V21: how loud the falling water is at a point (0..1): the Great Falls' column from its lip to its pool (heard far), the
-  // curtain over the course from the arch to the ground (heard close)
+  // fall over the tunnel's mouth, from its lip to its foot (heard close)
   const segD = (p, a, b) => { const ab = b.clone().sub(a), u = clamp(p.clone().sub(a).dot(ab) / Math.max(1e-6, ab.lenSq()), 0, 1); return p.dist(a.clone().addScaled(ab, u)); };
-  const curtainA = W.archAt ? W.archAt.top.clone() : null, curtainB = W.archAt ? v3(W.archAt.top.x, hAt(W.archAt.top.x, W.archAt.top.z), W.archAt.top.z) : null;
+  const curtainA = W.archAt ? W.archAt.top.clone() : null, curtainB = W.archAt ? W.archAt.base.clone() : null; // V22: the fall over the tunnel's mouth, lip to foot
   const roar = p => { let k = 0; if (W.fallTop && W.fallBase) k = Math.max(k, 1 - segD(p, W.fallTop, W.fallBase) / 900); if (curtainA) k = Math.max(k, 1 - segD(p, curtainA, curtainB) / 380); return clamp(k, 0, 1); };
-  const fr = new Frustum(); let sprayT = 0, dropT = 0;
+  const fr = new Frustum(); let sprayT = 0;
   const motes = []; for (let k = 0; k < 140; k++) motes.push({ o: v3((R() - 0.5) * 150, (R() - 0.5) * 60, (R() - 0.5) * 150), ph: R() * 6.28, c: R() < 0.25 ? [1.5, 1.1, 1.3] : [1.4, 1.35, 0.9] });
   const haze = []; { for (const m of mists) { const n = m.big ? 24 : Math.round(8 * m.s); /* V21: a heavier cloud of mist at the Great Falls' foot */ for (let k = 0; k < n; k++) { const a = R() * 6.283, d = R() * (m.big ? 60 : 25), p = v3(m.p.x + Math.cos(a) * d, m.p.y + 4 + R() * (m.big ? 50 : 20), m.p.z + Math.sin(a) * d);
       if (okS(p, 6, 0)) haze.push({ p, s: (m.big ? 34 : 18) + R() * (m.big ? 40 : 16), rot: R() * 9, sd: [R() * 9, R() * 9, R()], k: m.big ? 0.26 : 0.2 }); } }
@@ -406,11 +414,6 @@ export function buildEden(gfx, t) {
       if ((sprayT -= dt) < 0) { sprayT = 0.06; for (const m of mists) { const d = m.p.dist(c); if (d > 2200) continue; const k = m.big ? 5 : 2;
           for (let n = 0; n < k; n++) fx.spawn(m.p.x + (Math.random() - 0.5) * 30 * m.s, m.p.y + 2, m.p.z + (Math.random() - 0.5) * 30 * m.s, (Math.random() - 0.5) * 10, 9 + Math.random() * 12, (Math.random() - 0.5) * 10, 2.6, 7 * m.s + 2, 34 * m.s + 6, 0.82, 0.86, 0.9, 0.32, false, 0.35); } }
       for (const l of tunLit) if (l.dist(c) < 700) fx.bbAdd.add(l.x, l.y, l.z, 3, 1.2, 1.1, 0.95, 0.6);
-      // V21: strings of water falling from the arch's lip through the corridor, and spray off them, when the camera is near
-      if (curtainA && c.dist(curtainA) < 420 && (dropT -= dt) <= 0) { dropT = 0.03; const A = W.archAt, i = A.i, w = t.w[i];
-        for (let n = 0; n < 6; n++) { const x = (Math.random() - 0.5) * (2 * w + 26), p = P(t, i, x, t.h[i] + 3.5 - Math.random() * 3), vy = -(9 + Math.random() * 12);
-          fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 1.5, vy, (Math.random() - 0.5) * 1.5, 1.4 + Math.random() * 1.2, 0.35, 0.8, 0.86, 0.9, 0.95, 0.5, false, 0.05); }
-        for (let n = 0; n < 2; n++) { const p = P(t, i, (Math.random() - 0.5) * 2 * w, -t.h[i] + Math.random() * 4); fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 6, 2 + Math.random() * 4, (Math.random() - 0.5) * 6, 2.2, 3, 11, 0.86, 0.9, 0.94, 0.22, false, 0.5); } }
       if (race) for (const sf of softFx) { const s = sf.s; for (const r of race.racers) { if (r.wrecked || Math.abs(t.deltaS(r.s, s.i * t.D)) > 4) continue; const key = r.id * 1000 + (r.lap || 0); if (sf.done.has(key)) continue; sf.done.add(key);
         const p = r.ship.pos, vv = r.ship.vel; if (p.dist(c) > 500) continue; for (let k = 0; k < 40; k++) fx.spawn(p.x, p.y, p.z, vv.x * 0.2 + (Math.random() - 0.5) * 34, vv.y * 0.2 + (Math.random() - 0.5) * 22, vv.z * 0.2 + (Math.random() - 0.5) * 34, 1.6, 1.2, 4, 0.85, 0.9, 0.95, 0.55, false, 0.5); } }
     } };

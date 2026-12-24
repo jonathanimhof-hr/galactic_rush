@@ -60,7 +60,7 @@ test('Skyreach Harbour is a town: more than a hundred and twenty houses along st
 
 // ------------------------------------------------------------------------------------------------ Dune Expanse
 test('Dune Expanse: the fifteenth course, offline in older versions, online among V23 games; a lap of 9.9 km, no more than 10', () => {
-  assert.equal(TRACK_DEFS.at(-1).id, 'dune'); assert.equal(SOLO_DEFS.at(-1).id, 'dune'); assert.equal(ddef.name, 'Dune Expanse'); assert.equal(ddef.offline, true); assert.ok(ddef.short && ddef.tagline.length > 40 && ddef.theme === 'dune');
+  assert.equal(TRACK_DEFS.at(-2).id, 'dune'); assert.equal(SOLO_DEFS.at(-2).id, 'dune'); /* V24 appends Atlantis after it */ assert.equal(ddef.name, 'Dune Expanse'); assert.equal(ddef.offline, true); assert.ok(ddef.short && ddef.tagline.length > 40 && ddef.theme === 'dune');
   assert.ok(createProfile(1).stats.byTrack.dune, 'the career keeps statistics for it');
   assert.ok(D.length > 9600 && D.length <= 10000, `lap length ${D.length.toFixed(0)} m`);
   for (const tag of ['start', 'dunes', 'jump1', 'jump2', 'rim', 'descent', 'canyon', 'temple', 'arches', 'climb', 'storm', 'jump3', 'worm', 'home']) assert.ok((D.tags.get(tag) || []).length > 20, `section ${tag}`);

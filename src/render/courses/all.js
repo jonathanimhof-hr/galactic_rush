@@ -15,6 +15,7 @@ import { buildAscension } from './ascension.js';
 import { buildFrontline } from './frontline.js';
 import { buildVashti } from './vashti.js';
 import { buildDune } from './dune.js';
+import { buildAtlantis } from './atlantis.js';
 registerCourse('trench', buildTrench);
 registerCourse('asteroids', buildBelt);
 registerCourse('city', buildCity);
@@ -30,3 +31,4 @@ registerCourse('lift', buildAscension); // V19
 registerCourse('front', buildFrontline); // V20
 registerCourse('vashti', buildVashti); // V22: Halo of Vashti's new route
 registerCourse('dune', buildDune); // V23: Dune Expanse
+registerCourse('atlantis', buildAtlantis); // V24: Atlantis

@@ -299,7 +299,7 @@ test('tracks, handling modes, ships, difficulty, championship and AI roster are 
   const v6 = JSON.parse(readFileSync(new URL('specs/v6-gameplay.json', import.meta.url)));
   const h = s => createHash('sha256').update(s).digest('hex').slice(0, 16);
   assert.deepEqual(TRACK_DEFS.slice(0, 4).map(d => d.id), Object.keys(v6.tracks), 'the four original courses come first, in their order');
-  assert.deepEqual(TRACK_DEFS.slice(4).map(d => d.id), ['pelagos', 'ignara', 'canopy', 'nexus', 'eden', 'cryost', 'skyreach', 'ascension', 'frontline', 'vashti'], 'V9 added Pelagos and Ignara, V10 Verdant Canopy and Orbital Nexus, V16 Eden Prime, V17 Cryost, V18 Skyreach, V19 Ascension, V20 Frontline, V22 Halo of Vashti\'s new route');
+  assert.deepEqual(TRACK_DEFS.slice(4).map(d => d.id), ['pelagos', 'ignara', 'canopy', 'nexus', 'eden', 'cryost', 'skyreach', 'ascension', 'frontline', 'vashti', 'dune'], 'V9 added Pelagos and Ignara, V10 Verdant Canopy and Orbital Nexus, V16 Eden Prime, V17 Cryost, V18 Skyreach, V19 Ascension, V20 Frontline, V22 Halo of Vashti\'s new route, V23 Dune Expanse');
   for (const d of TRACK_DEFS.slice(0, 4)) { const t = getTrack(d.id), e = v6.tracks[d.id];
     assert.equal(t.N, e.N); assert.equal(+t.length.toFixed(6), e.length); assert.equal(h(t.pos.map(p => [p.x, p.y, p.z].map(v => v.toFixed(4)).join(',')).join(';')), e.pos, `${d.id} centreline`);
     assert.equal(h(t.w.join(',')), e.w); assert.equal(h(t.h.join(',')), e.h); assert.equal(t.cpS.join(','), e.cp); assert.equal(t.obstacles.length, e.obstacles); }

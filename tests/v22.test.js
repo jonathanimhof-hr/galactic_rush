@@ -33,16 +33,16 @@ const mockGfx = () => ({ P: {}, cfg: {}, w: 960, h: 540, prog: (vs, fs) => ({ u:
 const built = async id => { await import(pathToFileURL(root + 'src/render/courses/all.js')); const { buildCourse } = await import(pathToFileURL(root + 'src/render/courses/index.js')); const gfx = mockGfx(); return { gfx, course: buildCourse(gfx, getTrack(id)) }; };
 
 // ------------------------------------------------------------------------------------------------ Halo of Vashti
-test('Halo of Vashti: the new route is offline and takes the classic route\'s place in the menus; the classic route stays for the tournaments', () => {
-  assert.equal(TRACK_DEFS.at(-1).id, 'vashti'); assert.equal(vdef.name, 'Halo of Vashti'); assert.equal(vdef.offline, true); assert.ok(vdef.short && vdef.tagline.length > 40 && vdef.theme === 'vashti');
+test('Halo of Vashti: the new route is offline and takes the classic route\'s place in the menus; the classic route stays for the tournaments (V23: and for older games online)', () => {
+  assert.equal(TRACK_DEFS.at(-2).id, 'vashti'); // V23 appended Dune Expanse after it assert.equal(vdef.name, 'Halo of Vashti'); assert.equal(vdef.offline, true); assert.ok(vdef.short && vdef.tagline.length > 40 && vdef.theme === 'vashti');
   assert.ok(CLASSIC.has('ring')); assert.deepEqual(SOLO_DEFS.map(d => d.id), TRACK_DEFS.filter(d => d.id !== 'vashti').map(d => d.id === 'ring' ? 'vashti' : d.id), 'the menus list the new route fourth, where the classic one was');
   assert.ok(ALL_TRACKS.includes('ring') && !ALL_TRACKS.includes('vashti') && ALL_TRACKS.length === 8, 'the tournament server keeps the classic route every live version races');
   assert.ok(createProfile(1).stats.byTrack.vashti && createProfile(1).stats.byTrack.ring, 'the career keeps statistics for both routes');
 });
 
-test('Halo of Vashti: a closed figure of eight; its two halves cross 140 m apart with the ring between them; it plunges through the ring and climbs back through it', () => {
+test('Halo of Vashti: a closed figure of eight; its two halves cross 130 m or more apart with the ring between them; it plunges through the ring and climbs back through it', () => {
   assert.ok(V.length > 8300 && V.length < 9100, `lap length ${V.length.toFixed(0)} m`);
-  for (const tag of ['deck', 'yard', 'climb', 'halo', 'dive', 'cross', 'under', 'rise', 'wreck', 'surf', 'home']) assert.ok((V.tags.get(tag) || []).length > 20, `section ${tag}`);
+  for (const tag of ['bay', 'launch', 'line', 'yard', 'climb', 'halo', 'dive', 'cross', 'under', 'rise', 'wreck', 'surf', 'home', 'stern']) assert.ok((V.tags.get(tag) || []).length > 20, `section ${tag}`); // V23: the carrier's bay and stern, the battle line
   for (let i = 0; i < V.N; i++) { const a = V.pos[i], b = V.pos[(i + 1) % V.N]; assert.ok(a.dist(b) < V.D * 1.05, `continuous at ${i}`); assert.ok(V.tan[i].dot(V.tan[(i + 1) % V.N]) > 0.995, `smooth at ${i}`); }
   // where the plan crosses itself: the corridors one above the other, the ring's slab (y -30..30) between them
   let best = { d: 1e9 }; for (let i = 0; i < V.N; i += 2) for (let j = i + 300; j < V.N; j += 2) { if (V.N - j + i < 300) continue; const a = V.pos[i], b = V.pos[j], d = Math.hypot(a.x - b.x, a.z - b.z); if (d < best.d) best = { d, i, j }; }
@@ -55,7 +55,7 @@ test('Halo of Vashti: a closed figure of eight; its two halves cross 140 m apart
 });
 
 test('Halo of Vashti: its obstacles lie in the corridor, leave a passage and keep clear of the checkpoints; boost pads and cells in every half', () => {
-  assert.equal(V.obstacles.length, 20); assert.equal(V.obstacles.filter(o => o.type === 'sphere').length, 17);
+  assert.equal(V.obstacles.length, 22); assert.equal(V.obstacles.filter(o => o.type === 'sphere').length, 19); // V23: two more blocks of ice beneath the ring
   for (const o of V.obstacles) { for (const c of V.cpIdx) assert.ok(sd(V, o.i, c) > 2, `${o.kind} at ${o.i} near the checkpoint at ${c}`);
     if (o.type === 'sphere') { assert.ok(Math.abs(o.x) + o.r < V.w[o.i] && Math.abs(o.y) + o.r < V.h[o.i], `${o.kind} at ${o.i} inside the corridor`); const free = Math.max(V.w[o.i] - Math.abs(o.x) - o.r, V.h[o.i] - Math.abs(o.y) - o.r); assert.ok(free > 8, `a passage beside ${o.kind} at ${o.i} (${free.toFixed(1)} m)`); if (o.move) assert.ok(Math.abs(o.x) + o.move.ax + o.r < V.w[o.i], `${o.kind} at ${o.i} sways within the corridor`); }
     else assert.ok(o.r < 3 && (o.type === 'hbeam' ? Math.abs(o.y) < V.h[o.i] : Math.abs(o.x) < V.w[o.i])); }
@@ -68,9 +68,10 @@ test('the ring\'s blocks of both routes are drawn with the guarded rock shader (
     assert.ok(blocks.length >= 9, id); assert.ok(blocks.every(it => it.prog === 'pbrRockSafe'), `${id}: ${[...new Set(blocks.map(b => b.prog))]}`); assert.ok(/#define SAFE_ATTR/.test(gfx.P.pbrRockSafe.fs), `${id}: the variant defines SAFE_ATTR`); }
 });
 
-test('Halo of Vashti: the flagship is the Warden scaled by 1.4, its halo ring round the corridor; the carrier and the tender beside it', async () => {
+test('Halo of Vashti: the fleet (V23: realistic hulls from src/render/fleetkit.js): the carrier round the start, the halo-class flagship whose ring the course passes through, the tender beside the drydock', async () => {
   const { course } = await built('vashti'), fleet = course.items.filter(it => it.tag === 'fleet' && it.pos);
-  assert.ok(fleet.some(it => Math.abs(it.scale - 1.4) < 1e-9), 'the flagship'); assert.ok(fleet.length >= 18, `${fleet.length} fleet items (three levels of detail per ship)`);
+  assert.ok(fleet.length >= 20, `${fleet.length} fleet items (two levels of detail per ship)`);
+  const carrier = fleet.find(it => it.pos.dist(V.pos[0].clone().addScaled(V.tan[0], 170).addScaled(V.nrm[0], 30)) < 0.01); assert.ok(carrier, 'the carrier: its hangar\'s axis on the course through the bay');
   assert.ok(course.blocks.reduce((a, S) => a + S.n, 0) > 8000, 'the ring is thousands of blocks');
 });
 

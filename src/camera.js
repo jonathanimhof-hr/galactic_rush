@@ -59,7 +59,7 @@ export class CameraRig {
     }
     // field of view: speed and boost kick
     const frac = sp / opts.maxSpeed, base = +s.fov || 72;
-    const target = mode === 'cockpit' ? base + 4 : base + clamp(frac - 0.5, 0, 1) * 9 + (v.boost ? 7 : 0) - this.punch * 6;
+    const target = (mode === 'cockpit' ? base + 4 : base + clamp(frac - 0.5, 0, 1) * 9 + (v.boost ? 7 : 0) - this.punch * 6) + (opts.hyper > 1 ? Math.min(20, (opts.hyper - 1) * 6) : 0); // V28: wider in a hyper field
     this.fovS += (target - this.fovS) * (this.snap ? 1 : damp(v.boost ? 5 : 2.5, dt));
     cam.fov = this.fovS;
     this.applyShake(dt, s);

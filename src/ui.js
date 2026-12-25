@@ -1,7 +1,7 @@
 // Menus, banners and messages (DOM). The in-race HUD lives in hud.js.
 import { SHIPS, STAT_BARS, DIFFICULTY, DIFF_NOTE, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS } from './config.js';
 const ROUNDS = ['No', 'One', 'Two', 'Three', 'Four', 'Five', 'Six', 'Seven', 'Eight'][CHAMPIONSHIP.length] || String(CHAMPIONSHIP.length); // V9: the calendar has six rounds
-import { TRACK_DEFS, SOLO_DEFS } from './sim/tracks.js';
+import { TRACK_DEFS, SOLO_DEFS, SPECIAL_DEFS } from './sim/tracks.js';
 import { walletHTML, rewardHTML, ladderHTML, DIFF_LABEL } from './ui-garage.js';
 
 const $ = s => document.querySelector(s);
@@ -29,7 +29,7 @@ const SECTIONS = {
   race: { name: 'Race', lede: 'Against five rivals on sixteen courses, against your own ghost, or the last ship flying in the arena.' },
   online: { name: 'Online', lede: 'Against real pilots over the internet.' },
   pilot: { name: 'Pilot', lede: 'Your season pass, your ships, your record, your account and your settings.' },
-  special: { name: 'Special race', parent: 'race', lede: 'Races with their own rules.', soon: 'Special races arrive with a later update of the game. There is nothing to fly here yet.' },
+  special: { name: 'Special race', parent: 'race', lede: 'One course, raced once from the start to the finish: no laps, five rivals, your Season Points.' }, // V28: Paradox and Hyperdrive
   onlinebr: { name: 'Online Battle Royale', parent: 'online', lede: 'Six ships, one survivor, against real pilots.', soon: 'The Battle Royale against real pilots arrives with a later update of the game. Until then the Battle Royale against rivals flown by the game is under Race.' },
 };
 
@@ -92,7 +92,7 @@ export class UI {
       <p class="lede">Thread an orbital foundry trench, a drifting asteroid belt, a neon megacity and the ring plane of a gas giant at six hundred kilometres an hour.</p>
       ${touch ? '<p class="touchnote">Needs a keyboard or a gamepad to fly.</p>' : ''}
       <nav class="decks" aria-label="Main menu">
-        ${deck('race', '01', 'Race', 'Against five rivals on sixteen courses, or the last ship flying in the arena', [['Quick race'], ['Championship'], ['Time trial'], ['Battle Royale'], ['Special race', 1]], run ? `Championship in progress · round ${run.round + 1} of ${CHAMPIONSHIP.length}` : '')}
+        ${deck('race', '01', 'Race', 'Against five rivals on sixteen courses, or the last ship flying in the arena', [['Quick race'], ['Championship'], ['Time trial'], ['Battle Royale'], ['Special race']], run ? `Championship in progress · round ${run.round + 1} of ${CHAMPIONSHIP.length}` : '')}
         ${deck('online', '02', 'Online', 'Against real pilots over the internet', [['Online race'], ['Online Battle Royale', 1]])}
         ${deck('pilot', '03', 'Pilot', 'Your season, your ships, your record and your settings', [['Season pass'], ['Garage'], ['Career'], ...(A && A.state !== 'off' ? [['Account']] : []), ['Settings'], ['Controls']], P ? passLine(P) : '')}
       </nav>`;
@@ -106,7 +106,7 @@ export class UI {
         <button class="btn" data-act="mode" data-arg="champ">Championship<small>${run ? 'A run is in progress' : `${ROUNDS} rounds · Rookie → Legend`}</small></button>
         <button class="btn" data-act="mode" data-arg="trial">Time trial<small>Race your ghost for the course record</small></button>
         <button class="btn" data-act="br" data-arg="open">Battle Royale<small>Six ships, one survivor · the Neon Spire arena</small></button>
-        <button class="btn later" data-act="sec" data-arg="special">Special race${soon}</button></div>`;
+        <button class="btn" data-act="sec" data-arg="special">Special race<small>${SPECIAL_DEFS.map(d => d.name).join(' · ')} · start to finish, no laps</small></button></div>`;
       else if (sec === 'online') inner = `<div class="menu">
         <button class="btn primary" data-act="mp" data-arg="open">Online race<small>Tournament against real pilots · qualifier and final</small></button>
         <button class="btn later" data-act="sec" data-arg="onlinebr">Online Battle Royale${soon}</button></div>`;
@@ -117,12 +117,15 @@ export class UI {
         ${A && A.state !== 'off' ? `<button class="btn" data-act="acct" data-arg="open:title">Account<small>${as.line.replace(/</g, '&lt;')}</small></button>` : ''}
         <button class="btn" data-act="settings" data-arg="title">Settings<small>Graphics, sound, camera and assists</small></button>
         <button class="btn" data-act="controls" data-arg="title">Controls<small>Keyboard and gamepad</small></button></div>`;
+      else if (sec === 'special') inner = `<div class="menu">${SPECIAL_DEFS.map((d, k) => { const b = this.g.save.best[this.recKey ? this.recKey(d.id) : d.id];
+          return `<button class="btn${k ? '' : ' primary'}" data-act="special" data-arg="${d.id}">${esc(d.name)}<small>${esc(d.short.charAt(0) + d.short.slice(1).toLowerCase())} · ${(this.g.trackLen(d.id) / 1000).toFixed(1)} km${b ? ` · best ${fmt(b.lap)}` : ''}</small><small class="tag">${esc(d.tagline)}</small></button>`; }).join('')}</div>`; // V28: the special races
       else inner = `<div class="panel soonpanel"><b>Coming in a later update</b><span>${esc(S.soon)}</span></div>`;
       body = `<div class="brand">Galacticus</div>${crumb}<div class="sechead"><h2>${S.name}</h2><p class="lede">${esc(S.lede)}</p></div>${inner}
       <div class="row"><button class="btn sm" data-act="sec" data-arg="${S.parent || 'top'}">‹ ${up ? up.name : 'Main menu'}</button></div>`;
     }
     this.show(`<div class="col">${head}${body}${foot}</div>`, 'scrim', !keep, keep);
-    if (!keep) { const f = (from && this.root.querySelector(`[data-act="sec"][data-arg="${from}"]`)) || this.root.querySelector('.btn.primary, .deck, .btn'); if (f) f.focus({ preventScroll: true }); }
+    if (!keep) { const down = sec && SECTIONS[sec].parent === from && !SECTIONS[sec].soon; // V28: into a section with entries of its own (Special race): its first entry, not the way back
+      const f = (from && !down && this.root.querySelector(`[data-act="sec"][data-arg="${from}"]`)) || this.root.querySelector('.btn.primary, .deck, .btn'); if (f) f.focus({ preventScroll: true }); }
   }
 
   shipSelect(idx) {
@@ -140,17 +143,17 @@ export class UI {
   }
 
   trackSelect(o, save, maps) {
-    const champ = o.mode === 'champ', trial = o.mode === 'trial', picks = champ ? o.champTracks || [] : null, full = champ && picks.length === CHAMPIONSHIP_ROUNDS;
-    const list = SOLO_DEFS; // V10: a championship's six courses are picked from all of them; the order of the picks is the order of the rounds (V22: the new route of Halo of Vashti in place of the classic one)
+    const champ = o.mode === 'champ', trial = o.mode === 'trial', special = o.mode === 'special', picks = champ ? o.champTracks || [] : null, full = champ && picks.length === CHAMPIONSHIP_ROUNDS;
+    const list = special ? SPECIAL_DEFS : SOLO_DEFS; // V28: a special race chooses among the special courses // V10: a championship's six courses are picked from all of them; the order of the picks is the order of the rounds (V22: the new route of Halo of Vashti in place of the classic one)
     this.show(`<div class="col center" style="width:min(1000px,100%)">
-      <h3>${champ ? `Championship · pick ${ROUNDS.toLowerCase()} of the ${SOLO_DEFS.length} courses` : trial ? 'Time trial · choose a course' : 'Quick race · choose a course'}</h3>
+      <h3>${champ ? `Championship · pick ${ROUNDS.toLowerCase()} of the ${SOLO_DEFS.length} courses` : trial ? 'Time trial · choose a course' : special ? 'Special race · start to finish, no laps' : 'Quick race · choose a course'}</h3>
       <h2>${champ ? `${picks.length} of ${CHAMPIONSHIP_ROUNDS} rounds chosen` : 'Select course'}</h2>
       ${champ ? `<div class="row" style="gap:12px"><p class="lede small" style="margin:0">Pick a course to make it the next round; pick it again to take it out. You race them in the order you pick them.</p><button class="btn" data-act="champRandom">Random ${ROUNDS.toLowerCase()}</button><button class="btn" data-act="champClear"${picks.length ? '' : ' disabled'}>Clear</button></div>` : ''}
       <div class="cards">${list.map(d => { const b = save.best[this.recKey ? this.recKey(d.id) : d.id], k = champ ? picks.indexOf(d.id) : -1;
         return `<button class="card" data-act="${champ ? 'champPick' : 'track'}" data-arg="${d.id}" aria-pressed="${champ ? k >= 0 : o.track === d.id}"${champ && k < 0 && full ? ' data-full="1"' : ''}><canvas data-map="${d.id}" width="320" height="200"></canvas>
           <span class="chip">${champ ? (k >= 0 ? 'Round ' + (k + 1) : d.short) : d.short}</span><span class="t">${d.name}</span><span class="d">${d.tagline}</span>
           <span class="m"><span>LENGTH <b>${(this.g.trackLen(d.id) / 1000).toFixed(1)} KM</b></span><span>BEST <b>${b ? fmt(b.lap) : '--'}</b></span></span></button>`; }).join('')}</div>
-      <div class="row" style="gap:22px"><div class="row"><h3>Laps</h3>${seg('laps', [[1, '1'], [2, '2'], [3, '3'], [5, '5']], o.laps)}</div>
+      <div class="row" style="gap:22px">${special ? '' : `<div class="row"><h3>Laps</h3>${seg('laps', [[1, '1'], [2, '2'], [3, '3'], [5, '5']], o.laps)}</div>`}
         ${trial || champ ? '' : `<div class="row"><h3>Rivals</h3>${seg('diff', Object.entries(DIFFICULTY).map(([k, v]) => [k, v.label]), o.diff).replace('class="seg"', 'class="seg wrap"')}</div>`}</div>
       ${trial ? '' : `<p class="diffnote">${DIFF_NOTE[o.diff] || ''}</p>`}
       ${champ ? `<div class="panel"><h3>Championship difficulty · Rookie → Pro → Ace → Elite → Master → Legend</h3>${ladderHTML(this.g.progress.profile.championships, o.diff, o.laps)}</div>` : ''}
@@ -183,17 +186,17 @@ export class UI {
     const head = race.mode === 'trial' ? 'Run complete' : pl.place === 1 ? 'Victory' : `Finished P${pl.place}`;
     const rows = race.order.map(r => {
       const gap = r === win ? fmt(r.finishTime) : r.finished ? '+' + (r.finishTime - win.finishTime).toFixed(2) : 'DNF';
-      return `<tr class="${r.isPlayer ? 'me' : ''}"><td class="p">${r.place}</td><td>${esc(r.name)}</td><td>${r.ship.def.name}</td><td class="n">${gap}</td><td class="n">${fmt(r.bestLap)}</td>${extra.points ? `<td class="n"><b>+${extra.points[r.name] || 0}</b></td>` : ''}</tr>`;
+      return `<tr class="${r.isPlayer ? 'me' : ''}"><td class="p">${r.place}</td><td>${esc(r.name)}</td><td>${r.ship.def.name}</td><td class="n">${gap}</td>${race.track.sprint ? '' : `<td class="n">${fmt(r.bestLap)}</td>`}${extra.points ? `<td class="n"><b>+${extra.points[r.name] || 0}</b></td>` : ''}</tr>`;
     }).join('');
     const laps = race.mode === 'trial' ? `<div class="panel"><h3>Lap times</h3><div class="row num" style="margin-top:8px;gap:18px">${pl.lapTimes.map((t, k) => `<span>L${k + 1} <b style="color:${t === pl.bestLap ? 'var(--good)' : 'inherit'}">${fmt(t)}</b></span>`).join('')}</div></div>` : '';
     this.show(`<div class="col" style="width:min(640px,100%)">
-      <h3>${esc(race.track.name)} · ${race.laps} lap${race.laps > 1 ? 's' : ''}</h3>
+      <h3>${esc(race.track.name)} · ${race.track.sprint ? `special race, ${(race.track.sprint.dist / 1000).toFixed(1)} km` : `${race.laps} lap${race.laps > 1 ? 's' : ''}`}</h3>
       <h2>${head}</h2>
       ${extra.record ? `<div><span class="chip" style="color:var(--good);border-color:var(--good)">New course record ${fmt(extra.record)}</span></div>` : ''}
       ${laps}
       ${extra.reward ? rewardHTML(extra.reward, P.wallet()) : ''}
       ${extra.reward && extra.reward.ok && extra.reward.champ ? `<p class="lede small">Championship run so far: ${extra.reward.champ.round} of ${extra.reward.champ.rounds} rounds, ${(extra.reward.champ.runSP || 0).toLocaleString('en-US')} SP from races.</p>` : ''}
-      <div class="tablewrap panel"><table class="res"><tr><th>POS</th><th>PILOT</th><th>SHIP</th><th>TIME</th><th>BEST LAP</th>${extra.points ? '<th>PTS</th>' : ''}</tr>${rows}</table></div>
+      <div class="tablewrap panel"><table class="res"><tr><th>POS</th><th>PILOT</th><th>SHIP</th><th>TIME</th>${race.track.sprint ? '' : '<th>BEST LAP</th>'}${extra.points ? '<th>PTS</th>' : ''}</tr>${rows}</table></div>
       <div class="actbar"><div class="row">${extra.champ ? `<button class="btn primary" data-act="champHub">${extra.reward && extra.reward.completion && extra.reward.completion.ok ? 'Championship results' : 'Championship standings'}</button>`
         : '<button class="btn primary" data-act="restart">Race again</button><button class="btn" data-act="mode" data-arg="' + race.mode + '">Change course</button>'}
         <button class="btn" data-act="menu">Main menu</button></div></div>

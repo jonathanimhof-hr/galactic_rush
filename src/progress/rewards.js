@@ -1,6 +1,6 @@
 // GALACTIC RUSH V7 — reward calculation (pure functions, no state): single races, time trials, championship rounds and
 // completion. Results carry their own breakdown so the results screens can show exactly how a number was made.
-import { SINGLE_RACE, TIME_TRIAL, CHAMPIONSHIP_REWARDS as CR_, DIFF_ORDER, lapMult, TOKEN_SOURCES, MILESTONES } from './economy.js';
+import { SINGLE_RACE, SPECIAL_RACE, TIME_TRIAL, CHAMPIONSHIP_REWARDS as CR_, DIFF_ORDER, lapMult, TOKEN_SOURCES, MILESTONES } from './economy.js';
 import { CHAMPIONSHIP } from '../config.js';
 
 const pick = (arr, place) => arr[Math.min(arr.length - 1, Math.max(0, place - 1))];
@@ -11,6 +11,12 @@ export function singleRaceReward({ diff, laps, place }) {
   const d = SINGLE_RACE.difficulty[diff], l = lapMult(laps), p = pick(SINGLE_RACE.placement, place);
   if (!d || !l || !p) return null;
   return { credits: Math.round(SINGLE_RACE.base * d * l * p), parts: [['Base', SINGLE_RACE.base], [DLAB[diff], d], [`${laps} lap${laps > 1 ? 's' : ''}`, l], [`P${place}`, p]] };
+}
+// V28: a special race (its course's pay factor from tracks-v28.js)
+export function specialRaceReward({ diff, pay, place }) {
+  const d = SPECIAL_RACE.difficulty[diff], p = pick(SPECIAL_RACE.placement, place);
+  if (!d || !(pay > 0) || !p) return null;
+  return { credits: Math.round(SPECIAL_RACE.base * d * pay * p), parts: [['Base', SPECIAL_RACE.base], [DLAB[diff], d], ['Special race', pay], [`P${place}`, p]] };
 }
 export function trialReward({ laps }) {
   const l = lapMult(laps); if (!l) return null;

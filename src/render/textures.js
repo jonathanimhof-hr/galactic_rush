@@ -1,6 +1,7 @@
 // Procedural canvas textures: race-number liveries, holographic signs in an invented script, gate numerals,
 // cockpit instruments. Everything is drawn at load time; nothing is fetched.
 import { makeRng } from '../math.js';
+import { sprintPoints } from '../sim/special.js';
 
 const mk = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 const FONT = "'Arial Black', 'Helvetica Neue', Arial, sans-serif";
@@ -81,13 +82,16 @@ export function makeInstruments() {
 // Course map thumbnail (top-down)
 export function courseMap(track, w = 320, h = 200, color = '#e9eef7') {
   const c = mk(w, h), g = c.getContext('2d');
+  const pts = track.sprint ? sprintPoints(track) : track.pos; // V28: a special race's map shows its approach, race and run-out only
   let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-  for (const p of track.pos) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+  for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+  if (track.sprint) { const ex = Math.max(0, 400 - (maxX - minX)) / 2, ez = Math.max(0, 400 - (maxZ - minZ)) / 2; minX -= ex; maxX += ex; minZ -= ez; maxZ += ez; } // (a straight course is a line)
   const sc = Math.min((w - 30) / (maxX - minX), (h - 30) / (maxZ - minZ)), ox = (w - (maxX - minX) * sc) / 2, oz = (h - (maxZ - minZ) * sc) / 2;
   const P = p => [w - (ox + (p.x - minX) * sc), h - (oz + (p.z - minZ) * sc)];
   g.lineJoin = 'round'; g.lineCap = 'round';
-  g.strokeStyle = 'rgba(130,165,220,0.25)'; g.lineWidth = 8; g.beginPath(); track.pos.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.stroke();
+  g.strokeStyle = 'rgba(130,165,220,0.25)'; g.lineWidth = 8; g.beginPath(); pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); if (!track.sprint) g.closePath(); g.stroke();
   g.strokeStyle = color; g.lineWidth = 2.5; g.stroke();
   const [sx, sy] = P(track.pos[0]); g.fillStyle = '#ffb43f'; g.fillRect(sx - 5, sy - 5, 10, 10);
+  if (track.sprint) { const [fx, fy] = P(track.pos[track.sprint.F]); for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { g.fillStyle = (a + b) % 2 ? '#111' : '#fff'; g.fillRect(fx - 6 + a * 6, fy - 6 + b * 6, 6, 6); } } // the finish line, chequered
   return c;
 }

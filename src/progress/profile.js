@@ -1,7 +1,7 @@
 // GALACTIC RUSH V7 — the player profile: a versioned data model, its migrations, and validation that repairs or rejects
 // anything inconsistent. Loaded data is never trusted: every field is checked, clamped or reset before the game uses it.
 import { SHIPS, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, AI_ROSTER } from '../config.js';
-import { TRACK_DEFS } from '../sim/tracks.js';
+import { ALL_DEFS } from '../sim/tracks.js';
 import { DIFF_ORDER, MODES, MAX_BALANCE, MILESTONES, UPGRADES, UPGRADE_IDS } from './economy.js';
 import { ITEM, DEFAULT_ITEMS, SLOTS, SLOT_DEFAULT, defaultCustom } from './catalog.js';
 import { freshPass, sanitizePass, sanitizePassLog, rollPass } from './pass.js';
@@ -9,7 +9,7 @@ import { freshPass, sanitizePass, sanitizePassLog, rollPass } from './pass.js';
 export const PROFILE_VERSION = 2; // V12: six difficulty levels (v1: three). V26 adds fields (the season pass, Season Points, ships to win) that
 // V12-V25 games ignore and drop from their own copy, so it stays version 2: those games keep reading account careers
 export const LIMITS = { history: 30, runs: 30, seen: 400, tx: 60 };
-const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
+const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = ALL_DEFS.map(d => d.id); // V28: with the special races' courses
 export const CHAMP_NAMES = [...AI_ROSTER.map(a => a.name), 'YOU'];
 // V10: a run's calendar, the six courses the player picked in order; runs without one (saved by V9) keep the V9 calendar
 export function validCalendar(x) { return Array.isArray(x) && x.length === CHAMPIONSHIP_ROUNDS && x.every(id => TRACK_IDS.includes(id)) && new Set(x).size === x.length ? x.slice() : null; }

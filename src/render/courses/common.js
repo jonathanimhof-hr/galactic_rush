@@ -72,7 +72,7 @@ export function gates(gfx, t, o = {}) {
   const top = H0 + 4 + 4;
   { const p = P(t, i0, 0, top); g.mat(0.7, 0.42, 1, DET.struct).at(p.x, p.y, p.z, q0).bbox(2 * W0 + 16, 8, 6, 1, [0.24, 0.25, 0.27, 0]); }
   const cheq = document.createElement('canvas'); cheq.width = 256; cheq.height = 32; { const c = cheq.getContext('2d'); for (let x = 0; x < 32; x++) for (let y = 0; y < 4; y++) { c.fillStyle = (x + y) % 2 ? '#111' : '#eee'; c.fillRect(x * 8, y * 8, 8, 8); } }
-  const ctex = gfx.texture(cheq), btex = gfx.texture(textPanel('STARLANE GRAND PRIX', [1, 0.72, 0.25]));
+  const ctex = gfx.texture(cheq), btex = gfx.texture(textPanel(o.banner || 'STARLANE GRAND PRIX', [1, 0.72, 0.25])); // (V28: a course may name its own banner)
   for (const side of [1, -1]) {
     const q = q0.clone().multiply(QY(side > 0 ? 180 : 0)), p = P(t, i0, 0, top + 0.5).addScaled(t.tan[i0], 3.05 * -side);
     items.push({ mesh: quad, prog: 'unlit', blend: 'add', tex: btex, pos: p, quat: q, sx: Math.min(2 * W0, 70), sy: Math.min(2 * W0, 70) / 8, sz: 1, intensity: 1.6, color: [1, 1, 1, 1], visible: true, layer: 6, br: 40 });

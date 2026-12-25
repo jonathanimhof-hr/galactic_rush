@@ -8,7 +8,7 @@ export const CURRENCIES = {
   ST: { id: 'ST', name: 'Style Tokens', short: 'ST', desc: 'Earned through wins, course records, championships and milestones. Spent on cosmetics only.' },
 };
 export const DIFF_ORDER = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend']; // V12: Elite, Master and Legend after Ace
-export const MODES = ['quick', 'champ', 'trial'];
+export const MODES = ['quick', 'champ', 'trial', 'special']; // V28: special races (Paradox, Hyperdrive; tracks-v28.js)
 export const MAX_BALANCE = 999999999;
 export const MAX_REWARD = 100000; // a single reward line above this is treated as invalid data
 
@@ -33,6 +33,10 @@ export const SINGLE_RACE = {
   difficulty: { rookie: 1.0, pro: 1.3, ace: 1.6, elite: 1.9, master: 2.2, legend: 2.5 },
   placement: [1.25, 1.15, 1.08, 1.0, 0.95, 0.9], // P1..P6: a modest bonus at the front, a fair wage at the back
 };
+// V28: Special races pay as a single race, with the course's own factor (its def.pay) in place of the lap multiplier:
+// a special is raced once, start to finish, and its factor matches its length as the lap multipliers match theirs
+// (credits per minute about flat: Paradox ~75 s 0.65, Hyperdrive ~55 s 0.5; one lap of a circuit, ~1.2 min, 0.45).
+export const SPECIAL_RACE = { base: SINGLE_RACE.base, difficulty: SINGLE_RACE.difficulty, placement: SINGLE_RACE.placement };
 // Time trial: no rivals, so no difficulty or placement factor; a practice wage per run.
 export const TIME_TRIAL = { base: 60 };
 

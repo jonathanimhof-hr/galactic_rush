@@ -18,12 +18,12 @@ import { createProfile, RUN_ID } from '../../src/progress/profile.js';
 import { calendarOf } from '../../src/progress/profile.js';
 import { DIFF_ORDER, MODES } from '../../src/progress/economy.js';
 import { SHIPS } from '../../src/config.js';
-import { getTrack, TRACK_DEFS } from '../../src/sim/tracks.js';
+import { getTrack, ALL_DEFS } from '../../src/sim/tracks.js';
 import { checkCareer, cleanRecords, cleanSettings, checkGhost, parseRecordKey, recordKey, minLap, careerSummary, progressDigest, PILOT_NAME } from '../../src/account/rules.js';
 import { DbConflict } from './firestore.mjs';
 
-const SCHEMA = 1, SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
-const lengthOf = id => getTrack(id).length;
+const SCHEMA = 1, SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = ALL_DEFS.map(d => d.id); // V28: with the special races' courses
+const lengthOf = id => { const t = getTrack(id); return t.checkLength ?? t.length; }; // V28: a special race's own length (special.js)
 const OP_ID = /^[a-z0-9-]{8,40}$/, TICKET_ID = /^[a-z0-9]{4,12}-[a-z0-9]{4,12}-[a-z0-9]{1,8}$/;
 export const LIMITS = { ops: 40, ticketHours: 3, backups: 5 };
 const rand36 = n => Array.from(randomBytes(n), b => (b % 36).toString(36)).join('');

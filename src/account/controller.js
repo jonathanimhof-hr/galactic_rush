@@ -141,7 +141,7 @@ export class Account {
   // ---------- this device's career and the account's ----------
   guestCareer() { const P = new Progression(); return { profile: P.profile, records: loadGuestRecords() }; }
   async decide(r) {
-    const local = this.guestCareer(); local.records = cleanRecords(local.records, id => getTrack(id).length); // as the server would keep them
+    const local = this.guestCareer(); local.records = cleanRecords(local.records, id => getTrack(id).checkLength ?? getTrack(id).length); // as the server would keep them
     const mine = careerSummary(local.profile, local.records);
     if (!r.exists) {
       if (mine.empty) { const s = await this.api.start(); if (!s.ok) throw new ApiFail(s.code, s.message); this.link(s.view); return; }
@@ -164,7 +164,7 @@ export class Account {
   async importCareer(replace) {
     const local = this.guestCareer(), chk = checkCareer(local.profile);
     if (!chk.ok) { this.choice = { ...this.choice, invalid: chk.problems }; throw new ApiFail('career-invalid', 'This device\'s career cannot be added to an account: ' + chk.problems.join('; ') + '. You can start a new career on the account instead.'); }
-    const records = cleanRecords(local.records, id => getTrack(id).length), importId = lsGet(this.ls, this.pendingKey('import'), null) || rid();
+    const records = cleanRecords(local.records, id => getTrack(id).checkLength ?? getTrack(id).length), importId = lsGet(this.ls, this.pendingKey('import'), null) || rid();
     lsSet(this.ls, this.pendingKey('import'), importId);
     lsSet(this.ls, 'galactic-rush.v12.import-backup', { at: Date.now(), uid: this.uid, profile: local.profile, records: local.records }); // a copy of what was sent, kept on this device
     const r = await this.api.importCareer({ importId, profile: local.profile, records: local.records, settings: cleanSettings(this.g.settings), name: mpName(), replace, ...(replace ? { expectRev: this.choice.rev } : {}) });

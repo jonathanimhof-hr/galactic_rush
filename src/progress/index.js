@@ -2,20 +2,20 @@
 // changes it. Every change is a transaction: validated, applied to a copy, checked, then committed and saved in one
 // step, or rejected with nothing changed. Committed state is frozen, so UI code can read it but never write to it.
 import { SHIPS, CHAMPIONSHIP } from '../config.js';
-import { TRACK_DEFS } from '../sim/tracks.js';
+import { ALL_DEFS, SPECIAL_DEFS } from '../sim/tracks.js';
 import { Championship } from '../sim/championship.js';
 import { CURRENCIES, DIFF_ORDER, MODES, MAX_BALANCE, MAX_REWARD, UPGRADES, UPGRADE_IDS } from './economy.js';
 import { ITEM, ITEMS, RARITIES, SLOTS, SLOT_DEFAULT, PREMIUM_LABEL, isPurchasable, isPremium, defaultCustom } from './catalog.js';
 import { createProfile, sanitizeCustom, derivedChampUnlocks, conditionMet, LIMITS, RUN_ID, EVENT_ID, CHAMP_NAMES, validCalendar, calendarOf, migrate, sanitize } from './profile.js';
 import { ProfileStore, browserStorage, MemoryStorage } from './store.js';
-import { singleRaceReward, trialReward, champRaceReward, champCompletionReward, nextDifficulty, tokenLines, milestonesReached } from './rewards.js';
+import { singleRaceReward, specialRaceReward, trialReward, champRaceReward, champCompletionReward, nextDifficulty, tokenLines, milestonesReached } from './rewards.js';
 import { effectiveDef, preview, CATEGORY } from './upgrades.js';
 import { resolveLivery } from './customize.js';
 import { passDef, CURRENT_PASS, tierAt, tierReward, boxContent, bonusEarned, finalTier, pointsFor, seasonNo, BOXES, LIMITS_PASS } from './pass.js';
 
 const clone = o => (typeof structuredClone === 'function' ? structuredClone(o) : JSON.parse(JSON.stringify(o)));
 const freeze = o => { if (o && typeof o === 'object' && !Object.isFrozen(o)) { Object.freeze(o); for (const k of Object.keys(o)) freeze(o[k]); } return o; };
-const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
+const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = ALL_DEFS.map(d => d.id); // V28: the special races' courses too
 const rand36 = n => Array.from({ length: n }, () => Math.floor(Math.random() * 36).toString(36)).join('');
 const RACE_ID = /^[a-z0-9]{4,12}-[a-z0-9]{4,12}-[a-z0-9]{1,8}$/;
 class TxError extends Error { constructor(code, message) { super(message); this.code = code; } }
@@ -183,7 +183,8 @@ export class Progression {
     if (!Number.isInteger(laps) || laps < 1 || laps > 9 || !Number.isInteger(field) || field < 1 || field > 6 || !Number.isInteger(place) || place < 1 || place > field) return { ok: false, code: 'bad-race', message: 'Race result out of range.' };
     if (mode !== 'trial' && !DIFF_ORDER.includes(c.diff)) return { ok: false, code: 'bad-race', message: 'Unknown difficulty.' };
     const diff = mode === 'trial' ? null : c.diff, econ = econOf(c.econ), pass = econ === 'pass';
-    const r = mode === 'quick' ? singleRaceReward({ diff, laps, place }) : mode === 'trial' ? trialReward({ laps }) : champRaceReward({ diff, laps, place });
+    const sdef = SPECIAL_DEFS.find(d => d.id === c.track); if ((mode === 'special') !== !!sdef) return { ok: false, code: 'bad-race', message: 'A special course is raced as a special race.' }; // V28
+    const r = mode === 'quick' ? singleRaceReward({ diff, laps, place }) : mode === 'trial' ? trialReward({ laps }) : mode === 'special' ? specialRaceReward({ diff, pay: sdef.pay, place }) : champRaceReward({ diff, laps, place });
     if (!r) return { ok: false, code: 'bad-race', message: 'No reward configuration for this race.' };
     const eventId = `race:${c.raceId}`;
     const res = this.transact('race', `${mode} ${c.track}`, (d, T) => {

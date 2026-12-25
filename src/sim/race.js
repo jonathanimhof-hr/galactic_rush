@@ -86,9 +86,10 @@ export class Race {
       else if (r.isPlayer && r.finished) c = NOCTRL;
       else c = playerCtrl || NOCTRL;
       if (r.isPlayer && r.finished && !r.ai) { r.ai = new AIPilot(r, this, 0.75, makeRng(99)); }
+      if (t.sprint && r.finished && !r.wrecked) c = { ...c, boost: false, brake: s.vel.len() > 45 }; // V28: past a sprint's finish line, slow down in the run-out
       r.ctrl = c;
       if (r.isPlayer && c.throttleDelta) s.throttle = clamp(s.throttle + c.throttleDelta * dt, 0, 1);
-      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */, grav: t.air ? t.air.g[r.ti] : undefined /* V21: and its gravity */ });
+      const ev = stepFlight(s, c, dt, { up: t.nrm[r.ti], tan: t.tan[r.ti], assist: r.isPlayer && !r.ai ? Math.max(this.opts.assist ?? 0.3, this.H ? this.H.assist : 0) : 0, sens: r.isPlayer ? this.opts.sens : 1 , air: t.air ? t.air.rho[r.ti] : undefined /* V19: Ascension's thin air (air.js) */, grav: t.air ? t.air.g[r.ti] : undefined /* V21: and its gravity */, hyper: t.hyper ? t.hyper[r.ti] : undefined /* V28: Hyperdrive's hyper field (special.js) */ });
       if (ev) this.emit(ev, r);
       if (this.H && r.isPlayer && !r.ai) this.guide(r, dt);
       if (t.cryo) cryoWind(t, this, r, dt); // V17: Cryost's wind drifts the ship before its collisions
@@ -231,7 +232,12 @@ export class Race {
   }
 
   // ----- progress: ordered checkpoints and laps
-  cpProg(g) { const M = this.track.cpS.length; return Math.floor(g / M) * this.track.length + this.track.cpS[g % M]; }
+  cpProg(g) { const M = this.track.cpS.length, S = this.track.sprint; if (S) return g < M ? this.track.cpS[g] : S.dist; // V28: a sprint's one lap ends at its finish line
+    return Math.floor(g / M) * this.track.length + this.track.cpS[g % M]; }
+  // V28: a sprint's racer back on the grid (the menu's background race on a special course: it never ends)
+  sprintRestart(r) { const t = this.track, s = r.ship, k = r.id, row = Math.floor(k / 2), col = k % 2 ? 1 : -1, gi = t.wrapIdx(-5 - row * 6);
+    t.pointAt(gi, col * Math.min(9, t.w[gi] * 0.4), 0, s.pos); s.prevPos.copy(s.pos); s.quat.fromBasis(tmp.copy(t.bin[gi]).scale(-1), t.nrm[gi], t.tan[gi]); s.prevQuat.copy(s.quat); s.vel.set(0, 0, 0); s.ang.set(0, 0, 0);
+    r.ti = gi; r.s = gi * t.D; r.prog = -(t.length - gi * t.D); r.cpNext = 0; r.lap = 0; r.lapStart = this.time; r.finished = false; r.splits = []; }
 
   updateProgress(r, dt) {
     if (r.finished) { r.prog += r.dsStep; return; }
@@ -240,6 +246,7 @@ export class Race {
     while (r.prog >= this.cpProg(r.cpNext)) {
       const g = r.cpNext++, target = this.cpProg(g);
       const tc = this.time - (r.dsStep > 0 ? dt * clamp((r.prog - target) / r.dsStep, 0, 1) : 0);
+      if (this.track.sprint && g === M && this.laps > 1) { this.sprintRestart(r); return; } // V28: (the background race: round again)
       if (g % M === 0) {
         if (g > 0) {
           const lt = tc - r.lapStart; r.lapTimes.push(lt);

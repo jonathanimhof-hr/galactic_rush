@@ -74,6 +74,7 @@ export function stepFlight(s, c, dt, env) {
   if (s.stun > 0) target *= 0.5;
   if (s.hull < P.hull * 0.25) target *= 0.93;
   if (env.grav !== undefined) target *= Math.sqrt(Math.max(0.3, 1 - env.grav * F.y / acc)); // V21: gravity's pull along the path against the engine (Ascension only: air.js)
+  if (env.hyper > 1) { target *= env.hyper; acc = Math.max(acc * env.hyper, (target - nvf) * 1.7); } // V28: Hyperdrive's hyper field: far past top speed, and the catapult that gets there (special.js; no other course has one)
   if (c.brake) nvf = Math.max(-25, nvf - P.brakeDecel * dt);
   else if (nvf < target) nvf = Math.min(target, nvf + acc * dt);
   else nvf = Math.max(target, nvf - P.drag * dt * (1 + (nvf - target) / 30));

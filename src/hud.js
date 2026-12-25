@@ -1,6 +1,7 @@
 // In-race HUD: animated readouts, standings, world-space rival markers, ion lock reticle,
 // incoming-bolt warning, damage-direction arcs and the minimap.
 import { fmt } from './ui.js';
+import { sprintPoints } from './sim/special.js';
 import { Vec3 } from './math.js';
 
 const $ = id => document.getElementById(id);
@@ -26,7 +27,8 @@ export class HUD {
     this.set('hPos', 'text', String(r.place)); this.set('hPosOf', 'text', '/' + n);
     if (this.lastPlace && r.place !== this.lastPlace) { const el = $('hPos'); el.classList.remove('up', 'down'); void el.offsetWidth; el.classList.add(r.place < this.lastPlace ? 'up' : 'down'); }
     this.lastPlace = r.place;
-    this.set('hLap', 'text', `${Math.max(1, Math.min(race.laps, r.lap))}/${race.laps}`);
+    const S = race.track.sprint; // V28: a special race shows the distance to its finish line instead of the lap
+    this.set('hLapL', 'text', S ? 'TO GO' : 'LAP'); this.set('hCurL', 'text', S ? 'TIME' : 'LAP'); this.set('hLap', 'text', S ? `${(Math.max(0, S.dist - Math.max(0, r.prog)) / 1000).toFixed(1)} KM` : `${Math.max(1, Math.min(race.laps, r.lap))}/${race.laps}`);
     this.set('hTime', 'text', race.time > 0 ? fmt(race.time) : '0:00.00');
     this.set('hCur', 'text', r.lap > 0 && !r.finished ? fmt(race.time - r.lapStart) : '--:--.--');
     this.set('hBest', 'text', fmt(r.bestLap));
@@ -73,8 +75,10 @@ export class HUD {
   damage(angle) { let k = Math.round(((angle * 180 / Math.PI) % 360 + 360) % 360 / 45) % 8; this.dmgEls[k].style.transition = 'none'; this.dmgEls[k].style.opacity = 1; void this.dmgEls[k].offsetWidth; this.dmgEls[k].style.transition = ''; this.dmgT[k] = 0.7; }
 
   setupMinimap(track) {
+    const pts = track.sprint ? sprintPoints(track) : track.pos; // V28: a special race's approach, race and run-out
     let minX = 1e9, maxX = -1e9, minZ = 1e9, maxZ = -1e9;
-    for (const p of track.pos) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+    for (const p of pts) { minX = Math.min(minX, p.x); maxX = Math.max(maxX, p.x); minZ = Math.min(minZ, p.z); maxZ = Math.max(maxZ, p.z); }
+    if (track.sprint) { const e = Math.max(0, 600 - Math.min(maxX - minX, maxZ - minZ)) / 2; if (maxX - minX < maxZ - minZ) { minX -= e; maxX += e; } else { minZ -= e; maxZ += e; } }
     const W = 240, pad = 22, sc = (W - 2 * pad) / Math.max(maxX - minX, maxZ - minZ);
     const ox = pad + ((W - 2 * pad) - (maxX - minX) * sc) / 2 - minX * sc, oz = pad + ((W - 2 * pad) - (maxZ - minZ) * sc) / 2 - minZ * sc;
     const P = p => [W - (p.x * sc + ox), W - (p.z * sc + oz)]; this.mmP = P;
@@ -82,9 +86,10 @@ export class HUD {
     g.fillStyle = 'rgba(7,11,19,0.62)'; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.fill();
     g.strokeStyle = 'rgba(160,210,255,0.35)'; g.lineWidth = 1; g.beginPath(); g.arc(W / 2, W / 2, W / 2 - 2, 0, 7); g.stroke();
     g.lineJoin = 'round'; g.lineWidth = 8; g.strokeStyle = 'rgba(160,210,255,0.16)'; g.beginPath();
-    track.pos.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); g.closePath(); g.stroke();
+    pts.forEach((p, i) => { const [x, y] = P(p); i ? g.lineTo(x, y) : g.moveTo(x, y); }); if (!track.sprint) g.closePath(); g.stroke();
     g.lineWidth = 1.6; g.strokeStyle = 'rgba(232,241,250,0.8)'; g.stroke();
     track.cpIdx.forEach((i, k) => { const [x, y] = P(track.pos[i]); g.fillStyle = k ? 'rgba(111,216,255,0.8)' : '#fff'; g.fillRect(x - (k ? 2 : 4), y - (k ? 2 : 4), k ? 4 : 8, k ? 4 : 8); });
+    if (track.sprint) { const [x, y] = P(track.pos[track.sprint.F]); for (let a = 0; a < 2; a++) for (let b = 0; b < 2; b++) { g.fillStyle = (a + b) % 2 ? '#111' : '#fff'; g.fillRect(x - 5 + a * 5, y - 5 + b * 5, 5, 5); } } // the finish line
     this.mmBase = c;
   }
   drawMinimap(race, ghostPos) {

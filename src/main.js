@@ -4,7 +4,7 @@
 import { installSaveKeys } from './savekeys.js';
 import { Vec3, Quat, clamp, wrapDelta, makeRng } from './math.js';
 import { SHIPS, AI_ROSTER, DIFFICULTY, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, SIM_DT, shipById } from './config.js';
-import { getTrack, TRACK_DEFS, SOLO_DEFS, courseLabel } from './sim/tracks.js';
+import { getTrack, TRACK_DEFS, SOLO_DEFS, SPECIAL_DEFS, courseLabel } from './sim/tracks.js';
 import { Race } from './sim/race.js';
 import { Championship } from './sim/championship.js';
 import { GFX, PRESETS } from './render/gfx.js';
@@ -82,7 +82,7 @@ class Game {
     this.touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
     // loading with real progress
     const steps = [['Generating liveries and textures', () => { for (const a of AI_ROSTER) new ShipVisual(this.gfx, shipById(a.ship), liveryFor({ name: a.name, paint: a.paint, id: 0, ship: { def: shipById(a.ship) } })); for (const d of SHIPS) new ShipVisual(this.gfx, d, liveryFor({ isPlayer: true, ship: { def: d } })); }],
-      ...TRACK_DEFS.map(d => [`Building ${courseLabel(d)}`, () => this.prepCourse(d.id)]),
+      ...TRACK_DEFS.map(d => [`Building ${courseLabel(d)}`, () => this.prepCourse(d.id)]), ...SPECIAL_DEFS.map(d => [`Building ${d.name}`, () => this.prepCourse(d.id)]), // V28: and the special races
       ['Lighting the hangar', () => { this.hangar = buildHangar(this.gfx); this.gfx.buildEnv(this.hangar.env); }],
       ['Building ships', () => { for (const s of SHIPS) shipModel(this.gfx, s); for (const a of AI_ROSTER) shipModel(this.gfx, shipById(a.ship), a.paint); this.cockpit = this.makeCockpit(); }],
       ['Warming up shaders', () => this.warmup()]];
@@ -134,7 +134,7 @@ class Game {
       if (el) { el.className = 'rw-acct ' + (detail.ok ? 'good' : 'bad'); el.textContent = detail.ok ? 'Saved to your account.' : 'Not credited by the account server.'; }
     }
   }
-  trackLen(id) { return getTrack(id).length; }
+  trackLen(id) { const t = getTrack(id); return t.sprint ? t.sprint.dist : t.length; } // V28: a special race's length is its start to its finish
   prepCourse(id) {
     const track = getTrack(id), course = buildCourse(this.gfx, track); this.gfx.buildEnv(course.env);
     this.courses.set(id, course); this.maps.set(id, courseMap(track));
@@ -215,9 +215,10 @@ class Game {
     if (o.mode === 'champ') { o.diff = this.champ.diff; o.laps = this.champ.laps; o.ship = Math.max(0, SHIPS.findIndex(s => s.id === this.champ.ship)); }
     this.raceId = this.progress.newRaceId(); // every started race is a new reward event, even on the same course and settings
     const id = o.mode === 'champ' ? this.champ.tracks[this.champ.round] : o.track, track = getTrack(id);
-    const race = new Race({ track, laps: o.laps, racers: this.makeRacers(o.mode), mode: o.mode, seed: (Math.random() * 1e6) | 0, handling: this.settings.handling, assist: +this.settings.assist, sens: +this.settings.sens, autopilot: this.autotest });
+    const laps = o.mode === 'special' ? 1 : o.laps; // V28: a special race is raced once, start to finish
+    const race = new Race({ track, laps, racers: this.makeRacers(o.mode), mode: o.mode, seed: (Math.random() * 1e6) | 0, handling: this.settings.handling, assist: +this.settings.assist, sens: +this.settings.sens, autopilot: this.autotest });
     // V12: a signed-in player's race is paid by the account server against a ticket asked for now
-    if (this.progress.cloud && !this.benchMode) this.account.raceStarting(this.raceId, { mode: o.mode, track: id, diff: o.mode === 'trial' ? null : o.diff, laps: o.laps, ship: SHIPS[o.ship].id, field: race.racers.length, runId: this.champ ? this.champ.runId : undefined, handling: this.settings.handling === 'classic' ? 'classic' : 'relaxed', econ: 'pass' }); // V26: paid in Season Points
+    if (this.progress.cloud && !this.benchMode) this.account.raceStarting(this.raceId, { mode: o.mode, track: id, diff: o.mode === 'trial' ? null : o.diff, laps, ship: SHIPS[o.ship].id, field: race.racers.length, runId: this.champ ? this.champ.runId : undefined, handling: this.settings.handling === 'classic' ? 'classic' : 'relaxed', econ: 'pass' }); // V26: paid in Season Points
     this.courseScene(id, race, false);
     this.ghost = o.mode === 'trial' ? this.save.ghosts[this.recKey(id)] || null : null; this.rec = []; this.recT = 0; this.ghostTi = 0; this.bestSplits = []; this.curSplits = [];
     if (this.ghost) this.scene.view.setGhostShip(shipById(this.ghost.ship));
@@ -225,7 +226,7 @@ class Game {
     this.result = null; this.slowmo = 0; this.hud.setupMinimap(track); this.ui.clearMessages();
     this.camMode = this.settings.cam; this.input.capture = true; this.audio.music('race');
     if (this.autotest || params.has('nointro')) this.endIntro();
-    else { this.state = 'intro'; this.introT = 0; this.hud.show(false); this.ui.preRace(track.name, o.mode === 'champ' ? `Championship · round ${this.champ.round + 1} of ${this.champ.tracks.length}` : o.mode === 'trial' ? 'Time trial' : 'Quick race'); }
+    else { this.state = 'intro'; this.introT = 0; this.hud.show(false); this.ui.preRace(track.name, o.mode === 'champ' ? `Championship · round ${this.champ.round + 1} of ${this.champ.tracks.length}` : o.mode === 'trial' ? 'Time trial' : o.mode === 'special' ? 'Special race' : 'Quick race'); }
   }
   endIntro() { this.state = 'race'; this.ui.hide(); this.hud.show(true); this.rig.snap = this.autotest; }
   toMenu() { if (this.br) this.br.leaveRound(); this.champ = null; this.champDone = null; this.state = 'title'; this.input.capture = false; this.ui.clearMessages(); this.startAttract(); this.ui.title(this.touch); }
@@ -234,7 +235,7 @@ class Game {
   action(act, arg) {
     const o = this.opts;
     switch (act) {
-      case 'mode': o.mode = arg; this.champ = null; this.champDone = null;
+      case 'mode': o.mode = arg; this.champ = null; this.champDone = null; if (!SOLO_DEFS.some(d => d.id === o.track)) o.track = SOLO_DEFS[0].id; // (V28: not a special course)
         if (arg === 'champ' && this.progress.activeRun()) { this.resumeChamp(); break; } // a saved run continues instead of a new one
         if (arg === 'champ' && !this.progress.champUnlocked(o.diff)) o.diff = this.topDiff();
         this.toShipSelect(); break;
@@ -249,6 +250,7 @@ class Game {
       case 'career': this.state = 'career'; this.ui.show(careerHTML(this.progress.career()), 'full'); break;
       case 'pass': this.passAct(arg); break; // V26: the season pass screen
       case 'sec': this.ui.secFrom = this.ui.section; this.ui.openSection(arg === 'top' ? null : arg, this.touch); break; // V27: the start screen's sections
+      case 'special': if (!SPECIAL_DEFS.some(d => d.id === arg)) break; o.mode = 'special'; o.track = arg; this.champ = null; this.champDone = null; this.toShipSelect(); break; // V28: a special race: its course, then the ship
       case 'champContinue': this.resumeChamp(); break;
       case 'champAbandon': if (arg === 'confirm') { const run = this.progress.activeRun(); if (run) this.progress.abandonRun(run.runId); this.toMenu(); } else this.showChampHub(true); break;
       case 'track': o.track = arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(arg, true); break;
@@ -399,7 +401,7 @@ class Game {
     if (sc.attract) this.rig.broadcast(raw, race, sc.track, r => sc.view.visOf(r), sc.course.camera);
     else if (this.state === 'intro') { this.introT += raw; const pv = sc.view.visOf(me), ci = sc.course.camera && sc.course.camera.intro, D = ci ? ci.dur : 5; this.rig.flyover(Math.min(1, this.introT / D), sc.track, me, pv, ci); if (this.introT >= D) this.endIntro(); } // V27: a course's own reveal (the cruiser's, 7 s)
     else if (me) { const v = sc.view.visOf(me), mode = me.finished ? 'orbit' : this.camMode;
-      this.rig.follow(raw, v, mode, { settings: this.settings, lookBack, track: sc.track, ti: me.ti, maxSpeed: me.ship.def.maxSpeed }); }
+      this.rig.follow(raw, v, mode, { settings: this.settings, lookBack, track: sc.track, ti: me.ti, maxSpeed: me.ship.def.maxSpeed, hyper: sc.track.hyper ? sc.track.hyper[me.ti] : 1 }); } // V28: Hyperdrive widens the view in its hyper field
     // post: speed blur and aberration scale with speed (off in reduced motion)
     const pm = this.gfx.post, fr = me && !sc.attract ? me.ship.vel.len() / me.ship.def.maxSpeed : 0.6, boost = me && (me.ship.boosting || me.ship.padTimer > 0);
     pm.radial = this.reduced || this.settings.motionBlur !== 'on' ? 0 : clamp((fr - 0.75) * 1.0, 0, 0.45) + (boost ? 0.25 : 0);

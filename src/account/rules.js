@@ -4,13 +4,13 @@
 // a device's career and an account's career differ. Nothing here trusts its input: the server runs every check
 // again on everything it is sent.
 import { SHIPS } from '../config.js';
-import { TRACK_DEFS } from '../sim/tracks.js';
+import { ALL_DEFS } from '../sim/tracks.js';
 import { MODES, UPGRADES, UPGRADE_IDS } from '../progress/economy.js';
 import { ITEM } from '../progress/catalog.js';
 import { migrate, sanitize, PROFILE_VERSION } from '../progress/profile.js';
 import { shipClaimed } from '../progress/pass.js';
 
-const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
+const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = ALL_DEFS.map(d => d.id); // V28: with the special races' courses
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 export const COURSES_V12 = new Set(['pelagos', 'nexus']); // V12 changed their layout: their records are kept apart
 

@@ -14,6 +14,8 @@ import { V22_TRACKS } from './tracks-v22.js';
 import { V23_TRACKS } from './tracks-v23.js';
 import { V24_TRACKS } from './tracks-v24.js';
 import { V25_TRACKS } from './tracks-v25.js';
+import { V28_SPECIALS } from './tracks-v28.js';
+import { sprintSetup } from './special.js';
 
 const TOP = 18; // trench rim height for Foundry Trench
 const tv = (x, z, floor, r, w) => ({ x, z, r, w, y: (TOP + floor) / 2, h: (TOP - floor) / 2 });
@@ -147,13 +149,19 @@ TRACK_DEFS.push(...V25_TRACKS); // V25: the Battlecruiser, a course inside a war
 export const CLASSIC = new Set(['ring']);
 export const courseLabel = d => CLASSIC.has(d.id) ? d.name + ' (classic)' : d.name; // where both routes can show up: the garage's statistics and history
 export const SOLO_DEFS = TRACK_DEFS.filter(d => d.id !== 'vashti').map(d => d.id === 'ring' ? TRACK_DEFS.find(e => e.id === 'vashti') : d); // the new route in the classic one's place
+// V28: the special races (Paradox, Hyperdrive): sprints from a start to a finish, raced under Race → Special race only.
+// They are not in TRACK_DEFS, so no list of courses that the menus, the championship, the time trials, the attract mode
+// or the online tournaments (server/maps.mjs) draw from contains them; ALL_DEFS is every course the game can build.
+export const SPECIAL_DEFS = V28_SPECIALS;
+export const ALL_DEFS = [...TRACK_DEFS, ...SPECIAL_DEFS];
 
 const cache = new Map();
 export function getTrack(id) {
   if (!cache.has(id)) {
-    const def = TRACK_DEFS.find(d => d.id === id);
+    const def = TRACK_DEFS.find(d => d.id === id) || SPECIAL_DEFS.find(d => d.id === id);
     if (!def) throw new Error('unknown track ' + id);
     const t = def.build === 'path10' ? buildPathTrack10(def) : def.path ? buildPathTrack(def) : new Track(def); // V10: the two V10 courses use their own path builder
+    if (def.sprint) sprintSetup(t, def); // V28: a special race's finish, run-out and hidden way back (special.js)
     def.populate(t, makeRng(def.seed));
     t.updateObstacles(0);
     cache.set(id, t);

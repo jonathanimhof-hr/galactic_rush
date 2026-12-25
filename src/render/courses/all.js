@@ -17,6 +17,8 @@ import { buildVashti } from './vashti.js';
 import { buildDune } from './dune.js';
 import { buildAtlantis } from './atlantis.js';
 import { buildCruiser } from './cruiser.js';
+import { buildHyperdrive } from './hyperdrive.js';
+import { buildParadox } from './paradox.js';
 registerCourse('trench', buildTrench);
 registerCourse('asteroids', buildBelt);
 registerCourse('city', buildCity);
@@ -34,3 +36,5 @@ registerCourse('vashti', buildVashti); // V22: Halo of Vashti's new route
 registerCourse('dune', buildDune); // V23: Dune Expanse
 registerCourse('atlantis', buildAtlantis); // V24: Atlantis
 registerCourse('cruiser', buildCruiser); // V25: the Battlecruiser
+registerCourse('hyper', buildHyperdrive); // V28: the special race Hyperdrive
+registerCourse('paradox', buildParadox); // V28: the special race Paradox

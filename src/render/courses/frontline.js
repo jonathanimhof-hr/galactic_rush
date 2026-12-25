@@ -120,6 +120,27 @@ export function buildFrontline(gfx, t) {
   W.nearBox = [G0x, G0z, G0x + GX * GS, G0z + GZ * GS];
   const H = new Float32Array((GX + 1) * (GZ + 1)), LU = new Float32Array(H.length), BU = new Float32Array(H.length);
   for (let b = 0; b <= GZ; b++) for (let a = 0; a <= GX; a++) { const [y, lu, bu] = ground(G0x + a * GS, G0z + b * GS), k = b * (GX + 1) + a; H[k] = y; LU[k] = lu; BU[k] = bu; }
+  // V28: the ground never above the corridor's floor inside it. ground() holds it down at the grid's vertices, but a
+  // cell across the wall interpolates between a vertex held down inside and one up the slope outside, and up to V27 it
+  // stood up to 3 m over the floor near the walls (a ship skimming the floor there sank into it). The floor is sampled
+  // every 2 m; where the drawn ground (the grid's triangles) is less than 0.25 m under it, the corners of that triangle
+  // that stand higher are lowered together, just as far as needed; nothing else of the ground changes.
+  // (tests/v28-frontline-ground-audit.mjs)
+  const lowered = new Uint8Array(H.length), floorPts = [];
+  for (let i = 0; i < N; i++) { const w = t.w[i], h = t.h[i], T = t.tan[i], nl = Math.max(1, Math.ceil(w));
+    for (let l = 0; l <= nl; l++) for (const al of [-0.5, 0, 0.5]) { const p = t.pointAt(i, -w + 2 * w * l / nl, -h); floorPts.push(p.x + T.x * al * t.D, p.y + T.y * al * t.D, p.z + T.z * al * t.D); } }
+  for (let pass = 0; pass < 6; pass++) { let n = 0;
+    for (let q = 0; q < floorPts.length; q += 3) { const x = floorPts[q], cap = floorPts[q + 1] - 0.25, z = floorPts[q + 2], fa = (x - G0x) / GS, fb = (z - G0z) / GS, a = Math.floor(fa), b = Math.floor(fb);
+      if (a < 0 || b < 0 || a >= GX || b >= GZ) continue; const u = fa - a, v = fb - b, k00 = b * (GX + 1) + a, k10 = k00 + 1, k01 = k00 + GX + 1, k11 = k01 + 1;
+      const tri = u + v <= 1 ? [[k00, 1 - u - v], [k10, u], [k01, v]] : [[k11, u + v - 1], [k10, 1 - v], [k01, 1 - u]];
+      let y = 0; for (const [k, wk] of tri) y += wk * H[k]; if (y <= cap) continue; n++;
+      // lower the corners above the cap by a common amount (none below the cap) until the triangle is under it here
+      for (let it = 0; it < 4 && y > cap + 1e-4; it++) { let ws = 0; for (const [k, wk] of tri) if (H[k] > cap + 1e-6) ws += wk; if (ws < 1e-9) break; const d = (y - cap) / ws;
+        y = 0; for (const [k, wk] of tri) { if (H[k] > cap + 1e-6) { H[k] = Math.max(cap, H[k] - d); lowered[k] = 1; } y += wk * H[k]; } } }
+    if (!n) break; }
+  // things standing on the ground beside the course (the laser fences' posts) stand on it where it was lowered
+  { const groundA = W.ground; W.ground = (x, z) => { const y = groundA(x, z), a = Math.floor((x - G0x) / GS), b = Math.floor((z - G0z) / GS); if (a < 0 || b < 0 || a >= GX || b >= GZ) return y; const k = b * (GX + 1) + a;
+      return lowered[k] || lowered[k + 1] || lowered[k + GX + 1] || lowered[k + GX + 2] ? Math.min(y, W.gridH(x, z)) : y; }; }
   W.gridH = (x, z) => { const fa = (x - G0x) / GS, fb = (z - G0z) / GS, a = clamp(Math.floor(fa), 0, GX - 1), b = clamp(Math.floor(fb), 0, GZ - 1), u = clamp(fa - a, 0, 1), v = clamp(fb - b, 0, 1), k = b * (GX + 1) + a;
     return (H[k] * (1 - u) + H[k + 1] * u) * (1 - v) + (H[k + GX + 1] * (1 - u) + H[k + GX + 2] * u) * v; };
   const CH = 32;
@@ -141,7 +162,12 @@ export function buildFrontline(gfx, t) {
       const y = (inside ? y0 - 8 : y0) + 220 * smooth(0.55, 1, far) * (0.6 + 0.8 * fbm2(x / 3000, z / 3000, 17, 3)); void dEdge; // distant hills ring the plain
       hf.push(y); pos.push(x, y, z); col.push(...soilCol(x, z, y)); mat.push(0, 0, lu * 0.6, bu * 0.4); }
     for (let b = 0; b <= FN; b++) for (let a = 0; a <= FN; a++) { const k = b * (FN + 1) + a, hx = hf[b * (FN + 1) + Math.min(FN, a + 1)] - hf[b * (FN + 1) + Math.max(0, a - 1)], hz = hf[Math.min(FN, b + 1) * (FN + 1) + a] - hf[Math.max(0, b - 1) * (FN + 1) + a], nl = Math.hypot(hx, 2 * FS, hz); nor.push(-hx / nl, 2 * FS / nl, -hz / nl); void k; }
-    for (let b = 0; b < FN; b++) for (let a = 0; a < FN; a++) { const i0 = b * (FN + 1) + a; idx.push(i0, i0 + FN + 1, i0 + 1, i0 + 1, i0 + FN + 1, i0 + FN + 2); }
+    // V28: a cell of the far land is left out where the near ground covers it whole (as V25 did on Dune Expanse; up to V27
+    // it ran on under the near ground sunk only 8 m, and where the near ground is held down to the course's floor it
+    // stood up through the corridor: at the start, at Gun Ridge's foot and along the run home)
+    const inBox = (x, z) => x > bx0 + 1 && x < bx1 - 1 && z > bz0 + 1 && z < bz1 - 1;
+    for (let b = 0; b < FN; b++) for (let a = 0; a < FN; a++) { const x0 = F0x + a * FS, z0 = F0z + b * FS; if (inBox(x0, z0) && inBox(x0 + FS, z0) && inBox(x0, z0 + FS) && inBox(x0 + FS, z0 + FS)) continue;
+      const i0 = b * (FN + 1) + a; idx.push(i0, i0 + FN + 1, i0 + 1, i0 + 1, i0 + FN + 1, i0 + FN + 2); }
     items.push({ mesh: gfx.mesh({ pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), mat: new Float32Array(mat), idx: new Uint32Array(idx) }), prog: 'c20ground', visible: true, tag: 'far land' });
     W.farH = (x, z) => { const fa = (x - F0x) / FS, fb = (z - F0z) / FS, a = clamp(Math.floor(fa), 0, FN - 1), b = clamp(Math.floor(fb), 0, FN - 1); return hf[b * (FN + 1) + a]; }; }
   // the river's water, along its line through the near ground

@@ -201,7 +201,45 @@ function corsair(B) {
   return B.finish([-0.4, 0.0, 0.8, 0.3, 1.5]);
 }
 
-const BUILDERS = { kestrel, wisp, lancer, halberd, corsair };
+// V26 (Galacticus): SOLSTICE, the Season 1 pass ship. A flattened blade fuselage on an inverted-gull (W) wing, the two
+// outer engines hung at the crank of the W and a third in the tail, three abreast; a swept dorsal fin under a T-tail, and
+// gold Overdrive glow lines down the flanks. Light steel trim is its secondary paint region.
+const TRIM = tag([0.72, 0.74, 0.78, 0], REGION.secondary);
+function solstice(B) {
+  const P = B.P, A = B.A, d = Math.PI / 180;
+  B.paint().at(0, 0, 0).lathe([[0.3, -2.4], [0.46, -1.9], [0.52, -0.8], [0.48, 0.6], [0.36, 1.8], [0.2, 2.9], [0.06, 3.7], [0.01, 4.0]], 28, P, 1, 0.72);
+  B.canopy(0.22, 0.3, 2.1, 0.33, 0.92);
+  B.g.mat(0.1, 0.45, 1, DET.hull).at(0, -0.34, 0.4).bbox(0.62, 0.1, 2.6, 0.04, TRIM); // keel plate
+  B.nozzle(0, 0, -2.62, 0.34, 0.5, 10); // the tail engine
+  const cr = 16 * d, ox = 0.38 + 1.0 * Math.cos(cr), oy = -0.1 - 1.0 * Math.sin(cr); // the crank of the W
+  for (const s of [-1, 1]) {
+    // inner wing: anhedral, swept back; outer wing: dihedral, swept back harder; the engine pod hangs at the crank
+    B.paint().at(0.38 * s, -0.1, 0, QZ(-16 * s)).plate([[0, -1.35], [0, 0.7], [1.02 * s, -0.25], [1.02 * s, -1.45]], 0.12, P, 0.035);
+    B.paint().at(ox * s, oy, 0, QZ(24 * s)).plate([[0, -1.45], [0, -0.3], [1.3 * s, -1.4], [1.36 * s, -1.82], [1.12 * s, -1.9]], 0.1, P, 0.03);
+    B.paint().at(ox * s, oy + 0.012, 0, QZ(24 * s)).plate([[0.06 * s, -0.42], [1.26 * s, -1.42], [1.22 * s, -1.52], [0.06 * s, -0.56]], 0.11, A, 0.02);
+    B.flap([[0.25 * s, -1.42], [1.2 * s, -1.8], [1.16 * s, -2.02], [0.25 * s, -1.64]], 0.045, [ox * s, oy, 0], QZ(24 * s), [0.25 * s, -1.42], [1.2 * s, -1.8], 'roll', s, A);
+    B.paint().at(ox * s, oy, -0.75).lathe([[0.24, -1.2], [0.3, -0.85], [0.31, 0.45], [0.22, 1.05], [0.06, 1.42], [0.01, 1.5]], 18, P, 1, 0.92);
+    B.dark().at(ox * s, oy - 0.27, -0.6).bbox(0.16, 0.08, 1.3, 0.02, TRIM);
+    B.nozzle(ox * s, oy, -2.12, 0.27, 0.46, 9);
+    const tx = (ox + 1.36 * Math.cos(24 * d)) * s, ty = oy + 1.36 * Math.sin(24 * d);
+    B.light(tx, ty, -1.82, s > 0 ? RED : GRN, 'steady'); B.tips.push({ x: tx, y: ty, z: -1.86 });
+    // Overdrive glow lines along the flanks, and a trim strake ahead of the wing root
+    B.glow(3.2).at(0.47 * s, 0.05, -0.2).bbox(0.03, 0.05, 2.3, 0.01, B.Aglow);
+    B.paint().at(0.34 * s, -0.04, 1.55, QZ(-10 * s)).plate([[0, -0.6], [0, 0.9], [0.42 * s, -0.4], [0.42 * s, -0.6]], 0.06, TRIM, 0.02);
+  }
+  // swept dorsal fin under a T-tail (the tailplane carries the pitch flaps, the fin the rudder)
+  B.paint().at(0, 0.32, 0, QZ(90)).plate([[0, -2.6], [0, -0.95], [0.95, -1.82], [0.98, -2.48]], 0.1, P, 0.03);
+  B.paint().at(0, 0.33, 0, QZ(90)).plate([[0.08, -1.12], [0.9, -1.9], [0.9, -2.02], [0.08, -1.3]], 0.11, A, 0.02); // the fin's gold leading edge
+  B.flap([[0.08, -2.47], [0.9, -2.4], [0.92, -2.6], [0.08, -2.66]], 0.05, [0, 0.32, 0], QZ(90), [0.08, -2.47], [0.9, -2.4], 'yaw', 1, A);
+  B.paint().at(0, 1.27, 0).plate([[-1.05, -2.64], [-1.05, -2.36], [-0.14, -1.86], [0.14, -1.86], [1.05, -2.36], [1.05, -2.64]], 0.08, A, 0.025);
+  B.flap([[-1.0, -2.62], [1.0, -2.62], [1.0, -2.82], [-1.0, -2.82]], 0.045, [0, 1.27, 0], null, [-1.0, -2.62], [1.0, -2.62], 'pitch', 1, TRIM);
+  B.light(0, 1.36, -2.6, WHT, 'strobe');
+  B.greebleStrip(0, 0.42, -1.6, 4, 0.3, 0.15, 0.05);
+  B.metal().at(0, 0, 4.1).cyl(0.02, 0.008, 0.32, 6, STEEL);
+  return B.finish([-0.45, 0.0, 0.9, 0.24, 0.52]);
+}
+
+const BUILDERS = { kestrel, wisp, lancer, halberd, corsair, solstice };
 export function buildShip(def, paint, accent) { return BUILDERS[def.id](new Builder(def, paint || def.color, accent || def.accent)); }
 
 // Cockpit interior, in ship-local coordinates around the pilot's eye (origin)

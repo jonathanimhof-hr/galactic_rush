@@ -66,7 +66,7 @@ export class Garage {
   act(arg) {
     const [verb, ...rest] = String(arg).split(':'), val = rest.join(':'), id = this.shipId;
     switch (verb) {
-      case 'tab': this.setTab(val); break;
+      case 'tab': if (this.P.shipLock(id) && val !== 'ship') { this.say(this.P.shipLock(id), 'warn'); break; } this.setTab(val); break;
       case 'done': this.leave(() => { this.g.state = 'title'; this.g.startAttract(); this.g.ui.title(this.g.touch); }); return;
       case 'leave': { const next = this.leaving; if (val === 'stay') this.leaving = null;
         else if (val === 'apply') { if (this.applyDraft() && next) { this.leaving = null; this.close(); next(); return; } }
@@ -123,7 +123,9 @@ export class Garage {
     const P = this.P, id = this.shipId, ship = SHIPS[this.g.opts.ship], eff = P.effectiveDef(id), wallet = P.wallet();
     if (!this.draft) this.draft = this.saved;
     let body = '', bar = '';
-    if (this.tab === 'ship') body = tabShip({ ship, eff, custom: this.saved });
+    const lock = P.shipLock(id); // V26: a season pass ship still to win: shown, but not flown, upgraded or painted
+    if (lock && this.tab !== 'ship') this.tab = 'ship';
+    if (this.tab === 'ship') body = tabShip({ ship, eff, custom: this.saved, lock });
     else if (this.tab === 'upgrades') body = tabUpgrades({ ship, eff, rows: P.upgradeRows(id), armed: this.armed });
     else if (this.tab === 'paint') { const bySlot = s => P.catalog(id).filter(x => x.slot === s && x.class !== 'premium');
       body = tabPaint({ section: this.section, slot: this.slot, draft: this.draft, paints: bySlot('paint'), items: { pattern: bySlot('pattern'), finish: bySlot('finish'), exhaust: bySlot('exhaust'), trail: bySlot('trail') },
@@ -134,7 +136,7 @@ export class Garage {
     else { const list = P.catalog(id, { category: this.shopCat }); if (this.sel && !list.some(s => s.id === this.sel)) this.sel = null;
       body = tabShop({ cats: CATEGORIES, cat: this.shopCat, list, sel: this.sel, selItem: this.sel ? P.itemState(ITEM[this.sel], id) : null, wallet, armed: this.armed, ship }); }
     const dirty = this.dirty;
-    this.g.ui.show(garageHTML({ ship, idx: this.g.opts.ship, tab: this.tab, wallet, upgrades: P.upgrades(id), body, bar, notice: this.notice, dirty, leaving: !!this.leaving, canApply: dirty && this.lockedInDraft().length === 0, fly: this.fly }), 'scrim garage', !keep && !focusSel, keep);
+    this.g.ui.show(garageHTML({ ship, idx: this.g.opts.ship, tab: this.tab, wallet, upgrades: P.upgrades(id), body, bar, notice: this.notice, dirty, leaving: !!this.leaving, canApply: dirty && this.lockedInDraft().length === 0, fly: this.fly, lock }), 'scrim garage', !keep && !focusSel, keep);
     if (focusSel) { const f = document.querySelector('#ui ' + focusSel); if (f) f.focus({ preventScroll: true }); }
     this.bindDrag();
   }

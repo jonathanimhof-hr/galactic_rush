@@ -177,7 +177,7 @@ export function buildDune(gfx, t) {
       const k = (1 - gap / 4.5) * Math.min(1, sp / 140); let acc = (sprayT.get(r.id) || 0) + dt * 60 * k; const n = Math.floor(acc); sprayT.set(r.id, acc - n);
       const Nn = t.nrm[i], fl = s.pos.clone().addScaled(Nn, -(gap + rad)), vx = s.vel.x, vy = s.vel.y, vz = s.vel.z;
       for (let j = 0; j < Math.min(n, 6); j++) { const side = Math.random() < 0.5 ? -1 : 1, B = t.bin[i], q = 0.5 + Math.random();
-        fx.spawn(fl.x - vx * 0.03 + B.x * side * q * 2, fl.y + 0.3, fl.z - vz * 0.03 + B.z * side * q * 2, vx * 0.35 + B.x * side * (6 + 10 * Math.random()), 3 + 9 * Math.random() * k, vz * 0.35 + B.z * side * (6 + 10 * Math.random()), 0.9 + 0.7 * Math.random(), 1.2, 4 + 5 * k, 0.86, 0.66, 0.44, 0.45 * k, false, 0.6, 0, 14); void vy; }
+        fx.spawn(fl.x - vx * 0.03 + B.x * side * q * 2, fl.y + 0.3, fl.z - vz * 0.03 + B.z * side * q * 2, vx * 0.35 + B.x * side * (6 + 10 * Math.random()), 3 + 9 * Math.random() * k, vz * 0.35 + B.z * side * (6 + 10 * Math.random()), 0.9 + 0.7 * Math.random(), 1.2, 4 + 5 * k, 0.86, 0.66, 0.44, 0.45 * k, false, 0.6, 0, 13.5); void vy; }
       if (n && Math.random() < dt * 4 * k) fx.bbHaze.add(fl.x - vx * 0.12, fl.y + 2, fl.z - vz * 0.12, 6 + 8 * k, 0.82, 0.62, 0.42, 0.22 * k, Math.random() * 6, Math.random() * 9, Math.random() * 9, Math.random()); }
   }
   return { items, env, notice, W, sfx,

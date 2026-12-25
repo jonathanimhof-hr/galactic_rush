@@ -64,11 +64,11 @@ test('Dune Expanse: a slot 20 m wide, its floor falling all the way from the pla
 });
 test('Dune Expanse: a ship skimming the sand throws it up; one flying high does not', async () => {
   const { course } = await built('dune2'), i = D.tags.get('worm')[100], r = { id: 0, ti: i, ly: 0, wrecked: false, ship: { pos: D.pointAt(i, 0, -D.h[i] + 3.2), vel: new Vec3(0, 0, 120), def: { radius: 2.5 } } };
-  let n = 0; const fx = new Proxy({}, { get: (o, k) => k === 'spawn' ? () => { n++; } : k === 'bbHaze' || k === 'bbAdd' ? { add() {} } : () => {} });
+  let n = 0; const fx = new Proxy({}, { get: (o, k) => k === 'spawn' ? (...a) => { if (a[16] === 13.5) n++; } /* the spray's grains (they fall back: gravity 13.5) */ : k === 'bbHaze' || k === 'bbAdd' ? { add() {} } : () => {} });
   const race = { racers: [r], time: 1, state: 'racing', player: r }, cam = { pos: D.pointAt(i, 0, 0).add(new Vec3(0, 10, 0)) };
   r.ly = -D.h[i] + 3.2; for (let k = 0; k < 30; k++) course.update(1 / 60, k / 60, race, fx, cam); const low = n;
   n = 0; r.ly = 5; r.ship.pos = D.pointAt(i, 0, 5); for (let k = 0; k < 30; k++) course.update(1 / 60, 1 + k / 60, race, fx, cam); const high = n;
-  assert.ok(low > high + 20, `spray: ${low} particles skimming, ${high} high up`);
+  assert.ok(low > 20 && high === 0, `spray: ${low} grains skimming, ${high} high up`);
 });
 
 // ------------------------------------------------------------------------------------------------ Atlantis

@@ -16,7 +16,7 @@ with sync_playwright() as pw:
     b = pw.chromium.launch(args=ARGS); pg = b.new_page(viewport={'width': 960, 'height': 540}); pg.set_default_timeout(600000)
     pg.on('pageerror', lambda e: errs.append(str(e))); pg.on('console', lambda m: m.type == 'error' and 'fonts.g' not in (m.location.get('url') or '') and errs.append(m.text))
     pg.goto(page_file.as_uri()); pg.wait_for_function('() => window.__game && window.__game.ready && __game.state === "title"', timeout=600000)
-    check('Galactic Rush V24' in pg.title(), f'title: {pg.title()}')
+    check('Galactic Rush V25' in pg.title(), f'title: {pg.title()}')
     W = lambda c, t=600000: pg.wait_for_function(c, timeout=t)
     def tap(sel):
         pg.wait_for_selector(sel, state='attached', timeout=60000)

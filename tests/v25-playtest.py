@@ -123,13 +123,13 @@ with sync_playwright() as pw:
         elif sc == 'dune':
             page = ctx.new_page(); watch(page, 'dune'); page.set_default_timeout(900000)
             page.goto(BUILD + '?skipmenu=1&autotest=1&track=dune2&laps=2&quality=medium&nointro=1'); ready(page); page.evaluate(FRAMES, 3); page.evaluate('() => { __game.timeScale = 0; }')
-            ori = page.evaluate("""() => { const g = __game, r = g.scene.race, t = r.track, out = { names: [], under: 0 }, c = g.racefx.course, p = r.player;
+            ori = page.evaluate("""() => { const g = __game, r = g.scene.race, t = r.track, out = { names: [], under: 999 }, c = g.racefx.course, p = r.player;
               for (let n = 0; n < 120 * 200; n++) { if (p.lap > 1 && p.ti > 100) break; r.step(1 / 120, null); g.racefx.events(r, true); if (c.notice) { const m = c.notice(p, r); if (m) out.names.push(m.text); }
                 for (const q of r.racers) { if (q.wrecked) continue; const i = q.ti, f = t.pos[i], nn = t.nrm[i], s = q.ship.pos, y = (s.x - f.x) * nn.x + (s.y - f.y) * nn.y + (s.z - f.z) * nn.z + t.h[i]; out.under = Math.min(out.under, y); } }
               return out; }""")
             print('notices', ori['names'], flush=True)
             check(all(n in ori['names'] for n in ['Into the Slot', 'Dry Falls', 'The Temple of the First Ones', 'The Great Hall', 'The Sanctuary', 'The Gorge']), f"the new canyon is named on the first lap: {ori['names']}")
-            check(ori['under'] > 0, f"no ship ever below the floor of the course (the lowest a hull's centre flew over it: {ori['under']:.2f} m)")
+            check(ori['under'] > 1, f"no ship ever below the floor of the course: the lowest a ship's centre flew over the floor anywhere on the lap: {ori['under']:.2f} m")
             CAMS = {'wash': (730, 0, 4, 24, 2), 'slot': (800, 0, 2, 14, 8), 'slotup': (880, 0, 2, 8, 40), 'falls': (920, 0, 5, 25, -4), 'facade': (995, 0, 2, 14, 22), 'hall': (1040, 6, 3, 28, 4), 'gorge': (1200, 0, 6, 40, 4), 'dunes': (420, 0, 6, 40, 4)}
             for nm, (i, side, up, ahead, lookUp) in CAMS.items():
                 cam = page.evaluate(f"() => {{ const t = __game.scene.race.track, i = (({i} % t.N) + t.N) % t.N, a = t.pointAt(i, {side}, {up}), b = t.pointAt((i + {ahead}) % t.N, 0, {lookUp}), u = t.nrm[i]; return {{ pos: [a.x, a.y, a.z], at: [b.x, b.y, b.z], up: [u.x, u.y, u.z], fov: 68 }}; }}")

@@ -69,7 +69,7 @@ await writeFile(join(root, 'dist/galactic-rush-v24.html'), full); // V24: Atlant
 const art = page().replace(/<!doctype html>\s*<html[^>]*>\s*<head>\s*/i, '').replace(/<meta charset[^>]*>\s*<meta name="viewport"[^>]*>\s*/i, '')
   .replace(/<\/head>\s*<body>\s*/i, '').replace(/<\/body>\s*<\/html>\s*$/i, '')
   // the artifact gallery's search text, after the title
-  .replace('</title>', () => '</title>\n<meta name="claude:search" content="A 3D space racing game in the browser: pilot a starship over thirteen courses, tune it in the garage and race rival pilots, ghosts or the clock. A Battle Royale mode adds a last-ship-flying dogfight with an ion cannon in three arenas: a neon megacity, an orbital foundry station and a storm-tossed ocean world of offshore rigs and a floating city. Dark sci-fi look: a full-screen 3D view with a corner HUD. An arcade space racer and flight game.">');
+  .replace('</title>', () => '</title>\n<meta name="claude:search" content="A 3D space racing game in the browser: pilot a starship over fifteen courses, from a desert planet to a city under the sea, tune it in the garage and race rival pilots, ghosts or the clock. A Battle Royale mode adds a last-ship-flying dogfight with an ion cannon in three arenas: a neon megacity, an orbital foundry station and a storm-tossed ocean world of offshore rigs and a floating city. Dark sci-fi look: a full-screen 3D view with a corner HUD. An arcade space racer and flight game.">');
 await writeFile(join(root, 'dist/galactic-rush-v24-artifact.html'), art);
 // GitHub Pages site: the same page plus config.js, which the build writes from GR_MP_SERVER (the Pages workflow passes the
 // repository variable of that name) or, when that is empty, from the config.js in the repository root

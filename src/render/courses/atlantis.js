@@ -90,7 +90,7 @@ export function buildAtlantis(gfx, t) {
       pos.push(x, y, z); nor.push(-hx / nl, 2 * GS / nl, -hz / nl); col.push(SANDC[0] * tn, SANDC[1] * tn, SANDC[2] * tn, RK[k]); mat.push(0, 0.4 + 0.4 * RK[k], weed, PV[k]); cx += x; cy += y; cz += z; }
     for (let b = 0; b < nb; b++) for (let a = 0; a < na; a++) { const i0 = b * (na + 1) + a; idx.push(i0, i0 + na + 1, i0 + 1, i0 + 1, i0 + na + 1, i0 + na + 2); }
     const nv = (na + 1) * (nb + 1); cx /= nv; cy /= nv; cz /= nv; let r = 0; for (let k = 0; k < nv; k++) r = Math.max(r, Math.hypot(pos[3 * k] - cx, pos[3 * k + 1] - cy, pos[3 * k + 2] - cz));
-    items.push({ mesh: gfx.mesh({ pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), mat: new Float32Array(mat), idx: new Uint32Array(idx) }), prog: 'c24floor', visible: true, cast: true, bs: { x: cx, y: cy, z: cz, r }, maxDist: 1500, uniforms: U, tag: 'floor' });
+    items.push({ mesh: gfx.mesh({ pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), mat: new Float32Array(mat), idx: new Uint32Array(idx) }), prog: 'c24floor', visible: true, cast: true, bs: { x: cx, y: cy, z: cz, r }, maxDist: 1100, uniforms: U, tag: 'floor' });
   }
 
   // ---------------------------------------------------------------- the sky, the sea's surface, the open water
@@ -141,8 +141,10 @@ export function buildAtlantis(gfx, t) {
     if (DRY.has(tag)) return Math.abs(x) > t.w[i] + 12 || Math.abs(y) > t.h[i] + 12 ? 1 : 0; return 1; }; // beside a tube (out in the water) is wet
   W.wetAt = wetAt;
   const fr = new Frustum(), sfx = [], loc = {}; let lastI = 0, wet = 0, under = 0;
+  // drawing distances follow the preset (the water's fog hides what lies beyond them); on Low the kelp and the fish are left out
+  const ranged = items.filter(it => it.maxDist); for (const it of ranged) it.baseMax = it.maxDist; const kelp = items.filter(it => it.tag === 'kelp');
   const course = { items, notice, W, sfx, get env() { return env; },
-    cull(cam) { fr.set(cam, gfx); },
+    cull(cam) { fr.set(cam, gfx); const lb = gfx.lodBias || 1, k = clamp(1.25 / lb, 0.72, 1.1); W.low = lb > 1.5; for (const it of ranged) it.maxDist = it.baseMax * k; for (const it of kelp) it.visible = !W.low; },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time);

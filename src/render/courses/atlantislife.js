@@ -84,7 +84,7 @@ export function buildAtlantisLife(gfx, t, W, items) {
         dir.set(-Math.sin(a) * c.R0 * 1.25 * Math.sign(c.w), 0, Math.cos(a) * c.R0 * Math.sign(c.w)); fromZ(dir, c.it.quat); }
       for (const tr of trains) { const L = tr.tr.L, u = ((rt * 34 / (2 * L) + tr.ph) % 1), x = (u < 0.5 ? -1 + 4 * u : 3 - 4 * u) * (L - 30), o = tr.tr.o; P(o.i, x, o.y, tr.it.pos); dir.copy(t.bin[o.i]).scale(u < 0.5 ? 1 : -1); fromZ(dir, tr.it.quat); }
       // fish: each school drifts round its home; it scatters from a ship passing near
-      if (cam) for (const sc of schools) { const d = cam.pos.dist(sc.c); sc.it.visible = d < 700 && !!under; if (!sc.it.visible) continue;
+      if (cam) for (const sc of schools) { const d = cam.pos.dist(sc.c); sc.it.visible = d < 600 && !!under && !W.low; if (!sc.it.visible) continue;
         let near = 1e9; if (race) for (const r of race.racers) { const dd = r.ship.pos.dist(sc.c); if (dd < near) near = dd; }
         sc.scare += ((near < sc.rad * 3 + 30 ? 1 : 0) - sc.scare) * Math.min(1, dt * (near < 60 ? 4 : 0.5));
         sc.ang += dt * sc.w; sc.c.set(sc.home.x + Math.cos(sc.ang) * sc.rad * 2, sc.home.y + Math.sin(sc.ang * 1.3) * 3, sc.home.z + Math.sin(sc.ang) * sc.rad * 2);

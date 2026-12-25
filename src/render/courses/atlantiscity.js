@@ -30,7 +30,7 @@ export function buildAtlantisCity(gfx, t, W, items) {
   const CS = 300, chunks = new Map();
   const chunk = (x, z, key) => { const k = key + '|' + Math.floor(x / CS) + ',' + Math.floor(z / CS); let c = chunks.get(k); if (!c) chunks.set(k, c = { key, g: new Geo() }); return c.g; };
   const flush = () => { for (const [, c] of chunks) { const g = c.g; if (!g.i.length) continue; const b = g.bounds(), prog = c.key.startsWith('kelp') ? 'c24kelp' : 'c24build';
-      items.push({ mesh: gfx.mesh(g.build()), prog, visible: true, cast: c.key === 'solid', bs: { x: b.c.x, y: b.c.y, z: b.c.z, r: b.r }, maxDist: c.key === 'far' ? 2600 : 1500, uniforms: U, tag: c.key === 'kelp' ? 'kelp' : c.key === 'light' ? 'city lights' : 'city' }); } };
+      items.push({ mesh: gfx.mesh(g.build()), prog, visible: true, cast: c.key === 'solid', bs: { x: b.c.x, y: b.c.y, z: b.c.z, r: b.r }, maxDist: c.key === 'far' ? 1300 : c.key === 'light' ? 1400 : c.key === 'kelp' ? 650 : 950, uniforms: U, tag: c.key === 'kelp' ? 'kelp' : c.key === 'light' ? 'city lights' : 'city' }); } };
   const keepOut = []; // footprints the districts leave clear: [x, z, radius]
   for (const l of t.traffic) for (const s of [-1, 1]) { const c = P(l.i, s * (t.w[l.i] + 70), 0); keepOut.push([c.x, c.z, 48]); } // the sub pens (atlantislife.js)
 
@@ -73,7 +73,7 @@ export function buildAtlantisCity(gfx, t, W, items) {
   for (const o of domes) { const c = o.p, r = o.r, gy = GROUND(c.x, c.z) - 0.4, y0 = Math.max(gy, c.y - r + 0.5), s = makeRng(o.i * 17 + 3); keepOut.push([c.x, c.z, Math.sqrt(Math.max(0, r * r - (y0 - c.y) ** 2)) + 8]);
     const prof = [], n = 28; const a0 = Math.asin(clamp((y0 - c.y) / r, -1, 1)); for (let k = 0; k <= n; k++) { const a = a0 + (Math.PI / 2 - a0) * k / n; prof.push([Math.max(0.01, r * Math.cos(a)), r * Math.sin(a)]); }
     const gl = new Geo(); gl.M = [0, 0, 0, 0]; latheY(gl, 0, 0, 0, prof, 56, [1, 0.72, 0.42, 0.07 + 0.05 * s()]);
-    const it = { mesh: gfx.mesh(gl.build()), prog: 'c24glass', pos: c.clone(), quat: new Quat(), scale: 1, blend: 'normal', visible: true, maxDist: 1500, uniforms: U, tag: 'dome glass' }; items.push(it); domeIts.push(it);
+    const it = { mesh: gfx.mesh(gl.build()), prog: 'c24glass', pos: c.clone(), quat: new Quat(), scale: 1, blend: 'normal', visible: true, maxDist: 1000, uniforms: U, tag: 'dome glass' }; items.push(it); domeIts.push(it);
     const g = chunk(c.x, c.z, 'solid'), lt = chunk(c.x, c.z, 'light'), rb = Math.sqrt(Math.max(0, r * r - (y0 - c.y) ** 2));
     // ribs: meridians and two parallels, 0.4 m outside the glass (within the metre the collision allows)
     mat(g, K24.steel, 4, 0.7); const RB = 0.35;

@@ -1,21 +1,24 @@
-// GALACTIC RUSH V23 — Dune Expanse drawn against its collision. Builds the course twice: the simulation (src/sim, as
+// GALACTIC RUSH V25 — Dune Expanse (V25's, course id 'dune2') drawn against its collision. Builds the course twice: the simulation (src/sim, as
 // every client builds it) and the drawn scene (src/render, in Node with a recording renderer that keeps every mesh's
 // triangles), and places every mesh where the renderer draws it (position, rotation, scale).
-//  - every triangle of the solid scenery near the course (the ground near the course, the canyon's walls, the ruins and
-//    their lights, Sandport, the obstacles) is sampled every half metre; a sample inside the racing corridor (the
+//  - every triangle of the solid scenery near the course (the ground near the course and the land far out, the slot's and
+//    the gorge's walls, the canyon's floor, the temple and the rock over it, the ruins and their lights, Sandport, the
+//    obstacles) is sampled every half metre; a sample inside the racing corridor (the
 //    simulation's own corridor: locate(), |x| < w, |y| < h) must lie within 1 m of an obstacle's collision shape;
 //  - every obstacle's collision surface inside the corridor has drawn geometry within 1 m, and no sphere obstacle is
 //    drawn more than 1 m outside its sphere (the fallen blocks).
 // Soft or moving by design and left out: the sandworm (drawn on its collision spheres at every moment: it is checked by
-// tests/v23.test.js), the dust, the sky and the land far out, and the course kit's markers, as on every other course.
-// usage: node tests/v23-dune-audit.mjs [ROOT=this repository] [--json=out.json]     exit code 1 on any failure
+// tests/v23.test.js), the dust, the sky, the shafts of light, and the course kit's markers, as on every other course.
+// (V23's audit left the land far out alone; it stood up through the corridor over the dunes and at the canyon. V25's
+// checks it with the rest.)
+// usage: node tests/v25-dune-audit.mjs [ROOT=this repository] [--json=out.json]     exit code 1 on any failure
 import { pathToFileURL, fileURLToPath } from 'node:url';
 import { writeFileSync } from 'node:fs';
 import { join, dirname } from 'node:path';
 
 const args = process.argv.slice(2), jsonArg = args.find(a => a.startsWith('--json=')), OUT = jsonArg ? jsonArg.slice(7) : null;
 const ROOT = args.find(a => !a.startsWith('--')) || join(dirname(fileURLToPath(import.meta.url)), '..');
-const COURSE = 'dune', SOLID = new Set(['land', 'walls', 'ruins', 'ruins lights', 'obstacles', 'station']);
+const COURSE = 'dune2', SOLID = new Set(['land', 'far land', 'walls', 'temple', 'temple roof', 'canyon floor', 'ruins', 'ruins lights', 'obstacles', 'station']);
 const fails = [], report = {};
 const fake = () => new Proxy(function () {}, { get: (o, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : fake(), apply: () => fake() });
 globalThis.document = { createElement: () => ({ width: 256, height: 256, getContext: () => fake() }) };

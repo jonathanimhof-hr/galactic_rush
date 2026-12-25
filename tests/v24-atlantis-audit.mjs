@@ -18,7 +18,7 @@ import { join, dirname } from 'node:path';
 
 const args = process.argv.slice(2), jsonArg = args.find(a => a.startsWith('--json=')), OUT = jsonArg ? jsonArg.slice(7) : null;
 const ROOT = args.find(a => !a.startsWith('--')) || join(dirname(fileURLToPath(import.meta.url)), '..');
-const COURSE = 'atlantis', SOLID = new Set(['floor', 'city', 'city lights', 'kelp', 'station', 'boats', 'descent tower', 'descent tower lights', 'lift tower', 'lift tower lights', 'tubes', 'tube lights', 'tube glass',
+const COURSE = 'atlantis2', SOLID = new Set(['floor', 'city', 'city lights', 'kelp', 'station', 'boats', 'descent tower', 'descent tower lights', 'lift tower', 'lift tower lights', 'tubes', 'tube lights', 'tube glass',
   'lock alpha', 'lock alpha lights', 'lock omega', 'lock omega lights', 'lighthouse', 'lighthouse lights', 'sub pens', 'dome glass', 'transit glass', 'great dome']);
 const fails = [], report = {};
 const fake = () => new Proxy(function () {}, { get: (o, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : fake(), apply: () => fake() });

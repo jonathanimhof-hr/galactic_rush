@@ -23,7 +23,7 @@ const t = getTrack('frontline'), def = TRACK_DEFS.find(d => d.id === 'frontline'
 const sd = (a, b) => Math.abs(((a - b) % t.N + t.N * 1.5) % t.N - t.N / 2);
 
 test('Frontline is the thirteenth course: a planetary invasion raced offline (quick race, championship, time trial), with its menu texts', () => {
-  assert.equal(TRACK_DEFS.length, 16); assert.equal(TRACK_DEFS[12].id, 'frontline'); // V22 appended Halo of Vashti's new route, V23 Dune Expanse, V24 Atlantis
+  assert.equal(TRACK_DEFS.length, 17); assert.equal(TRACK_DEFS[12].id, 'frontline'); // V22 appended Halo of Vashti's new route, V23 Dune Expanse, V24 Atlantis, V25 the Battlecruiser
   assert.equal(def.name, 'Frontline'); assert.equal(def.theme, 'front'); assert.equal(def.offline, true); assert.ok(def.short && def.tagline.length > 40);
   assert.ok(createProfile(1).stats.byTrack.frontline, 'the career keeps statistics for it');
   assert.ok(t.length > 8200 && t.length < 8800, `lap length ${t.length.toFixed(0)} m`);
@@ -137,7 +137,7 @@ test('the AI sees the invasion zone coming: a shell about to land and a dropship
 });
 
 test('Frontline\'s invasion zone leaves every other course alone (V23: Halo of Vashti\'s battle and Dune Expanse\'s sandworm use it too; V24: Atlantis\'s flood jets)', () => {
-  for (const d of TRACK_DEFS) { if (['frontline', 'vashti', 'dune', 'atlantis'].includes(d.id)) continue; const o = getTrack(d.id); assert.equal(o.front, undefined, d.id);
+  for (const d of TRACK_DEFS) { if (['frontline', 'vashti', 'dune2', 'atlantis2', 'cruiser'].includes(d.id)) continue; const o = getTrack(d.id); assert.equal(o.front, undefined, d.id);
     const race = new Race({ track: o, laps: 1, racers: [{ name: 'A', shipId: 'kestrel', skill: 0.8 }], seed: 1, handling: 'classic', mode: 'race', countdown: 0 }); assert.equal(race.front, null, d.id); }
 });
 

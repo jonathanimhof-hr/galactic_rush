@@ -4,9 +4,11 @@
 //   Halo of Vashti: the start in the carrier's hangar (the grid in its bay, straight and level through it), the battle's
 //     hazards (bolts from guns that stand where their muzzles are, flak, fighters shot down), the new fleet;
 //   Skyreach: the harbour town (streets, a square, terraced houses, landmarks);
-//   Dune Expanse: a 9.8 km lap of fast dunes and a tight canyon; true jumps over three crests; the sandworm (a hazard of
-//     front.js: its arc across the corridor, its tapering body, its maw), drawn exactly on its spheres; AI fields finish
-//     full races with few wrecks; its collision audit (tests/v23-dune-audit.mjs).
+//   Dune Expanse (V25's, id 'dune2': its canyon reworked, tests/v25.test.js): fast dunes and a narrow canyon; true jumps
+//     over three crests; the sandworm (a hazard of front.js: its arc across the corridor, its tapering body, its maw),
+//     drawn exactly on its spheres; AI fields finish full races with few wrecks; its collision audit
+//     (tests/v25-dune-audit.mjs, which replaced V23's).
+//   (V25 keeps V23's course ids 'dune' and 'atlantis' online for V23 and V24 games only: server/legacy.mjs.)
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { execFileSync } from 'node:child_process';
@@ -19,7 +21,7 @@ import { ALL_TRACKS, ONLINE_TRACKS, knownCourses, commonCourses } from '../serve
 import { createProfile } from '../src/progress/profile.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const D = getTrack('dune'), ddef = TRACK_DEFS.find(d => d.id === 'dune'), V = getTrack('vashti');
+const D = getTrack('dune2'), ddef = TRACK_DEFS.find(d => d.id === 'dune2'), V = getTrack('vashti');
 const fake = () => new Proxy(function () {}, { get: (o, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : fake(), apply: () => fake() });
 globalThis.document = globalThis.document || { createElement: () => ({ width: 256, height: 256, getContext: () => fake() }) };
 const mockGfx = () => ({ P: {}, cfg: {}, w: 960, h: 540, prog: (vs, fs) => ({ u: {}, fs }), mesh: (g, n = 0) => ({ count: g.idx.length, geo: g, inst: n, data: n ? new Float32Array(n * 20) : null }), uploadInstances() {}, setInstance() {}, texture: () => ({}), dataTexture: () => ({}), bakeCube: () => ({}), freeMesh() {} });
@@ -28,10 +30,10 @@ const fxStub = new Proxy(function () {}, { get: () => fxStub, apply: () => undef
 
 // ------------------------------------------------------------------------------------------------ online
 test('every course is raced online among V23 games; a field with an older game keeps to the eight courses every version knows', () => {
-  assert.deepEqual([...ONLINE_TRACKS].sort(), TRACK_DEFS.map(d => d.id).sort()); assert.ok(ONLINE_TRACKS.includes('dune') && ONLINE_TRACKS.includes('vashti'));
-  assert.equal(ALL_TRACKS.length, 8); assert.ok(!ALL_TRACKS.includes('dune') && !ALL_TRACKS.includes('vashti'));
+  assert.deepEqual([...ONLINE_TRACKS].sort(), [...TRACK_DEFS.map(d => d.id), 'dune', 'atlantis'].sort()); assert.ok(ONLINE_TRACKS.includes('dune2') && ONLINE_TRACKS.includes('vashti'));
+  assert.equal(ALL_TRACKS.length, 8); assert.ok(!ALL_TRACKS.includes('dune2') && !ALL_TRACKS.includes('vashti'));
   assert.deepEqual(knownCourses(undefined), [...ALL_TRACKS], 'a game that announces nothing (V22 and older) knows the eight');
-  assert.deepEqual(knownCourses(TRACK_DEFS.map(d => d.id)), [...ONLINE_TRACKS], 'a V23 game knows them all');
+  assert.deepEqual(knownCourses(TRACK_DEFS.map(d => d.id)), ONLINE_TRACKS.filter(id => TRACK_DEFS.some(d => d.id === id)), 'a V25 game knows all of its own');
   assert.deepEqual(commonCourses([ONLINE_TRACKS, [...ALL_TRACKS]]), [...ALL_TRACKS], 'a mixed field races the eight');
 });
 
@@ -59,23 +61,13 @@ test('Skyreach Harbour is a town: more than a hundred and twenty houses along st
 });
 
 // ------------------------------------------------------------------------------------------------ Dune Expanse
-test('Dune Expanse: the fifteenth course, offline in older versions, online among V23 games; a lap of 9.9 km, no more than 10', () => {
-  assert.equal(TRACK_DEFS.at(-2).id, 'dune'); assert.equal(SOLO_DEFS.at(-2).id, 'dune'); /* V24 appends Atlantis after it */ assert.equal(ddef.name, 'Dune Expanse'); assert.equal(ddef.offline, true); assert.ok(ddef.short && ddef.tagline.length > 40 && ddef.theme === 'dune');
-  assert.ok(createProfile(1).stats.byTrack.dune, 'the career keeps statistics for it');
+test('Dune Expanse: the fifteenth course, offline in older versions, online among V25 games; a lap of no more than 10 km', () => {
+  assert.equal(TRACK_DEFS.at(-3).id, 'dune2'); assert.equal(SOLO_DEFS.at(-3).id, 'dune2'); /* V24 appends Atlantis after it, V25 the Battlecruiser */ assert.equal(ddef.name, 'Dune Expanse'); assert.equal(ddef.offline, true); assert.ok(ddef.short && ddef.tagline.length > 40 && ddef.theme === 'dune');
+  assert.ok(createProfile(1).stats.byTrack.dune2, 'the career keeps statistics for it');
   assert.ok(D.length > 9600 && D.length <= 10000, `lap length ${D.length.toFixed(0)} m`);
-  for (const tag of ['start', 'dunes', 'jump1', 'jump2', 'rim', 'descent', 'canyon', 'temple', 'arches', 'climb', 'storm', 'jump3', 'worm', 'home']) assert.ok((D.tags.get(tag) || []).length > 20, `section ${tag}`);
+  for (const tag of ['start', 'dunes', 'jump1', 'jump2', 'rim', 'wash', 'slot', 'plaza', 'hall', 'sanctum', 'passage', 'gorge', 'storm', 'jump3', 'worm', 'home']) assert.ok((D.tags.get(tag) || []).length > 20, `section ${tag}`);
   for (let i = 0; i < D.N; i++) { const a = D.pos[i], b = D.pos[(i + 1) % D.N]; assert.ok(a.dist(b) < D.D * 1.05, `continuous at ${i}`); assert.ok(D.tan[i].dot(D.tan[(i + 1) % D.N]) > 0.99, `smooth at ${i}`); }
   assert.equal(D.cpIdx.length, 10);
-});
-
-test('Dune Expanse: the canyon is narrow and winding, the dunes wide and sweeping; a steep dive into the canyon, a steep climb out', () => {
-  const ids = tag => D.tags.get(tag), maxK = list => list.reduce((m, i) => Math.max(m, Math.abs(D.kLat[i])), 0);
-  const canyon = [...ids('canyon'), ...ids('temple'), ...ids('arches')], dunes = [...ids('dunes'), ...ids('storm'), ...ids('worm')];
-  assert.ok(canyon.every(i => D.w[i] <= 23.01), 'the canyon\'s corridor 46 m wide'); assert.ok(1 / maxK(canyon) < 170, `its tightest bend ${(1 / maxK(canyon)).toFixed(0)} m`);
-  assert.ok(dunes.every(i => D.w[i] >= 35.9), 'the dunes\' corridor 72 to 80 m wide'); assert.ok(1 / maxK(dunes) > 450, `the dunes\' tightest arc ${(1 / maxK(dunes)).toFixed(0)} m`);
-  const slope = tag => ids(tag).reduce((m, i) => Math.max(m, Math.asin(Math.abs(D.tan[i].y)) * 180 / Math.PI), 0);
-  assert.ok(slope('descent') > 28 && slope('climb') > 24, `dive ${slope('descent').toFixed(0)} deg, climb ${slope('climb').toFixed(0)} deg`);
-  const rim = D.pos[ids('rim').at(-1)].y, floor = Math.min(...canyon.map(i => D.pos[i].y)); assert.ok(rim - floor > 120, `${(rim - floor).toFixed(0)} m down`);
 });
 
 test('Dune Expanse: three crests are true jumps (Skyreach\'s fall): over each a fast ship leaves the sand and lands on the next dune\'s slope', () => {
@@ -114,7 +106,7 @@ test('the AI sees the sandworm coming: its body where it will be when the pilot 
 });
 
 test('the sandworm is drawn exactly on its spheres, at every moment of a breach', async () => {
-  const { course } = await built('dune'), segs = course.items.filter(it => it.tag === 'sandworm' && !it.sx || it.tag === 'sandworm' && it.sz === 1), o = D.front.worms[0], idx = D.front.worms.indexOf(o);
+  const { course } = await built('dune2'), segs = course.items.filter(it => it.tag === 'sandworm' && !it.sx || it.tag === 'sandworm' && it.sz === 1), o = D.front.worms[0], idx = D.front.worms.indexOf(o);
   const mine = course.items.filter(it => it.tag === 'sandworm').slice(idx * (o.n + 1), idx * (o.n + 1) + o.n); assert.equal(mine.length, o.n); void segs;
   for (const s of [0.4, 1.4, 2.6, 3.6]) { const T = 100 * o.period - o.phase + o.warn + s, race = { state: 'racing', time: T, racers: [], events: [], projectiles: [], laserActive: () => false };
     course.update(0.016, T, race, fxStub, { pos: D.pos[o.i].clone().addScaled(D.nrm[o.i], 200), fwd: D.tan[o.i].clone(), up: D.nrm[o.i].clone(), fov: 66 }, null);
@@ -135,7 +127,7 @@ test('Dune Expanse: AI fields finish full races in both handling modes, with few
   }
 });
 
-test('Dune Expanse collides where it is drawn (tests/v23-dune-audit.mjs)', () => {
-  const out = execFileSync(process.execPath, [root + 'tests/v23-dune-audit.mjs'], { encoding: 'utf8', timeout: 600000 });
+test('Dune Expanse collides where it is drawn (tests/v25-dune-audit.mjs)', () => {
+  const out = execFileSync(process.execPath, [root + 'tests/v25-dune-audit.mjs'], { encoding: 'utf8', timeout: 600000 });
   assert.match(out, /PASS/);
 });

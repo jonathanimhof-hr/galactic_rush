@@ -1,14 +1,13 @@
-// GALACTIC RUSH V23 — Dune Expanse's ruins, Sandport and obstacles (dune.js calls this):
-//   the canyon's lost city: the Temple of the First Ones, a facade of columns, entablature and pediment carved into the
-//     canyon's right wall, doorways into the dark behind it; facing it, two seated colossi in an alcove of the left wall;
-//     three arches spanning the canyon high over the corridor (one broken); stairs and doorways cut into the walls;
-//   the obstacles, each drawn exactly where it collides: columns still standing in the corridor (their shafts exactly
-//     the obstacle's radius inside it, capitals and bases outside it), stone beams fallen across it, blocks fallen from
-//     the walls (on their spheres); the tops of half-buried columns out in the dunes;
+// GALACTIC RUSH V23 — Dune Expanse's obstacles, ruins out in the dunes and Sandport (dune.js calls this):
+//   the obstacles, each drawn exactly where it collides: columns standing in the corridor (their shafts exactly the
+//     obstacle's radius inside it, capitals and bases outside it: V25 the temple's portico and great hall, their shafts
+//     carrying its ceiling), a column fallen across the hall's floor, a log jammed across the slot by a flash flood (V25),
+//     blocks fallen from the walls (on their spheres); the tops of half-buried columns out in the dunes;
 //   out in the dunes: a giant stone head half sunk in the sand, a toppled obelisk, the legs of a broken colossus;
 //   Sandport: a caravan station on the open sand beside the start: domed adobe houses, a beacon tower, wind traps,
 //     market awnings, landing pads with ships on them.
-// Everything is placed outside the corridor (okS) except the obstacles (tests/v23-dune-audit.mjs).
+// (V23's temple facade, colossi and arches stood in V23's canyon; the slot canyon and the temple are duneslot.js's.)
+// Everything is placed outside the corridor (okS) except the obstacles (tests/v25-dune-audit.mjs).
 import { Vec3, Quat } from '../../math.js';
 import { Geo, DET } from '../geo.js';
 import { v3, P } from './common.js';
@@ -32,51 +31,27 @@ export function buildDuneRuins(gfx, t, W, items) {
   const mid = (tag, f) => { const a = at(tag); return a[Math.min(a.length - 1, Math.floor(f * a.length))]; };
 
   // ---------------------------------------------------------------- the obstacles, drawn where they collide
+  const wood = new Geo();
   for (const o of t.obstacles) {
-    const i = o.i, w = t.w[i], h = t.h[i], canyon = !['dunes', 'storm'].includes(W.tagOf[i]);
-    if (o.type === 'vbeam') { const up = t.nrm[i], base = P(t, i, o.x, -h - 4), top = P(t, i, o.x, h + (canyon ? 14 : 5));
+    const i = o.i, w = t.w[i], h = t.h[i], temple = ['portal', 'hall', 'apse'].includes(W.tagOf[i]);
+    if (o.type === 'vbeam') { const topV = temple ? -h + 2 * h + 1.4 + 2.6 : h + 5, base = P(t, i, o.x, -h - 4), top = P(t, i, o.x, topV);
       cyl(g, base, top, o.r, o.r, STONE, ST(1.1), 24); // the shaft: exactly the obstacle's radius
-      for (let k = 0; k < 5; k++) { const y = -h - 2 + (2 * h + 4) * (k + 0.5) / 5, a = P(t, i, o.x, y - 0.12), b = P(t, i, o.x, y + 0.12); cyl(g, a, b, o.r * 1.002, o.r * 1.002, DARKST, ST(1.1), 24); } // drum joints
-      const cap = P(t, i, o.x, h + (canyon ? 14 : 5) + 1.1); box(g, cap, fq(i), o.r * 2.9, 2.2, o.r * 2.9, STONE, ST(1.2)); // the capital, above the corridor
-      if (canyon) { const ab = P(t, i, o.x, h + 17.5); box(g, ab, fq(i).multiply(new Quat().setAxisAngle(0, 1, 0, 0.3)), o.r * 2.6, 2.6, o.r * 6, DARKST, ST(1.2)); } // a block of its architrave, still on it
-      void up; }
+      const n = temple ? 6 : 5; for (let k = 0; k < n; k++) { const y = -h - 2 + (topV + h + 2) * (k + 0.5) / n, a = P(t, i, o.x, y - 0.12), b = P(t, i, o.x, y + 0.12); cyl(g, a, b, o.r * 1.002, o.r * 1.002, DARKST, ST(1.1), 24); } // drum joints
+      if (temple) { const cap = P(t, i, o.x, h + 0.6 + 0.9); box(g, cap, fq(i), o.r * 2.9, 1.8, o.r * 2.9, STONE, ST(1.2)); const ab = P(t, i, o.x, h + 2.4 + 1.1); box(g, ab, fq(i), o.r * 3.2, 1.2, o.r * 3.2, DARKST, ST(1.2)); } // its capital and abacus, over the corridor's top, under the beams
+      else { const cap = P(t, i, o.x, topV + 1.1); box(g, cap, fq(i), o.r * 2.9, 2.2, o.r * 2.9, STONE, ST(1.2)); } }
+    else if (o.type === 'hbeam' && o.kind === 'log') { // a log jammed across the slot, its ends wedged into the walls: sun-bleached, a stub of a branch
+      const ext = w + 5, a = P(t, i, -ext, o.y), b = P(t, i, ext, o.y); wood.M = [0.4, 0.2, 0, 0]; const d = b.clone().sub(a), c = a.clone().add(b).scale(0.5);
+      wood.at(c.x, c.y, c.z, alignZ(d)).cyl(o.r, o.r, d.len(), 14, [0.62, 0.58, 0.52, 1], true); const st = P(t, i, w + 2.5, o.y + o.r * 0.6); wood.at(st.x, st.y, st.z, alignZ(t.nrm[i].clone().add(t.bin[i]))).cyl(0.35, 0.18, 3, 8, [0.6, 0.56, 0.5, 1], true); }
+    else if (o.type === 'hbeam' && o.kind === 'fallen') { // a column fallen across the hall, broken into its drums
+      const ext = w + 1.2, n = 7; for (let k = 0; k < n; k++) { const l0 = -ext + 2 * ext * k / n + 0.08, l1 = -ext + 2 * ext * (k + 1) / n - 0.08; cyl(g, P(t, i, l0, o.y), P(t, i, l1, o.y), o.r, o.r, k % 2 ? STONE : DARKST, ST(1.1), 24); } }
     else if (o.type === 'hbeam') { const ext = w + 14, a = P(t, i, -ext, o.y), b = P(t, i, ext, o.y);
-      cyl(g, a, b, o.r, o.r, DARKST, ST(1.1), 16); for (const s of [-1, 1]) box(g, P(t, i, s * (ext - 2), o.y), fq(i), 5, o.r * 2.8, o.r * 2.8, STONE, ST(1.1)); } // its ends rest on rubble beyond the corridor
+      cyl(g, a, b, o.r, o.r, DARKST, ST(1.1), 16); for (const s of [-1, 1]) box(g, P(t, i, s * (ext - 2), o.y), fq(i), 5, o.r * 2.8, o.r * 2.8, STONE, ST(1.1)); }
   }
+  if (wood.i.length) items.push({ mesh: gfx.mesh(wood.build()), prog: 'c25wood', visible: true, cast: true, tag: 'obstacles' });
   const blockMesh = [0, 1, 2].map(s => gfx.mesh(rockGeo({ fam: 'frac', c: [0.72, 0.54, 0.38], craters: 0, fresh: 1.05, rough: 0.85 }, 2, 800 + s * 17, 0.97, 1.0).build()));
   for (const o of t.obstacles) if (o.type === 'sphere') items.push({ mesh: blockMesh[o.seed % 3], prog: 'pbrRock', pos: o.p, quat: new Quat().setAxisAngle(0.3, 1, 0.2, o.seed % 6), scale: o.r, cast: true, br: 1.04, visible: true, tag: 'obstacles' });
 
-  // ---------------------------------------------------------------- the temple's facade, on the canyon's right wall
   let landmarks = 0;
-  { const ids = at('temple'), s = 1;
-    for (let k = 0; k < ids.length; k += 1) { const i = ids[k], f = k / ids.length; if (f < 0.08 || f > 0.92) continue; const w = t.w[i], h = t.h[i], fl = floorY(i, s * w);
-      const q = faceQ(i, s), back = P(t, i, s * (w + 9.6), 0); back.y = fl + 24; box(g, back, q, 4.4, 52, 0.6, DARKST, ST(1.15)); // the facade's back plane
-      if (k % 4 === 0) { const c0 = P(t, i, s * (w + 5), 0); c0.y = fl - 2; const c1 = c0.clone(); c1.y = fl + 38; cyl(g, c0, c1, 1.7, 1.45, STONE, ST(1.1), 18); // a column
-        box(g, v3(c0.x, fl + 0.8, c0.z), q, 4.4, 1.6, 4.4, STONE, ST(1.1)); box(g, v3(c0.x, fl + 38.6, c0.z), q, 4.2, 1.4, 4.2, STONE, ST(1.1)); } // its base and capital
-      if (k % 8 === 2) { const d = P(t, i, s * (w + 9.2), 0); d.y = fl + 9; box(lit, d, q, 4.6, 14, 0.4, [0.03, 0.025, 0.02], [0, 0.3, 6, 0]); d.y = fl + 16.6; box(g, d, q, 6, 1.4, 1.2, STONE, ST(1.1)); } // a doorway into the dark, its lintel
-      const ent = P(t, i, s * (w + 7.2), 0); ent.y = fl + 41; box(g, ent, q, 4.4, 5, 5.6, STONE, ST(1.1)); // the entablature
-      const tri = P(t, i, s * (w + 8), 0); const ff = Math.abs(f - 0.5) * 2; tri.y = fl + 43.5 + (1 - ff) * 9; box(g, tri, q, 4.4, (1 - ff) * 18 + 0.6, 3.6, STONE, ST(1.1)); } // the pediment
-    landmarks++; }
-  // ---------------------------------------------------------------- the seated colossi in an alcove of the left wall
-  { const ids = at('temple'), s = -1;
-    for (const f of [0.34, 0.66]) { const i = ids[Math.floor(f * ids.length)], w = t.w[i], fl = floorY(i, s * w), q = faceQ(i, s), c = P(t, i, s * (w + 13), 0); c.y = fl;
-      const L = (x, y, z) => v3(x, y, z).applyQuat(q).add(c);
-      box(g, L(0, 5, -1), q, 12, 10, 12, DARKST, ST(1.1)); // the throne
-      box(g, L(0, 13, -2.5), q, 9, 12, 6, STONE, ST(1.1)); // the torso
-      for (const sx of [-1, 1]) { box(g, L(sx * 2.4, 11, 2.8), q, 3.6, 3.6, 8, STONE, ST(1.1)); box(g, L(sx * 2.4, 5.2, 5.6), q, 3.4, 10, 3.4, STONE, ST(1.1)); box(g, L(sx * 2.4, 0.6, 6.4), q, 3.8, 1.4, 5, STONE, ST(1.1)); // thighs, shins, feet
-        box(g, L(sx * 5.4, 14, -0.5), q, 2.4, 9, 2.6, STONE, ST(1.1)); box(g, L(sx * 3.4, 12.6, 3), q, 2.2, 2, 5, STONE, ST(1.1)); } // arms, hands on the knees
-      { const hp = L(0, 22.4, -2); g.M = ST(1.1); g.at(hp.x, hp.y, hp.z, q).sphere(3.4, 14, 10, STONE); } box(g, L(0, 25, -3.2), q, 8.4, 5, 5, DARKST, ST(1.1)); box(g, L(0, 21.5, 0.8), q, 2, 3.5, 1.6, STONE, ST(1.1)); // the head, its headdress, its nose
-      box(g, L(0, 19.6, -1.2), q, 6, 2.4, 6, STONE, ST(1.1)); landmarks++; } }
-  // ---------------------------------------------------------------- three arches over the canyon (the middle one broken)
-  { const ids = at('arches');
-    for (const [f, broken] of [[0.18, false], [0.5, true], [0.82, false]]) { const i = ids[Math.floor(f * ids.length)], w = t.w[i], h = t.h[i], rin = Math.hypot(w + 3, h + 3), rout = rin + 6, n = 24, q = fq(i);
-      for (let k = 0; k < n; k++) { if (broken && k > 9 && k < 15) continue; const a0 = Math.PI * k / n, a1 = Math.PI * (k + 1) / n, am = (a0 + a1) / 2, rm = (rin + rout) / 2;
-        const c = P(t, i, Math.cos(am) * rm, Math.sin(am) * rm), qq = q.clone().multiply(new Quat().setAxisAngle(0, 0, 1, am - Math.PI / 2));
-        box(g, c, qq, rm * (a1 - a0) * 1.02, rout - rin, 7, k % 2 ? STONE : DARKST, ST(1.1)); }
-      for (const s of [-1, 1]) { const fl = floorY(i, s * w), top = P(t, i, s * rm2(rin, rout), 0), hgt = top.y - fl + 4; top.y = fl + hgt / 2 - 4; box(g, top, q, rout - rin + 2, hgt, 8, DARKST, ST(1.1)); } // its piers, against the walls
-      landmarks++; } }
-  function rm2(a, b) { return (a + b) / 2; }
-
   // ---------------------------------------------------------------- out in the dunes: a giant head, a toppled obelisk, a broken colossus
   const onSand = (x, z) => W.gridH(x, z);
   const place = (tag, f, side, lat, r) => { const i = mid(tag, f), p = P(t, i, side * (t.w[i] + lat), 0); p.y = onSand(p.x, p.z); return okS(v3(p.x, p.y + r * 0.5, p.z), r, 6) ? { i, p } : null; };

@@ -12,7 +12,7 @@
 // in the corridor anywhere, tests/v25-dune-audit.mjs). It runs into a sandstorm that takes the view away (over a third
 // crest in it), and comes out of the storm onto the long flat run where the great sandworm breaks through the course.
 // The dunes are fast and huge (72 to 80 m wide, 48 to 52 m high, sweeping arcs of 500 to 650 m); the slot is 20 m wide and
-// 23 m high in bends of 180 to 190 m, the temple 52 m wide. The lap is 9.6 km.
+// 23 m high in bends of 180 to 190 m, the temple 52 m wide. The lap is 9.98 km (no more than 10).
 // The jumps are true jumps: over the crests the planet's gravity takes hold (sky.js, the system of Skyreach's leaps),
 // so a ship flies off the brink and lands on the next dune's windward slope. The corridor's floor is the sand all along
 // the dunes (src/render/courses/dune.js lays the dunes on it), so there is no invisible floor under a jump, and the sand

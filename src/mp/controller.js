@@ -23,6 +23,7 @@ export class Multiplayer {
     this.g = g; this.server = mpServer(); this.conn = null; this.view = null; // view: null (not in the online mode), home, lobby, race, stage, final, error
     this.name = loadName() || suggestName(); this.code = ''; this.visibility = 'private';
     this.ship = loadShip() || shipDef(g.progress.profile.selectedShip).id;
+    if (!g.progress.shipOk(this.ship)) this.ship = shipDef(g.progress.profile.selectedShip).id; // V26: a season pass ship flies online once it is owned
     this.pid = null; this.serverName = null; this.serverTimeScale = 1; this.everOnline = false;
     this.lobby = null; this.list = null; this.error = null; this.notice = null; this.flash = null; this.busy = false; this.copied = false;
     this.netrace = null; this.results = null; this.complete = null; this.reward = null; this.paid = null; this.payNote = '';
@@ -39,6 +40,7 @@ export class Multiplayer {
     const g = this.g;
     if (this.view == null) { this.prevMode = g.opts.mode; this.baseTimeScale = g.timeScale; }
     this.view = 'home'; this.error = null; this.notice = null; this.exiting = false;
+    if (!g.progress.shipOk(this.ship)) this.ship = shipDef(g.progress.profile.selectedShip).id; // V26: the career may have changed (signed in or out)
     if (g.account && g.account.cloud) g.account.idToken().catch(() => {}); // V12: a valid token for the hello that links this pilot to the account
     this.toAttract(); this.render();
     if (this.server.url && !this.server.insecure) this.connect();
@@ -57,7 +59,7 @@ export class Multiplayer {
     if (this.conn && ['connecting', 'online', 'reconnecting'].includes(this.conn.state)) return;
     this.dropConn();
     const url = this.server.url;
-    const conn = this.conn = new Connection({ url, hello: () => { const s = loadSession(url); return { name: this.helloName(), token: s ? s.token : undefined, rid: this.netrace && !this.netrace.over ? this.netrace.rid : undefined, auth: this.g.account ? this.g.account.helloAuth() : undefined, courses: TRACK_DEFS.map(d => d.id) }; } }); // V12: auth ties a signed-in pilot to their account; V23: courses, the courses this game races online (server/maps.mjs)
+    const conn = this.conn = new Connection({ url, hello: () => { const s = loadSession(url); return { name: this.helloName(), token: s ? s.token : undefined, rid: this.netrace && !this.netrace.over ? this.netrace.rid : undefined, auth: this.g.account ? this.g.account.helloAuth() : undefined, courses: TRACK_DEFS.map(d => d.id), econ: 'pass' }; } }); // V12: auth ties a signed-in pilot to their account; V23: courses, the courses this game races online (server/maps.mjs); V26: econ, races pay Season Points
     const on = (type, fn) => conn.on(type, m => { if (this.conn === conn) fn.call(this, m); });
     on('conn', this.onConn); on(S.WELCOME, this.onWelcome); on(S.ERROR, this.onError); on(S.LOBBY, this.onLobby); on(S.LOBBIES, this.onLobbies); on(S.LEFT, this.onLeft);
     on(S.PREPARE, this.onPrepare); on(S.START, m => { if (this.netrace) this.netrace.onStart(m); }); on(S.SNAP, m => { if (this.netrace) this.netrace.onSnap(m); });
@@ -191,7 +193,7 @@ export class Multiplayer {
     const chk = checkReward(m, this.pid, this.reward);
     if (!chk.ok) { this.paid = false; this.payNote = 'This reward did not match the published results, so it was not added.'; console.warn('multiplayer: reward refused:', chk.why); return; }
     const rw = chk.reward;
-    const res = this.g.progress.transact('mp', `online tournament ${m.tid}`, (d, T) => { for (const l of rw.lines) { if (l.CR) T.credit('CR', l.CR, l.name); if (l.ST) T.credit('ST', l.ST, l.name); } }, { events: ['mp:' + m.tid] });
+    const res = this.g.progress.transact('mp', `online tournament ${m.tid}`, (d, T) => { for (const l of rw.lines) { if (l.SP) T.points(l.SP, l.name); if (l.ST) T.credit('ST', l.ST, l.name); } }, { events: ['mp:' + m.tid] }); // V26: Season Points instead of Credits
     this.paid = res.ok ? true : res.duplicate ? 'dup' : false;
     if (!res.ok && !res.duplicate) this.payNote = res.message || 'The reward could not be added.';
     else if (res.ok && res.saved === false) this.payNote = 'Added, but this browser could not save your career.';
@@ -273,7 +275,8 @@ export class Multiplayer {
   cycleShip(d) {
     if (this.lobby && this.lobby.phase !== 'open') return;
     const i = Math.max(0, SHIPS.findIndex(s => s.id === this.ship)), n = SHIPS.length;
-    this.ship = SHIPS[(i + d + n) % n].id; saveShip(this.ship);
+    let k = i; do k = (k + d + n) % n; while (k !== i && !this.g.progress.shipOk(SHIPS[k].id)); // V26: only ships the pilot owns (SOLSTICE once claimed)
+    this.ship = SHIPS[k].id; saveShip(this.ship);
     if (this.lobby) this.send(C.SHIP, { ship: this.ship, paint: this.paint() });
     if (this.view === 'lobby') { this.showcase(); this.render(true); }
   }

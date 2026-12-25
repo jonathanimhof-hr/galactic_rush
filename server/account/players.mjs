@@ -137,7 +137,9 @@ export class PlayerService {
       runId = run.runId; round = run.round;
     }
     const now = this.now(), id = `${now.toString(36)}-${rand36(6)}-${rand36(2)}`;
-    const ticket = { mode, track, diff, laps, ship, field, runId, round, handling, issuedAt: now, used: false };
+    // V26: a Galacticus game asks for Season Points (econ 'pass'); a ticket without it is paid in Credits, the way the
+    // V12-V25 game that asked for it pays its races
+    const ticket = { mode, track, diff, laps, ship, field, runId, round, handling, issuedAt: now, used: false, ...(a.econ === 'pass' ? { econ: 'pass' } : {}) };
     await this.db.commit([{ set: `${path(uid)}/tickets/${id}`, data: ticket, ifVersion: null }]);
     return { ok: true, ticket: id, issuedAt: now, expiresAt: now + LIMITS.ticketHours * 3600e3 };
   }
@@ -163,7 +165,7 @@ export class PlayerService {
       else {
         const records = json(doc.data.records, {}), key = recordKey(T.track, T.handling), prev = records[key], record = best != null && (!prev || best < prev.lap - 0.0005);
         const P = this.career(doc.data);
-        const r = P.completeRace({ finished: true, raceId: a.ticket, mode: T.mode, track: T.track, diff: T.diff, laps: T.laps, ship: T.ship, place, field: T.field, time, record, runId: T.runId, order: Array.isArray(a.order) ? a.order.slice(0, 6).map(String) : undefined });
+        const r = P.completeRace({ finished: true, econ: T.econ === 'pass' ? 'pass' : 'credits', raceId: a.ticket, mode: T.mode, track: T.track, diff: T.diff, laps: T.laps, ship: T.ship, place, field: T.field, time, record, runId: T.runId, order: Array.isArray(a.order) ? a.order.slice(0, 6).map(String) : undefined });
         res = { ok: !!r.ok, ...(r.ok ? {} : { code: r.code || 'refused', message: r.message || 'Refused.' }), ...pickResult(r), record: r.ok && record ? { key, lap: +best.toFixed(3) } : null };
         if (r.ok) { if (record) records[key] = { lap: +best.toFixed(3), ship: T.ship, at: now }; data = this.next(doc.data, { profile: JSON.stringify(P.profile), records: JSON.stringify(records) }); }
       }
@@ -213,12 +215,13 @@ export class PlayerService {
   }
 
   // ---------- online tournaments: the multiplayer server pays its own results into the account ----------
-  async creditTournament(uid, tid, reward) {
+  // V26: econ 'pass' (the pilot's game is Galacticus): the race lines pay Season Points; otherwise Credits, as before
+  async creditTournament(uid, tid, reward, econ) {
     if (!isObj(reward) || !Array.isArray(reward.lines) || !/^t[0-9a-f]{10}$/.test(tid)) return fail('bad-request', 'Bad tournament reward.');
     return this.change(uid, doc => {
       if (!doc.exists) return { result: fail('no-career', 'This account has no career yet.', 409) };
       const P = this.career(doc.data);
-      const r = P.transact('mp', `online tournament ${tid}`, (d, T) => { for (const l of reward.lines) { if (l.CR) T.credit('CR', l.CR, String(l.name).slice(0, 60)); if (l.ST) T.credit('ST', l.ST, String(l.name).slice(0, 60)); } }, { events: ['mp:' + tid] });
+      const r = P.transact('mp', `online tournament ${tid}`, (d, T) => { for (const l of reward.lines) { const why = String(l.name).slice(0, 60); if (econ === 'pass') { if (l.SP) T.points(l.SP, why); } else if (l.CR) T.credit('CR', l.CR, why); if (l.ST) T.credit('ST', l.ST, why); } }, { events: ['mp:' + tid] });
       if (!r.ok) return { result: { ok: false, code: r.duplicate ? 'duplicate' : r.code, message: r.message, view: this.view(doc.data) } };
       const data = this.next(doc.data, { profile: JSON.stringify(P.profile) });
       return { writes: [{ set: path(uid), data, ifVersion: doc.version }], result: { ok: true, lines: r.lines, view: this.view(data) } };
@@ -231,7 +234,7 @@ const short = uid => uid.slice(0, 6) + '…';
 // what a career operation's result tells the game (no profile copies: the view carries the career)
 function pickResult(r) {
   const out = {};
-  for (const k of ['txId', 'lines', 'balance', 'shipId', 'cat', 'level', 'cost', 'item', 'price', 'currency', 'custom', 'runId', 'mode', 'credits', 'tokens', 'parts', 'unlocks', 'champ', 'duplicate']) if (r[k] !== undefined) out[k] = r[k];
+  for (const k of ['txId', 'lines', 'balance', 'shipId', 'cat', 'level', 'cost', 'item', 'price', 'currency', 'custom', 'runId', 'mode', 'credits', 'tokens', 'parts', 'unlocks', 'champ', 'duplicate', 'econ', 'sp', 'pass', 'tier', 'box', 'cur', 'amt', 'ship', 'bonusBox']) if (r[k] !== undefined) out[k] = r[k];
   if (r.run) out.run = r.run;
   if (r.completion) out.completion = { ok: r.completion.ok, ...pickResult(r.completion), ...(r.completion.run ? { run: r.completion.run, standing: r.completion.standing, newlyUnlocked: r.completion.newlyUnlocked, isHighest: r.completion.isHighest, next: r.completion.next, bonusTokens: r.completion.bonusTokens } : {}) };
   return out;
@@ -245,4 +248,6 @@ const OPS = {
   selectShip: (P, a) => (P.shipOk(str(a.ship)) ? (P.selectShip(a.ship), { ok: true }) : { ok: false, code: 'bad-ship', message: 'Unknown spacecraft.' }),
   startRun: (P, a) => P.startRun({ diff: str(a.diff), laps: a.laps, ship: str(a.ship), tracks: Array.isArray(a.tracks) ? a.tracks.slice(0, 8).map(x => str(x)) : undefined, runId: str(a.runId) || undefined }),
   abandonRun: (P, a) => P.abandonRun(str(a.runId)),
+  claimPass: (P, a) => P.claimTier(str(a.pass, 8), Number.isInteger(a.tier) ? a.tier : 0), // V26: a season pass box or the pass ship
+  claimBonus: (P, a) => P.claimBonus(str(a.pass, 8)),
 };

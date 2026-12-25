@@ -30,6 +30,10 @@ export class CloudProgression extends Progression {
   selectShip(id) { const before = this.profile.selectedShip, changed = super.selectShip(id); if (before !== this.profile.selectedShip) this.account.send('selectShip', { ship: id }, { light: true }); return changed; }
   startRun(o) { const no = this.guard(); if (no) return no; const runId = o.runId || this.newRunId(), r = super.startRun({ ...o, runId }); if (r.ok) this.account.send('startRun', { diff: o.diff, laps: o.laps, ship: o.ship, ...(o.tracks ? { tracks: o.tracks } : {}), runId }); return r; }
   abandonRun(runId) { const no = this.guard(); if (no) return no; const r = super.abandonRun(runId); if (r.ok) this.account.send('abandonRun', { runId }); return r; }
+  // V26: season pass boxes and the pass ship are opened on the copy at once (the same contents the server draws: both
+  // draw from the career's creation time) and sent to the server, whose answer replaces the copy
+  claimTier(pass, tier) { const no = this.guard(); if (no) return no; const r = super.claimTier(pass, tier); if (r.ok) this.account.send('claimPass', { pass, tier }); return r; }
+  claimBonus(pass) { const no = this.guard(); if (no) return no; const r = super.claimBonus(pass); if (r.ok) this.account.send('claimBonus', { pass }); return r; }
   // a race is paid by the server against its ticket; the copy shows the same reward at once, the server's answer replaces it
   completeRace(o) {
     const tk = this.account.ticketFor(o.raceId);

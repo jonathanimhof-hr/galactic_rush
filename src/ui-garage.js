@@ -1,4 +1,4 @@
-// GALACTIC RUSH V7 — markup for the garage (ship, upgrades, paint shop, inventory, cosmetic shop), the career screen,
+// GALACTIC RUSH V7 (GALACTICUS since V26) — markup for the garage (ship, upgrades, paint shop, inventory, cosmetic shop), the career screen,
 // reward panels and championship screens. Pure functions of the data they are given; garage.js owns the state.
 import { SHIPS, STAT_BARS, CHAMPIONSHIP } from './config.js';
 import { TRACK_DEFS, courseLabel } from './sim/tracks.js';
@@ -6,7 +6,8 @@ import { UPGRADES, DIFF_ORDER, CHAMPIONSHIP_REWARDS, lapMult } from './progress/
 import { RARITIES, CATEGORIES, SWATCHES, ITEM, PREMIUM_LABEL } from './progress/catalog.js';
 import { STAT_ROWS } from './progress/upgrades.js';
 import { hueOf, lightOf } from './progress/customize.js';
-import { fmtCR, fmtST, fmtCur, unlockText } from './progress/index.js';
+import { fmtCR, fmtST, fmtSP, fmtCur, unlockText } from './progress/index.js';
+import { passDef, pointsFor } from './progress/pass.js';
 
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const n0 = n => Math.round(n).toLocaleString('en-US');
@@ -36,7 +37,7 @@ export function garageHTML(v) {
     <div class="ghead">
       <div class="row between"><h3>Garage · ship ${v.idx + 1} of ${SHIPS.length}</h3>${walletHTML(v.wallet)}</div>
       <div class="shipnav"><button class="arrow" data-act="ship" data-arg="-1" aria-label="Previous ship">‹</button>
-        <div><h2>${esc(s.name)}</h2><div class="row" style="margin-top:8px"><span class="chip">${esc(s.cls)}</span><span class="chip amber">Upgrades ${lv}/${UPGRADES.categories.length * UPGRADES.maxLevel}</span></div></div>
+        <div><h2>${esc(s.name)}</h2><div class="row" style="margin-top:8px"><span class="chip">${esc(s.cls)}</span>${v.lock ? '<span class="chip lock">🔒 Season pass reward</span>' : `<span class="chip amber">Upgrades ${lv}/${UPGRADES.categories.length * UPGRADES.maxLevel}</span>`}</div></div>
         <button class="arrow" data-act="ship" data-arg="1" aria-label="Next ship">›</button></div>
       <div class="tabs" role="tablist">${tabs.map(([k, l]) => `<button role="tab" data-act="g" data-arg="tab:${k}" aria-selected="${v.tab === k}">${l}${k === 'paint' && v.dirty ? ' <i class="dot" title="Unapplied changes"></i>' : ''}</button>`).join('')}</div>
     </div>
@@ -44,7 +45,7 @@ export function garageHTML(v) {
     <div class="actbar">${v.bar || ''}
       <div class="notice ${v.notice ? v.notice.cls || '' : ''}" role="status" aria-live="polite">${v.notice ? esc(v.notice.text) : ''}</div>
       ${v.leaving ? `<div class="panel leavebar"><span>You have paint changes that are not applied.</span><div class="row">${g('leave:apply', 'Apply and continue', { cls: 'btn sm primary', disabled: !v.canApply })}${g('leave:discard', 'Discard changes')}${g('leave:stay', 'Keep editing')}</div>${v.canApply ? '' : '<p class="reason">The preview contains locked items, so it cannot be applied.</p>'}</div>` : ''}
-      <div class="row gfoot">${v.fly ? `<button class="btn primary" data-act="shipOk">Fly the ${esc(s.name)}</button>` : '<button class="btn primary" data-act="g" data-arg="done">Done</button>'}<button class="btn" data-act="back">Back</button></div></div>
+      <div class="row gfoot">${v.fly ? `<button class="btn primary" data-act="shipOk"${v.lock ? ' disabled title="Win this ship in the season pass first"' : ''}>${v.lock ? `🔒 ${esc(s.name)} is locked` : `Fly the ${esc(s.name)}`}</button>` : '<button class="btn primary" data-act="g" data-arg="done">Done</button>'}<button class="btn" data-act="back">Back</button></div></div>
     <div class="foot">← → ship · Q / E or LB / RB tabs · drag the ship (or [ ]) to turn it</div>
   </div><div class="dragzone" data-drag aria-hidden="true"></div>`;
 }
@@ -55,12 +56,14 @@ export function tabShip(v) {
   const bars = STAT_BARS.map(([l, f]) => { const b = Math.max(0.08, Math.min(1, f(s))), x = Math.max(b, Math.min(1, f(e)));
     return `<span>${l}</span><i><b style="width:${Math.round(b * 100)}%"></b>${x > b + 0.002 ? `<u style="left:${(b * 100).toFixed(1)}%;width:${((x - b) * 100).toFixed(1)}%"></u>` : ''}</i><em>${vals[l](e)}${x > b + 0.002 ? '<small>▲</small>' : ''}</em>`; }).join('');
   const nm = id => ITEM[id] ? ITEM[id].name : '—';
-  return `<p class="lede">${esc(s.desc)}</p>
+  const lock = v.lock ? `<div class="panel lockpanel"><b>Season pass reward</b><span>${esc(v.lock)}</span><button class="btn sm" data-act="pass" data-arg="open">Open the season pass</button></div>` : ''; // V26: SOLSTICE is won in the pass
+  return `<p class="lede">${esc(s.desc)}</p>${lock}
+    ${s.special ? `<div class="panel kv special"><div><span>Speciality</span><b>${esc(s.special)}</b></div><div><span>Boost power</span><b>×${e.boostMult.toFixed(2)}</b></div><div><span>Boost recharge</span><b>${e.boostRegen.toFixed(1)} /s</b></div></div>` : ''}
     <div class="panel stats up">${bars}</div>
     <p class="lede small">Cyan is the factory spec; amber shows what your upgrades add. Upgrades change the real flight model; paint never does.</p>
     <div class="panel kv"><div><span>Paint</span><b>${cust.paint ? esc(nm(cust.paint)) : '<i class="swatch" style="background:' + cust.primary + '"></i>' + cust.primary}</b></div><div><span>Pattern</span><b>${esc(nm(cust.pattern))}</b></div>
       <div><span>Finish</span><b>${esc(nm(cust.finish))}</b></div><div><span>Exhaust · contrails</span><b>${esc(nm(cust.exhaust))} · ${esc(nm(cust.trail))}</b></div></div>
-    <div class="row">${g('tab:upgrades', 'Upgrade this ship')}${g('tab:paint', 'Paint this ship')}</div>`;
+    ${v.lock ? '' : `<div class="row">${g('tab:upgrades', 'Upgrade this ship')}${g('tab:paint', 'Paint this ship')}</div>`}`;
 }
 
 // ---------------- Upgrades ----------------
@@ -155,19 +158,32 @@ export function tabShop(v) {
   }
   return `${gseg(v.cats.map(c => [`scat:${c.id}`, c.id === 'premium' ? 'Premium — Coming Soon' : c.name, c.id]), v.cat, 'sm wrap')}
     <div class="panel detail">${detail}</div><div class="icards">${cards}</div>
-    <p class="lede small">Credits and Style Tokens are earned in races and cannot be bought. The shop has no real-money purchases.</p>`;
+    <p class="lede small">Credits and Style Tokens come from the season pass boxes (Style Tokens also from wins, records, championships and milestones) and cannot be bought. The shop has no real-money purchases.</p>`;
 }
 
 // ---------------- results: reward panel ----------------
 export function rewardHTML(r, wallet) {
   if (!r) return '';
   if (!r.ok) return `<div class="panel rewards"><h3>Reward</h3><p class="reason">${esc(r.duplicate ? 'This race was already paid.' : r.message || 'No reward.')}</p></div>`;
-  const cr = r.lines.filter(l => l.CR), st = r.lines.filter(l => l.ST);
-  return `<div class="panel rewards"><div class="rw-top"><span>${esc(cr[0] ? cr[0].name : 'Reward')}</span><b class="cr">+${fmtCR(r.credits)}</b></div>
+  const main = r.lines.find(l => l.SP || l.CR), st = r.lines.filter(l => l.ST && !l.SP && !l.CR), sp = r.econ === 'pass' || (r.sp > 0 && !r.credits); // V26: races pay Season Points
+  return `<div class="panel rewards"><div class="rw-top"><span>${esc(main ? main.name : 'Reward')}</span>${sp ? `<b class="sp">+${fmtSP(r.sp)}</b>` : `<b class="cr">+${fmtCR(r.credits)}</b>`}</div>
     <div class="rw-parts">${r.parts.map(([l, x], k) => `${k ? '<i>×</i>' : ''}<span>${esc(l)} <b>${typeof x === 'number' && x < 10 ? x.toFixed(2) : n0(x)}</b></span>`).join('')}</div>
     ${st.map(l => `<div class="rw-line"><span>${esc(l.name)}</span><b class="st">+${fmtST(l.ST)}</b></div>`).join('')}
     ${(r.unlocks || []).map(id => `<div class="rw-line"><span>Unlocked: ${esc(ITEM[id].name)}</span><b class="good">NEW</b></div>`).join('')}
+    ${r.pass ? passStepHTML(r.pass, r.completion && r.completion.ok ? r.completion.pass : null) : ''}
     <div class="rw-bal"><span>Balance</span>${walletHTML(wallet)}</div>${r.saved === false ? '<p class="reason">This browser would not let the game save: your career lasts until the page is closed.</p>' : ''}${r.pending ? '<p class="rw-acct">Saving to your account…</p>' : ''}</div>`;
+}
+
+// V26: how a race moved the season pass: a bar to the next tier, and a note when a box is ready to open
+export function passStepHTML(st, more) {
+  const def = passDef(st.id); if (!def) return '';
+  const after = more ? more.after : st.after, tierB = st.tierBefore, tierA = more ? more.tierAfter : st.tierAfter, n = def.tiers.length;
+  const lo = tierA < n ? pointsFor(def, tierA) : pointsFor(def, n), hi = tierA < n ? pointsFor(def, tierA + 1) : lo, f = tierA < n ? (after - lo) / (hi - lo) : 1;
+  const fresh = tierA - tierB;
+  return `<div class="rw-pass"><div class="rw-line"><span>${esc(def.league)} · ${esc(def.name)} pass</span><b class="sp">Tier ${tierA} of ${n}</b></div>
+    <div class="pbar" role="progressbar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${Math.round(f * 100)}"><i style="width:${(Math.max(0, Math.min(1, f)) * 100).toFixed(1)}%"></i></div>
+    <div class="rw-parts"><span>${tierA < n ? `${fmtSP(after - lo)} of ${fmtSP(hi - lo)} to tier ${tierA + 1}` : `Pass complete · ${fmtSP(after)}`}</span></div>
+    ${fresh > 0 ? `<button class="btn sm primary" data-act="pass" data-arg="open">${fresh === 1 ? `Tier ${tierA} reached · open it in the Season pass` : `${fresh} tiers reached · open them in the Season pass`}</button>` : ''}</div>`;
 }
 
 // ---------------- championship ----------------
@@ -176,11 +192,13 @@ export function ladderHTML(champs, cur, laps) {
     const bonus = Math.round(CHAMPIONSHIP_REWARDS.completion[d] * lapMult(laps));
     return `<button class="rung" data-act="diff" data-arg="${d}" aria-pressed="${cur === d}"${open ? '' : ' disabled'}><b>${DIFF_LABEL[d]}</b>
       <span>${open ? (done ? `Completed ×${done}${champs.titles[d] ? ` · titles ×${champs.titles[d]}` : ''}` : 'Unlocked') : `🔒 Complete ${DIFF_LABEL[prev]} first`}</span>
-      <em>Completion bonus ${fmtCR(bonus)} · +${CHAMPIONSHIP_REWARDS.tokens.completion[d]} ST</em></button>`; }).join('')}</div>`;
+      <em>Completion bonus ${fmtSP(bonus)} · +${CHAMPIONSHIP_REWARDS.tokens.completion[d]} ST</em></button>`; }).join('')}</div>`; // V26: paid in Season Points
 }
-export function runTable(results, total) {
-  return `<table class="res"><tr><th>RND</th><th>COURSE</th><th>POS</th><th>PTS</th><th>CREDITS</th></tr>${results.map(r => `<tr><td class="p">${r.round + 1}</td><td>${esc(trackName(r.track))}</td><td class="n">P${r.place}</td><td class="n">${r.points}</td><td class="n">${fmtCR(r.credits)}</td></tr>`).join('')}
-    ${total != null ? `<tr class="sum"><td></td><td>Race rewards</td><td></td><td></td><td class="n"><b>${fmtCR(total)}</b></td></tr>` : ''}</table>`;
+// V26: a round paid Season Points (or, in a run raced before V26, Credits)
+const earned = (sp, cr) => (sp || !cr ? fmtSP(sp || 0) : fmtCR(cr));
+export function runTable(results, total, totalCR = 0) {
+  return `<table class="res"><tr><th>RND</th><th>COURSE</th><th>POS</th><th>PTS</th><th>REWARD</th></tr>${results.map(r => `<tr><td class="p">${r.round + 1}</td><td>${esc(trackName(r.track))}</td><td class="n">P${r.place}</td><td class="n">${r.points}</td><td class="n">${earned(r.sp, r.credits)}</td></tr>`).join('')}
+    ${total != null ? `<tr class="sum"><td></td><td>Race rewards</td><td></td><td></td><td class="n"><b>${earned(total, totalCR)}</b>${total && totalCR ? ` <small>+ ${fmtCR(totalCR)}</small>` : ''}</td></tr>` : ''}</table>`;
 }
 export function champHubHTML(v) {
   const st = v.standings, done = v.final, run = v.run;
@@ -188,44 +206,48 @@ export function champHubHTML(v) {
     ${st.map((e, k) => `<tr class="${e.name === 'YOU' ? 'me' : ''}"><td class="p">${k + 1}</td><td>${esc(e.name)}</td><td class="n">${e.wins}</td><td class="n"><b>${e.points}</b></td></tr>`).join('')}</table></div>`;
   const cal = (run && run.tracks) || CHAMPIONSHIP; // V10: the run's own six courses
   if (!done) return `<div class="col center" style="width:min(900px,100%)"><div class="row between"><h3>${DIFF_LABEL[run.diff]} Championship · after round ${run.round} of ${cal.length} · ${run.laps} lap${run.laps > 1 ? 's' : ''}</h3>${walletHTML(v.wallet)}</div>
-    <h2>Standings</h2><div class="split2">${table}<div class="panel"><h3>This run so far</h3>${runTable(run.results, run.credits.races)}<p class="lede small">Calendar: ${cal.map((id, k) => `${k + 1}. ${k < run.round ? '✓ ' : ''}${esc(trackName(id))}`).join(' · ')}</p><p class="lede small">Finish all ${cal.length} rounds for the completion bonus of ${fmtCR(v.bonus)} plus a final-standing bonus.</p></div></div>
+    <h2>Standings</h2><div class="split2">${table}<div class="panel"><h3>This run so far</h3>${runTable(run.results, (run.sp || {}).races || 0, run.credits.races)}<p class="lede small">Calendar: ${cal.map((id, k) => `${k + 1}. ${k < run.round ? '✓ ' : ''}${esc(trackName(id))}`).join(' · ')}</p><p class="lede small">Finish all ${cal.length} rounds for the completion bonus of ${fmtSP(v.bonus)} plus a final-standing bonus.</p></div></div>
     <div class="actbar"><div class="row">${v.next ? `<button class="btn primary" data-act="nextRound">Round ${run.round + 1}: ${esc(trackName(v.next))}</button>` : ''}<button class="btn" data-act="menu">Save and exit</button>
       ${v.armedAbandon ? '<button class="btn danger" data-act="champAbandon" data-arg="confirm">Confirm: abandon this run</button>' : '<button class="btn" data-act="champAbandon">Abandon run</button>'}</div></div>
     <p class="lede small">Your progress in this championship is saved after every round; you can leave and continue it later from the main menu.</p></div>`;
-  const c = v.completion, s = c.run, credits = s.credits;
+  const c = v.completion, s = c.run, credits = s.credits, sp = s.sp || { races: 0, completion: 0, standing: 0, total: 0 }, inSP = c.econ === 'pass' || sp.total > 0; // V26: bonuses in Season Points
+  const bonusOf = k => (inSP ? `<b class="sp">+${fmtSP(sp[k])}</b>` : `<b class="cr">+${fmtCR(credits[k])}</b>`);
   const head = c.standing === 1 ? 'You are champion' : `${esc(st[0].name)} takes the title`;
   return `<div class="col center" style="width:min(980px,100%)"><div class="row between"><h3>${DIFF_LABEL[s.diff]} Championship · complete · ${s.laps} lap${s.laps > 1 ? 's' : ''} per round</h3>${walletHTML(v.wallet)}</div>
     <h2>${head}</h2>
     ${c.newlyUnlocked ? `<div class="unlockbar"><b>${DIFF_LABEL[c.newlyUnlocked]} Championship unlocked</b><span>${c.newlyUnlocked === DIFF_ORDER[DIFF_ORDER.length - 1] ? `${DIFF_LABEL[c.newlyUnlocked]} is the highest difficulty.` : 'The next step on the ladder is open.'}</span></div>` : c.isHighest ? `<div class="unlockbar ace"><b>${DIFF_LABEL[s.diff]} completed</b><span>${DIFF_LABEL[s.diff]} is the highest championship difficulty. Replay any championship to earn its rewards again.</span></div>` : ''}
     <div class="split2">${table}
       <div class="panel"><h3>This run</h3><div class="kv"><div><span>Completion</span><b class="good">Completed</b></div><div><span>Final standing</span><b>P${c.standing} of ${st.length} · ${s.points} pts</b></div></div>
-        ${runTable(s.results, credits.races)}
-        <div class="rw-line"><span>Completion bonus (${DIFF_LABEL[s.diff]}, ${s.laps} lap${s.laps > 1 ? 's' : ''})</span><b class="cr">+${fmtCR(credits.completion)}</b></div>
-        <div class="rw-line"><span>Final-standing bonus (P${c.standing}${c.standingShare ? `, ${Math.round(c.standingShare * 100)}%` : ''})</span><b class="cr">+${fmtCR(credits.standing)}</b></div>
+        ${runTable(s.results, sp.races, credits.races)}
+        <div class="rw-line"><span>Completion bonus (${DIFF_LABEL[s.diff]}, ${s.laps} lap${s.laps > 1 ? 's' : ''})</span>${bonusOf('completion')}</div>
+        <div class="rw-line"><span>Final-standing bonus (P${c.standing}${c.standingShare ? `, ${Math.round(c.standingShare * 100)}%` : ''})</span>${bonusOf('standing')}</div>
         ${c.bonusTokens ? `<div class="rw-line"><span>Championship Style Tokens</span><b class="st">+${fmtST(c.bonusTokens)}</b></div>` : ''}
         ${(c.unlocks || []).map(id => `<div class="rw-line"><span>Unlocked: ${esc(ITEM[id].name)}</span><b class="good">NEW</b></div>`).join('')}
-        <div class="rw-top"><span>Total from this championship</span><b class="cr">${fmtCR(credits.total)}</b></div>
+        <div class="rw-top"><span>Total from this championship</span>${inSP ? `<b class="sp">${fmtSP(sp.total)}</b>` : `<b class="cr">${fmtCR(credits.total)}</b>`}</div>
+        ${c.pass ? passStepHTML(c.pass) : ''}
         <div class="rw-bal"><span>Balance now</span>${walletHTML(v.wallet)}</div></div></div>
-    <div class="panel career-line"><h3>Career (all runs)</h3><span>${DIFF_ORDER.filter((d, k) => k < 3 || v.champs.completed[d]).map(d => `${DIFF_LABEL[d]} ×${v.champs.completed[d] || 0}`).join(' · ')} completed</span><span>Titles: ${DIFF_ORDER.reduce((n, d) => n + (v.champs.titles[d] || 0), 0)}</span><span>Lifetime credits earned ${fmtCR(v.earned.CR)}</span></div>
+    <div class="panel career-line"><h3>Career (all runs)</h3><span>${DIFF_ORDER.filter((d, k) => k < 3 || v.champs.completed[d]).map(d => `${DIFF_LABEL[d]} ×${v.champs.completed[d] || 0}`).join(' · ')} completed</span><span>Titles: ${DIFF_ORDER.reduce((n, d) => n + (v.champs.titles[d] || 0), 0)}</span><span>Lifetime credits ${fmtCR(v.earned.CR)}</span></div>
     <div class="actbar"><div class="row"><button class="btn primary" data-act="menu">Main menu</button><button class="btn" data-act="garage">Garage</button></div></div></div>`;
 }
 
 // ---------------- career ----------------
 export function careerHTML(c) {
   const S = c.stats, pct = (a, b) => b ? Math.round(a / b * 100) : 0;
-  const modeRows = [['quick', 'Quick race'], ['champ', 'Championship races'], ['trial', 'Time trial']].map(([k, l]) => { const m = S.byMode[k]; return `<tr><td>${l}</td><td class="n">${m.races}</td><td class="n">${k === 'trial' ? '—' : m.wins}</td><td class="n">${k === 'trial' ? '—' : m.podiums}</td><td class="n">${fmtCR(m.credits)}</td></tr>`; }).join('');
-  const trackRows = TRACK_DEFS.map(d => { const t = S.byTrack[d.id]; return `<tr><td>${esc(courseLabel(d))}</td><td class="n">${t.races}</td><td class="n">${t.wins}</td><td class="n">${t.podiums}</td><td class="n">${t.best ? 'P' + t.best : '—'}</td><td class="n">${fmtCR(t.credits)}</td></tr>`; }).join('');
-  const ch = c.champs, hist = c.history.slice(-8).reverse().map(h => `<tr><td>${esc(trackName(h.track))}</td><td>${h.mode === 'trial' ? 'Trial' : h.mode === 'champ' ? 'Champ' : 'Quick'}${h.diff ? ' · ' + DIFF_LABEL[h.diff] : ''}</td><td class="n">${h.laps}</td><td class="n">${h.mode === 'trial' ? '—' : 'P' + h.place}</td><td class="n">+${n0(h.credits)}${h.tokens ? ` · +${h.tokens} ST` : ''}</td></tr>`).join('') || '<tr><td colspan="5">No races yet.</td></tr>';
-  const runs = ch.runs.slice(-6).reverse().map(r => `<tr><td>${DIFF_LABEL[r.diff]}</td><td>${r.status === 'completed' ? 'Completed' : 'Abandoned'}</td><td class="n">${r.standing ? 'P' + r.standing : '—'}</td><td class="n">${fmtCR(r.credits.total)}</td></tr>`).join('') || '<tr><td colspan="4">No championships finished yet.</td></tr>';
+  const tallyEarned = t => `${fmtSP(t.sp || 0)}${t.credits ? ` <small>· ${fmtCR(t.credits)}</small>` : ''}`; // V26: Season Points (Credits: races paid before V26)
+  const pv = c.pass && c.pass.ok ? c.pass : null;
+  const modeRows = [['quick', 'Quick race'], ['champ', 'Championship races'], ['trial', 'Time trial']].map(([k, l]) => { const m = S.byMode[k]; return `<tr><td>${l}</td><td class="n">${m.races}</td><td class="n">${k === 'trial' ? '—' : m.wins}</td><td class="n">${k === 'trial' ? '—' : m.podiums}</td><td class="n">${tallyEarned(m)}</td></tr>`; }).join('');
+  const trackRows = TRACK_DEFS.map(d => { const t = S.byTrack[d.id]; return `<tr><td>${esc(courseLabel(d))}</td><td class="n">${t.races}</td><td class="n">${t.wins}</td><td class="n">${t.podiums}</td><td class="n">${t.best ? 'P' + t.best : '—'}</td><td class="n">${tallyEarned(t)}</td></tr>`; }).join('');
+  const ch = c.champs, hist = c.history.slice(-8).reverse().map(h => `<tr><td>${esc(trackName(h.track))}</td><td>${h.mode === 'trial' ? 'Trial' : h.mode === 'champ' ? 'Champ' : 'Quick'}${h.diff ? ' · ' + DIFF_LABEL[h.diff] : ''}</td><td class="n">${h.laps}</td><td class="n">${h.mode === 'trial' ? '—' : 'P' + h.place}</td><td class="n">+${h.sp || !h.credits ? fmtSP(h.sp || 0) : fmtCR(h.credits)}${h.tokens ? ` · +${h.tokens} ST` : ''}</td></tr>`).join('') || '<tr><td colspan="5">No races yet.</td></tr>';
+  const runs = ch.runs.slice(-6).reverse().map(r => `<tr><td>${DIFF_LABEL[r.diff]}</td><td>${r.status === 'completed' ? 'Completed' : 'Abandoned'}</td><td class="n">${r.standing ? 'P' + r.standing : '—'}</td><td class="n">${earned((r.sp || {}).total, r.credits.total)}</td></tr>`).join('') || '<tr><td colspan="4">No championships finished yet.</td></tr>';
   return `<div class="col center" style="width:min(1000px,100%)"><div class="row between"><h3>Career</h3>${walletHTML(c.wallet)}</div><h2>Pilot record</h2>
     <div class="kpis"><div class="panel"><span>Races</span><b>${S.races}</b></div><div class="panel"><span>Wins</span><b>${S.wins}</b></div><div class="panel"><span>Podiums</span><b>${S.podiums}</b></div>
-      <div class="panel"><span>Credits earned</span><b class="cr">${n0(c.earned.CR)}</b></div><div class="panel"><span>Style Tokens earned</span><b class="st">${n0(c.earned.ST)}</b></div>
+      ${pv ? `<div class="panel"><span>${esc(pv.def.name)} pass</span><b class="sp">Tier ${pv.tier}/${pv.tiers}</b><small>${fmtSP(pv.points)}</small></div>` : ''}<div class="panel"><span>Credits earned</span><b class="cr">${n0(c.earned.CR)}</b></div><div class="panel"><span>Style Tokens earned</span><b class="st">${n0(c.earned.ST)}</b></div>
       <div class="panel"><span>Upgrades</span><b>${c.upgrades[0]}/${c.upgrades[1]}</b><small>${pct(c.upgrades[0], c.upgrades[1])}%</small></div><div class="panel"><span>Cosmetics</span><b>${c.cosmetics[0]}/${c.cosmetics[1]}</b><small>${pct(c.cosmetics[0], c.cosmetics[1])}%</small></div></div>
     <div class="panel"><h3>Championships</h3>${ladderHTML(ch, null, 3).replace(/data-act="diff"/g, 'data-act="noop"')}</div>
-    <div class="split2"><div class="panel tablewrap"><h3>By mode</h3><table class="res"><tr><th>MODE</th><th>RACES</th><th>WINS</th><th>PODIUMS</th><th>CREDITS</th></tr>${modeRows}</table></div>
-      <div class="panel tablewrap"><h3>By course</h3><table class="res"><tr><th>COURSE</th><th>RACES</th><th>WINS</th><th>POD.</th><th>BEST</th><th>CREDITS</th></tr>${trackRows}</table></div></div>
+    <div class="split2"><div class="panel tablewrap"><h3>By mode</h3><table class="res"><tr><th>MODE</th><th>RACES</th><th>WINS</th><th>PODIUMS</th><th>EARNED</th></tr>${modeRows}</table></div>
+      <div class="panel tablewrap"><h3>By course</h3><table class="res"><tr><th>COURSE</th><th>RACES</th><th>WINS</th><th>POD.</th><th>BEST</th><th>EARNED</th></tr>${trackRows}</table></div></div>
     <div class="split2"><div class="panel tablewrap"><h3>Recent races</h3><table class="res"><tr><th>COURSE</th><th>MODE</th><th>LAPS</th><th>POS</th><th>EARNED</th></tr>${hist}</table></div>
-      <div class="panel tablewrap"><h3>Championship runs</h3><table class="res"><tr><th>LEVEL</th><th>RESULT</th><th>STANDING</th><th>CREDITS</th></tr>${runs}</table></div></div>
-    <p class="lede small">Career data is saved in this browser only (no cloud sync). Currencies are earned by playing; there are no real-money purchases.</p>
+      <div class="panel tablewrap"><h3>Championship runs</h3><table class="res"><tr><th>LEVEL</th><th>RESULT</th><th>STANDING</th><th>REWARD</th></tr>${runs}</table></div></div>
+    <p class="lede small">Races pay Season Points, which move you along the season pass; its boxes hold the Credits and Style Tokens. Everything is earned by playing; there are no real-money purchases.</p>
     <div class="actbar"><div class="row"><button class="btn primary" data-act="back" data-arg="title">Done</button></div></div></div>`;
 }

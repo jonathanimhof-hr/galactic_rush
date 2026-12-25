@@ -3,6 +3,7 @@
 // already raced in the tournament is not picked again while another eligible course is left.
 import { randomInt } from 'node:crypto';
 import { TRACK_DEFS } from '../src/sim/tracks.js';
+import { LEGACY_COURSES } from './legacy.mjs';
 
 // V16: a course marked offline (Eden Prime) is raced offline only: the stages are picked from the courses every live
 // version of the game knows, so a pilot on an older version is never sent to a course it cannot build.
@@ -11,7 +12,8 @@ import { TRACK_DEFS } from '../src/sim/tracks.js';
 // pilots know, so a field of V23 pilots races every course (the ones added since V16 too), and a field with a pilot on
 // an older version keeps to these eight.
 export const ALL_TRACKS = Object.freeze(TRACK_DEFS.filter(d => !d.offline).map(d => d.id));
-export const ONLINE_TRACKS = Object.freeze(TRACK_DEFS.map(d => d.id)); // every course this server can run
+// V25: and the old ids of the courses V25 reworked (legacy.mjs), for the V23 and V24 games that still race them
+export const ONLINE_TRACKS = Object.freeze([...TRACK_DEFS.map(d => d.id), ...Object.keys(LEGACY_COURSES)]); // every course this server can run
 // a course replaced by a newer one in the games that know both: Halo of Vashti's new route takes the classic route's
 // place wherever every pilot knows it (in a field with an older version, the classic route is raced)
 export const SUPERSEDED = Object.freeze({ ring: 'vashti' });

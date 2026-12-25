@@ -3,6 +3,7 @@
 // at speeds the ship can reach, and produces the official result. Track lengths, checkpoint positions, ship speeds
 // and the handling scale come from the game's own modules, so the server measures progress exactly as the game does.
 import { getTrack, TRACK_DEFS } from '../src/sim/tracks.js';
+import { LEGACY_COURSES } from './legacy.mjs';
 import { HANDLING } from '../src/sim/race.js';
 import { shipById } from '../src/config.js';
 import { unpackState, packState, MP } from '../src/mp/protocol.js';
@@ -26,7 +27,10 @@ const NAMES = Object.fromEntries(TRACK_DEFS.map(d => [d.id, d.name]));
 const cache = new Map();
 export function trackInfo(id) {
   let t = cache.get(id);
-  if (!t) { const tr = getTrack(id); t = { id, name: NAMES[id] || id, L: tr.length, cpS: tr.cpS.slice(), M: tr.cpS.length }; cache.set(id, t); }
+  if (!t) { const old = !NAMES[id] && LEGACY_COURSES[id]; // V25: a course only older games race (legacy.mjs)
+    if (old) t = { id, name: old.name, L: old.L, cpS: old.cpS.slice(), M: old.cpS.length };
+    else { const tr = getTrack(id); t = { id, name: NAMES[id] || id, L: tr.length, cpS: tr.cpS.slice(), M: tr.cpS.length }; }
+    cache.set(id, t); }
   return t;
 }
 // Highest speed a ship can reach (boost and a boost pad together), with a margin.

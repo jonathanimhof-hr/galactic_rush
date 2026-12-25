@@ -39,7 +39,7 @@ export const CITY_TAGS = ['gate', 'harbor', 'agora', 'domes', 'old']; // the cit
 
 export const V24_TRACKS = [
   {
-    id: 'atlantis', name: 'Atlantis', short: 'CITY UNDER THE SEA', theme: 'atlantis', checkpoints: 10, seed: 241, build: 'path10', offline: true,
+    id: 'atlantis2', name: 'Atlantis', short: 'CITY UNDER THE SEA', theme: 'atlantis', checkpoints: 10, seed: 241, build: 'path10', offline: true,
     tagline: 'Dive down a vertical shaft into the deep, pass the pressure locks and race through a vast city under the sea, between its towers and glass domes, then climb the glass spiral back to the surface.',
     path: { x: 0, z: 0, y: 18, heading: 0, w: 34, h: 16, turns: 720, maxBank: 16, segs: [
       { s: 170, tag: 'start' },
@@ -81,11 +81,14 @@ export const V24_TRACKS = [
       // ---- submarines crossing the city (rows of spheres along their hulls: the game's traffic lanes; each runs from a sub pen
       //      beyond one side of the corridor to one beyond the other)
       const S = ATLANTIS.SUB;
-      [['harbor', 0.05, 0.25, 1, 22], ['harbor', 0.48, -0.35, -1, 18], ['agora', 0.3, 0.45, 1, 20], ['domes', 0.45, -0.2, -1, 24], ['old', 0.75, 0.3, 1, 19]].forEach(([tag, f, yk, dir, speed], k) => {
+      // V25: thirteen of them (V24 had five), so that they cross the racing line all the way through the city
+      [['harbor', 0.05, 0.25, 1, 22], ['harbor', 0.48, -0.35, -1, 18], ['agora', 0.3, 0.45, 1, 20], ['domes', 0.45, -0.2, -1, 24], ['old', 0.75, 0.3, 1, 19],
+        ['gate', 0.62, 0.05, -1, 17], ['harbor', 0.8, 0.1, 1, 20], ['agora', 0.1, -0.3, -1, 19], ['agora', 0.55, 0.15, 1, 16], ['agora', 0.8, -0.45, -1, 21],
+        ['domes', 0.15, 0.35, 1, 18], ['domes', 0.75, -0.1, -1, 20], ['old', 0.3, -0.25, -1, 17]].forEach(([tag, f, yk, dir, speed], k) => {
         const i = I(tag, f), span = 2 * (t.w[i] + 70);
         t.traffic.push({ i, y: yk * t.h[i], dir, speed, spacing: S.sp, phase: rng.range(0, span), n: S.n, r: S.r, seed: 2400 + k, kind: 'sub' }); });
       // ---- boost pads and ion cells
-      pads(t, [I('start', 0.55), I('tube', 0.15), I('tube', 0.8), I('gate', 0.3), I('harbor', 0.5), I('agora', 0.15), I('domes', 0.3), I('domes', 0.7), I('old', 0.5), I('spiral', 0.3), I('spiral', 0.75), I('home', 0.5)]);
+      pads(t, [I('start', 0.55), I('tube', 0.15), I('tube', 0.8), I('gate', 0.3), I('harbor', 0.5), I('agora', 0.15), I('domes', 0.3), I('domes', 0.7), I('old', 0.5), I('spiral', 0.3), I('spiral', 0.75), I('arrival', 0.5)]); // V25: the last one on the run from the lift (V24's stood on the grid, in the home straight)
       cells(t, [I('tube', 0.5), I('gate', 0.55), I('harbor', 0.3), I('agora', 0.75), I('domes', 0.55), I('old', 0.2), I('spiral', 0.55), I('home', 0.25)], rng);
       // ---- the locks' flood jets (front.js, kind 'jet'): nozzles in the chamber's walls fire water straight across it, in turn
       const jets = [];

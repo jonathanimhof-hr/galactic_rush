@@ -35,7 +35,8 @@ export class AIPilot {
     const lf = t.w[i] < 30 ? 0.97 : 0.82;
     const kl = Math.max(Math.abs(t.kLatS[i]), Math.abs(t.kLat[i]) * 0.9) * lf + 1e-4, kv = Math.max(Math.abs(t.kVertS[i]), Math.abs(t.kVert[i]) * 0.9) * lf + 1e-4;
     const yr = d.yawRate * 0.92, pr = d.pitchRate * 0.92;
-    return Math.min(yr / kl, pr / kv) * this.margin;
+    const v = Math.min(yr / kl, pr / kv) * this.margin;
+    return t.aiCap ? Math.min(v, t.aiCap[i] * this.margin) : v; // V25: a course may cap the speed a pilot can hold through a narrow section (Dune Expanse's slot); no other course has t.aiCap
   }
 
   update(dt) {

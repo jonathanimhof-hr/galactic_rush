@@ -1,14 +1,15 @@
 // GALACTIC RUSH V23 — Dune Expanse, the desert planet (src/sim/tracks-v23.js). Sandport on the open sand; the great
-// dunes (transverse ridges with gentle windward slopes and steep slip faces, ripples across the wind); the rock plateau
-// and the slot canyon cut into it, its walls in beds of sandstone, overhanging the corridor in places, the ruins of a
-// lost city carved into them (duneruins.js); the sandstorm, a towering wall of dust seen from far off that thickens the
-// air to a brown dusk inside it; the long flat pan where the sandworm breaks through the course (dunebattle.js); mesas
-// and buttes on the horizon; two suns.
+// dunes (transverse ridges with gentle windward slopes and steep slip faces, ripples across the wind); the sandstone massif
+// with the slot canyon and the temple carved into it (V25: duneslot.js); the sandstorm, a towering wall of dust seen from
+// far off that thickens the air to a brown dusk inside it; the long flat pan where the sandworm breaks through the course
+// (dunebattle.js); mesas and buttes on the horizon; two suns.
 // The corridor's floor is the sand along the dunes: the ground is laid on it there (no invisible floor under a jump:
-// src/sim/sky.js makes the crests real jumps). Every vertex of the ground near the course is held at or below the
-// corridor's floor wherever a triangle through it could reach into the corridor, so no ground enters the corridor; the
-// canyon's walls are built outward from its edges; every solid thing inside the corridor is drawn exactly where it
-// collides (tests/v23-dune-audit.mjs).
+// src/sim/sky.js makes the crests real jumps), and it is solid: a ship skimming it throws up sand. Every vertex of the ground
+// near the course is held at or below the corridor's floor wherever a triangle through it could reach into the corridor,
+// so no ground enters the corridor. V25: nor does the land far out, which V23 laid under the near ground everywhere, sunk
+// only 10 m, so that over the dunes and at the canyon it stood up through the corridor: it now ends where the near ground
+// begins. Every solid thing inside the corridor is drawn exactly where it collides (tests/v25-dune-audit.mjs, which also
+// checks the land far out).
 import { Vec3, Quat, makeRng } from '../../math.js';
 import { Geo } from '../geo.js';
 import { hexField, gates, pickups, routeGuides, v3 } from './common.js';
@@ -20,14 +21,16 @@ import { ensureSkyPrograms } from './skykit.js';
 import { ensureFrontPrograms } from './frontkit.js';
 import { buildDuneRuins } from './duneruins.js';
 import { buildDuneWorm } from './dunebattle.js';
+import { buildDuneSlot } from './duneslot.js';
+import { ensureDunePrograms, TEMPLE } from './dunekit.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-const SAND = ['start', 'dunes', 'jump1', 'jump2', 'jump3', 'storm', 'worm', 'home'], CANYON = ['descent', 'canyon', 'temple', 'arches', 'climb'];
-export const DUNE = Object.freeze({ GAP: 9, PLATEAU: 46, GS: 12 }); // the canyon walls GAP m beyond the corridor's sides; the plateau's top; the ground's grid
+const SAND = ['start', 'dunes', 'jump1', 'jump2', 'jump3', 'storm', 'worm', 'home'], CANYON = ['wash', 'slot', 'pouroff', 'plaza', 'portal', 'hall', 'apse', 'sanctum', 'passage', 'gorge'];
+export const DUNE = Object.freeze({ GAP: 9, PLATEAU: 46, RISE: 40, GS: 12 }); // the ground lowered GAP + 18 m beyond the canyon's sides; the plateau's top at its rim, and how much higher the massif rises round the temple; the ground's grid
 
 export function buildDune(gfx, t) {
-  ensurePrograms(gfx); ensureV10Programs(gfx); ensureEdenPrograms(gfx); ensureSkyPrograms(gfx); ensureFrontPrograms(gfx);
+  ensurePrograms(gfx); ensureV10Programs(gfx); ensureEdenPrograms(gfx); ensureSkyPrograms(gfx); ensureFrontPrograms(gfx); ensureDunePrograms(gfx);
   const rng = makeRng(t.def.seed * 41 + 7), R = () => rng(), items = [], N = t.N, clear = new Clearance(t);
   const okS = (p, r, m = 4) => clear.sphere(p, r, m);
   const tagOf = new Array(N); for (const [tag, ids] of t.tags) for (const i of ids) tagOf[i] = tag;
@@ -48,9 +51,10 @@ export function buildDune(gfx, t) {
 
   // ---------------------------------------------------------------- the landscape
   // the plateau round the canyon: its spine the canyon's samples, its edge an irregular cliff 230-300 m out
-  const spine = [...at('descent'), ...at('canyon'), ...at('temple'), ...at('arches')].sort((a, b) => a - b), spineSet = new Set(spine);
+  const spine = [...at('wash'), ...at('slot'), ...at('pouroff'), ...at('plaza'), ...TEMPLE.flatMap(at)].sort((a, b) => a - b), spineSet = new Set(spine), spineRank = new Map(spine.map((i, k) => [i, k / spine.length]));
   const RG = 160, rgrid = new Map(); for (const i of spine) { const k = gk(Math.floor(PX[i] / RG), Math.floor(PZ[i] / RG)); let a = rgrid.get(k); if (!a) rgrid.set(k, a = []); a.push(i); }
-  const spineDist = (x, z) => { let bd = 1e18; const cx = Math.floor(x / RG), cz = Math.floor(z / RG); for (let a = cx - 3; a <= cx + 3; a++) for (let b = cz - 3; b <= cz + 3; b++) { const l = rgrid.get(gk(a, b)); if (!l) continue; for (const i of l) { const d = (PX[i] - x) ** 2 + (PZ[i] - z) ** 2; if (d < bd) bd = d; } } return Math.sqrt(bd); };
+  let spineNear = -1; // the spine's sample nearest to the last point asked
+  const spineDist = (x, z) => { let bd = 1e18; spineNear = -1; const cx = Math.floor(x / RG), cz = Math.floor(z / RG); for (let a = cx - 3; a <= cx + 3; a++) for (let b = cz - 3; b <= cz + 3; b++) { const l = rgrid.get(gk(a, b)); if (!l) continue; for (const i of l) { const d = (PX[i] - x) ** 2 + (PZ[i] - z) ** 2; if (d < bd) { bd = d; spineNear = i; } } } return Math.sqrt(bd); };
   // the worm's pan: flat sand round the worm's sites
   const wormSites = ((t.front && t.front.worms) || []).map(o => ({ i: o.i, p: t.pos[o.i], X: o.X }));
   // the dunes: transverse ridges across the wind (gentle windward slopes, slip faces to leeward), their crests wandering
@@ -65,7 +69,8 @@ export function buildDune(gfx, t) {
   function natural(x, z) {
     let y = dunesAt(x, z), rock = 0, hard = 0, scrub = smooth(0.62, 0.8, fbm2(x / 400, z / 400, 12, 2)) * 0.4;
     const sd = spineDist(x, z), edge = 230 + 70 * fbm2(x / 260, z / 260, 13, 3);
-    if (sd < edge + 80) { const top = DUNE.PLATEAU + 5 * fbm2(x / 180, z / 180, 14, 3) - 3 + 8 * ridged2(x / 500, z / 500, 15, 2), k = smooth(edge + 70, edge, sd);
+    if (sd < edge + 80) { const f = spineNear >= 0 ? spineRank.get(spineNear) : 0, rise = DUNE.RISE * smooth(0.1, 0.5, f) * (0.85 + 0.3 * fbm2(x / 300, z / 300, 17, 2)); // V25: the massif rises toward the temple, so the slot is cut ever deeper
+      const top = DUNE.PLATEAU + rise + 5 * fbm2(x / 180, z / 180, 14, 3) - 3 + 8 * ridged2(x / 500, z / 500, 15, 2), k = smooth(edge + 70, edge, sd);
       const yy = top * k + y * (1 - k) - 22 * smooth(edge + 20, edge + 70, sd) * k; if (yy > y) { y = yy; rock = Math.max(rock, smooth(0.15, 0.9, k) * 0.55 + smooth(edge - 10, edge + 40, sd) * 0.5); } }
     hard = smooth(0.55, 0.75, fbm2(x / 300, z / 300, 16, 2)) * (1 - rock) * 0.6;
     return [y, rock, hard, scrub];
@@ -121,38 +126,15 @@ export function buildDune(gfx, t) {
       const y = inside ? y0 - 10 : y0, tn = 0.92 + 0.16 * fbm2(x / 400, z / 400, 22, 2);
       hf.push(y); pos.push(x, y, z); col.push(SANDC[0] * tn, SANDC[1] * tn, SANDC[2] * tn, 1); mat.push(rk, 1 - rk, 0.2, 0.1); }
     for (let b = 0; b <= FN; b++) for (let a = 0; a <= FN; a++) { const hx = hf[b * (FN + 1) + Math.min(FN, a + 1)] - hf[b * (FN + 1) + Math.max(0, a - 1)], hz = hf[Math.min(FN, b + 1) * (FN + 1) + a] - hf[Math.max(0, b - 1) * (FN + 1) + a], nl = Math.hypot(hx, 2 * FS, hz); nor.push(-hx / nl, 2 * FS / nl, -hz / nl); }
-    for (let b = 0; b < FN; b++) for (let a = 0; a < FN; a++) { const i0 = b * (FN + 1) + a; idx.push(i0, i0 + FN + 1, i0 + 1, i0 + 1, i0 + FN + 1, i0 + FN + 2); }
+    // V25: a cell of the far land is left out where the near ground covers it whole (V23 kept it there, sunk only 10 m: over
+    // the dunes and at the canyon it stood up through the corridor)
+    const inBox = (x, z) => x > bx0 + 1 && x < bx1 - 1 && z > bz0 + 1 && z < bz1 - 1;
+    for (let b = 0; b < FN; b++) for (let a = 0; a < FN; a++) { const x0 = F0x + a * FS, z0 = F0z + b * FS; if (inBox(x0, z0) && inBox(x0 + FS, z0) && inBox(x0, z0 + FS) && inBox(x0 + FS, z0 + FS)) continue;
+      const i0 = b * (FN + 1) + a; idx.push(i0, i0 + FN + 1, i0 + 1, i0 + 1, i0 + FN + 1, i0 + FN + 2); }
     items.push({ mesh: gfx.mesh({ pos: new Float32Array(pos), nor: new Float32Array(nor), col: new Float32Array(col), mat: new Float32Array(mat), idx: new Uint32Array(idx) }), prog: 'c18sand', visible: true, tag: 'far land' }); }
 
-  // ---------------------------------------------------------------- the canyon's walls: beds of sandstone from below its floor up to the
-  // plateau's top, built outward from GAP m beyond the corridor's sides; above the corridor they lean in over it in places
-  // where the ruins need the wall flat: behind the temple's facade on the right (10.2 m beyond the corridor's side, up to
-  // 56 m over the floor); the colossi's alcove on the left (24 m beyond it, up to 33 m)
-  const tIds = at('temple'), tPos = new Map(tIds.map((i, k) => [i, k / tIds.length]));
-  const wallOver = (i, side, yUp) => { const f = tPos.get(i); if (f === undefined) return null; const w = t.w[i];
-    if (side > 0 && f > 0.03 && f < 0.97 && yUp < 56) return w + 10.2;
-    if (side < 0 && f > 0.2 && f < 0.8 && yUp < 33) return w + 24; return null; };
-  const walls = new Geo(), ROCKC = [1.05, 1, 0.95, 1], SANDTOP = [1.2, 1.78, 2.05, 1];
-  { const ids = [...at('rim').slice(-12), ...spine, ...at('climb')].sort((a, b) => a - b), step = 2, rows = [];
-    for (let k = 0; k < ids.length; k += step) rows.push(ids[k]);
-    for (const side of [-1, 1]) { let prev = null;
-      for (const i of rows) { const p = t.pos[i], B = t.bin[i], Nn = t.nrm[i], w = t.w[i], h = t.h[i], fl = floorAt(i, side * w) - 3;
-        const outer = P(t, i, side * (w + DUNE.GAP + 10), 0), top = Math.max(fl + 1, natural(outer.x, outer.z)[0] + 2), hgt = top - fl, rowsV = 28, col = [];
-        for (let v = 0; v <= rowsV; v++) { const yAbs = fl + hgt * v / rowsV, yRel = yAbs - (p.y), above = Math.max(0, yRel - (h + 8)),
-            nz = fbm2(i * 0.05, yAbs / 22, 31 + side, 3), lean = above > 0 ? Math.min(above * 0.28, 16) * smooth(0.45, 0.7, fbm2(i * 0.02, 1, 33 + side, 2)) : 0,
-            ov = wallOver(i, side, yAbs - fl), off = ov ?? (w + DUNE.GAP + 7 * nz + 3 * ridged2(i * 0.11, yAbs / 9, 35 + side, 2) - lean + (yRel < -h + 6 ? 2 : 0)), q = v3(p.x + B.x * side * off, yAbs, p.z + B.z * side * off);
-          col.push(q); }
-        if (prev) { const n = col.length;
-          for (let v = 0; v < n - 1; v++) { const a = prev[v], b = col[v], c = col[v + 1], d = prev[v + 1], nn = new Vec3().crossVectors(new Vec3().subVectors(b, a), new Vec3().subVectors(d, a)).normalize(); if (nn.x * B.x * side + nn.z * B.z * side > 0) nn.scale(-1);
-            walls.M = [1, 0.2, 0, 0]; const ia = walls.raw(a, nn, ROCKC), ib = walls.raw(b, nn, ROCKC), ic = walls.raw(c, nn, ROCKC), id = walls.raw(d, nn, ROCKC); walls.quad(ia, ib, ic, id); }
-          // the wall's top: a lip back onto the plateau
-          const ta = prev[n - 1], tb = col[n - 1], back = v3(B.x * side, 0, B.z * side).scale(24), up = v3(0, 1, 0); walls.M = [0.7, 0.5, 0.2, 0];
-          const i1 = walls.raw(ta, up, SANDTOP), i2 = walls.raw(tb, up, SANDTOP), i3 = walls.raw(tb.clone().add(back).add(v3(0, -0.6, 0)), up, SANDTOP), i4 = walls.raw(ta.clone().add(back).add(v3(0, -0.6, 0)), up, SANDTOP); walls.quad(i1, i2, i3, i4); }
-        prev = col; } } }
-  items.push({ mesh: gfx.mesh(walls.build()), prog: 'c18sand', visible: true, cast: true, tag: 'walls' });
-
   // ---------------------------------------------------------------- the sky: two suns, high thin cloud, dust in the air
-  const SUN = v3(-0.7, 0.42, 0.58).normalize(), SUN2 = v3(-0.35, 0.22, 0.91).normalize(); // from the dunes' windward side, so their slip faces lie in shade
+  const SUN = v3(-0.62, 0.6, 0.52).normalize(), SUN2 = v3(-0.35, 0.22, 0.91).normalize(); // from the dunes' windward side, so their slip faces lie in shade (V25: higher, 37 degrees, so that it reaches down into the slot here and there)
   const U = { uCloud: [5200, 0.00018, 0.28, 0.18], uWind: [0.0016, 0.0006, 0], uFlash: [0, 0, 0, 2500], uCloudLo: [0.7, 0.56, 0.42], uCloudHi: [1.25, 1.05, 0.82], uGlow: [0.3, 0.18, 0.08], uCloud2: [2600, 0.0004, 0.2, 0.25], uWind2: [0.003, 0.0014, 0], uScud: [0.6, 0.5, 0.4] };
   const domeIt = { mesh: gfx.mesh(domeGeo(64, 18).build()), prog: 'v9cloud', pos: new Vec3(), quat: new Quat(), scale: 26000, uniforms: U, blend: 'normal', layer: -1, visible: true, tag: 'sky' }; items.push(domeIt);
   const ENV0 = { sunCol: [2.9, 2.35, 1.75], fogCol: [0.62, 0.52, 0.42], fog: 0.00007, envInt: 0.78, expo: 0.8, shafts: 0.45 };
@@ -170,6 +152,7 @@ export function buildDune(gfx, t) {
         dust.push({ p, s: 140 + crng() * 220, k, rot: crng() * 6.283, sd: [crng() * 9, crng() * 9, crng()] }); } } }
 
   // ---------------------------------------------------------------- the ruins, Sandport, the obstacles; the sandworm
+  const slot = buildDuneSlot(gfx, t, W, items); // V25: the slot canyon, the temple, the gorge
   const ruins = buildDuneRuins(gfx, t, W, items);
   const worm = buildDuneWorm(gfx, t, W, items);
 
@@ -179,18 +162,31 @@ export function buildDune(gfx, t) {
   items.push(...hex.items, ...gt.items, ...pk.items, ...rg.items);
 
   // ---------------------------------------------------------------- the course's parts, named on the first lap
-  const notes = [['start', 'Sandport'], ['dunes', 'The Great Dunes'], ['rim', 'The Plateau'], ['descent', 'Into the Canyon'], ['temple', 'The Temple of the First Ones'], ['arches', 'The Arches'], ['climb', 'Out of the Canyon'], ['storm', 'Sandstorm'], ['worm', 'Worm Country'], ['home', 'Home Straight']]
+  const notes = [['start', 'Sandport'], ['dunes', 'The Great Dunes'], ['rim', 'The Plateau'], ['wash', 'Into the Slot'], ['pouroff', 'Dry Falls'], ['plaza', 'The Temple of the First Ones'], ['hall', 'The Great Hall'], ['sanctum', 'The Sanctuary'], ['gorge', 'The Gorge'], ['storm', 'Sandstorm'], ['worm', 'Worm Country'], ['home', 'Home Straight']]
     .map(([tag, text]) => ({ i: at(tag)[0], text }));
   let lastTi = -1; const notice = me => { if (!me || me.wrecked || me.lap > 1) return null; const ti = me.ti, prev = lastTi; lastTi = ti; if (prev < 0 || ti === prev) return null;
     for (const n of notes) if (n.i > prev && n.i <= ti && ti - prev < 40) return { text: n.text, style: '', dur: 1.8 }; return null; };
 
   const fr = new Frustum(), sfx = [], loc = {}; let lastI = 0, sandT = 0, storm = 0;
+  // V25: a ship whose hull skims the sand (along the dunes, on the slot's and the gorge's floor) throws up a spray of it behind
+  // and beside it, more the lower and the faster it flies; striking it hard throws up a burst
+  const SANDY = new Set([...SAND, 'wash', 'slot', 'pouroff', 'plaza', 'gorge']), sprayT = new Map();
+  function sandSpray(dt, race, fx) {
+    for (const r of race.racers) { if (r.wrecked || r.ti == null || !SANDY.has(tagOf[r.ti])) continue; const i = r.ti, s = r.ship, rad = s.def.radius || 2.5, h = t.h[i];
+      const gap = (r.ly ?? 0) + h - rad; if (gap > 4.5) continue; const sp = s.vel.len(); if (sp < 25) continue;
+      const k = (1 - gap / 4.5) * Math.min(1, sp / 140); let acc = (sprayT.get(r.id) || 0) + dt * 60 * k; const n = Math.floor(acc); sprayT.set(r.id, acc - n);
+      const Nn = t.nrm[i], fl = s.pos.clone().addScaled(Nn, -(gap + rad)), vx = s.vel.x, vy = s.vel.y, vz = s.vel.z;
+      for (let j = 0; j < Math.min(n, 6); j++) { const side = Math.random() < 0.5 ? -1 : 1, B = t.bin[i], q = 0.5 + Math.random();
+        fx.spawn(fl.x - vx * 0.03 + B.x * side * q * 2, fl.y + 0.3, fl.z - vz * 0.03 + B.z * side * q * 2, vx * 0.35 + B.x * side * (6 + 10 * Math.random()), 3 + 9 * Math.random() * k, vz * 0.35 + B.z * side * (6 + 10 * Math.random()), 0.9 + 0.7 * Math.random(), 1.2, 4 + 5 * k, 0.86, 0.66, 0.44, 0.45 * k, false, 0.6, 0, 14); void vy; }
+      if (n && Math.random() < dt * 4 * k) fx.bbHaze.add(fl.x - vx * 0.12, fl.y + 2, fl.z - vz * 0.12, 6 + 8 * k, 0.82, 0.62, 0.42, 0.22 * k, Math.random() * 6, Math.random() * 9, Math.random() * 9, Math.random()); }
+  }
   return { items, env, notice, W, sfx,
-    cull(cam) { fr.set(cam, gfx); ruins.cull && ruins.cull(fr); },
+    cull(cam) { fr.set(cam, gfx); ruins.cull && ruins.cull(fr); slot.cull && slot.cull(fr, cam); },
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time);
-      ruins.update && ruins.update(dt, time, fx, cam, race);
+      ruins.update && ruins.update(dt, time, fx, cam, race); slot.update && slot.update(dt, time, fx, cam, race);
+      if (fx && race) sandSpray(dt, race, fx); // V25: the sand is solid: ships skimming it throw it up
       worm.update(dt, time, fx, cam, race, sfx);
       if (cam) { domeIt.pos.set(cam.pos.x, 0, cam.pos.z);
         // the storm: where the camera is along the course (its nearest sample, searched near the last one)

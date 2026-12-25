@@ -20,13 +20,18 @@
 //     the other side, its body following its head: a row of spheres (radius r, sp metres apart) along the arc. A ship
 //     its body meets is thrown off it like off any obstacle; its maw (the head's sphere) also costs speed and hull, once
 //     per breach. (src/render/courses/dunebattle.js draws the body exactly on its spheres.)
+//   * V24: the flood jets of Atlantis's pressure locks: a nozzle in the chamber's wall gurgles for FRONT.jetWarn seconds,
+//     then shoots a jet of water straight across the chamber at its height: the jet's front crosses from wall to wall at
+//     `speed` m/s, the jet stands for `hold` seconds, then its tail follows the front across. A ship the jet meets is
+//     shoved along with the water and loses part of its speed and a little hull, once per jet; water is not a wall, so
+//     it never stops a ship dead (the jet's radius is the reach of its spray).
 // The race loop calls frontHit() for a ship after its collisions with the corridor and the static obstacles, only when
 // its course has t.front; the AI pilots take the hazards where they will be when they get there into their choice of
 // line (frontObs(), one guarded call in each of the AI's two steering functions; the other courses' AI is unchanged,
 // tested by whole race replays).
 import { Vec3, clamp, wrapDelta } from '../math.js';
 
-export const FRONT = Object.freeze({ warn: 1.8, blast: 0.9, keep: 0.72, hull: 10, wreckBlast: 0.6, dropTop: 150, boltWarn: 1.1, boltKeep: 0.84, boltHull: 7, boltOut: 8 });
+export const FRONT = Object.freeze({ warn: 1.8, blast: 0.9, keep: 0.72, hull: 10, wreckBlast: 0.6, dropTop: 150, boltWarn: 1.1, boltKeep: 0.84, boltHull: 7, boltOut: 8, jetWarn: 1.0, jetKeep: 0.88, jetHull: 3, jetPush: 9 });
 
 const mod = (a, p) => ((a % p) + p) % p, ease = x => x * x * (3 - 2 * x);
 
@@ -38,8 +43,10 @@ export function frontField(t, spec) {
   const drops = (spec.drops || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const bolts = (spec.bolts || []).map(o => ({ ...o, i: t.wrapIdx(o.i) }));
   const worms = (spec.worms || []).map(o => wormPrep(t, { ...o, i: t.wrapIdx(o.i) })); // V23: Dune Expanse
-  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o]), ...worms.map(o => ['worm', o])] };
+  const jets = (spec.jets || []).map(o => ({ ...o, i: t.wrapIdx(o.i) })); // V24: Atlantis
+  t.front = { shells, wrecks, drops, bolts, all: [...shells.map(o => ['shell', o]), ...wrecks.map(o => ['wreck', o]), ...drops.map(o => ['drop', o]), ...bolts.map(o => ['bolt', o]), ...worms.map(o => ['worm', o]), ...jets.map(o => ['jet', o])] };
   if (worms.length) t.front.worms = worms; // only a course with a sandworm has the field (Frontline's course data stays as it was)
+  if (jets.length) t.front.jets = jets; // only a course with flood jets has the field
   t.front.all.forEach(e => { e[1].id = n++; }); // a hazard's number (the race remembers which ship each blast has struck)
   return t.front;
 }
@@ -77,6 +84,16 @@ export function boltAt(t, o, time) {
   return { state: 0, k: 0, x: from };
 }
 
+// V24: a flood jet at a time: 0 quiet, 1 gurgling (k: 0..1 until it fires), 2 firing (x0..x1: the stretch of the
+// cross-section the water fills, from the nozzle's wall toward the other; side -1 left, 1 right)
+export function jetAt(t, o, time) {
+  const u = mod(time + o.phase, o.period), w = t.w[o.i], from = o.side * (w + (o.out ?? 2)), span = 2 * (w + (o.out ?? 2)), fly = span / o.speed;
+  if (u < FRONT.jetWarn) return { state: 1, k: u / FRONT.jetWarn, x0: from, x1: from };
+  const v = u - FRONT.jetWarn;
+  if (v < fly * 2 + o.hold) { const front = Math.min(1, v / fly), tail = Math.max(0, (v - fly - o.hold) / fly); return { state: 2, k: v / (fly * 2 + o.hold), x0: from - o.side * span * tail, x1: from - o.side * span * front }; }
+  return { state: 0, k: 0, x0: from, x1: from };
+}
+
 // V23: the sandworm's arc in its site's cross-section (a: 0 where it breaks out, 1 where it dives back in): lateral x
 // from side*X to -side*X, height from under the floor up to `peak` and back, z along the course from -lead/2 to lead/2
 export function wormArc(t, o, a, out = { x: 0, y: 0, z: 0 }) {
@@ -103,6 +120,7 @@ export function frontSpheres(t, kind, o, time, out = []) {
   if (kind === 'shell') { const s = shellAt(o, time); if (s.state === 2) out.push({ x: o.x, y: o.y, z: 0, r: s.rad, blast: true }); }
   else if (kind === 'wreck') { const s = wreckAt(t, o, time); if (s.state === 1) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: false }); else if (s.state === 2) out.push({ x: o.x, y: s.y, z: 0, r: s.rad, blast: true }); }
   else if (kind === 'bolt') { const s = boltAt(t, o, time); if (s.state === 2) out.push({ x: s.x, y: o.y, z: 0, r: o.r, blast: true }); }
+  else if (kind === 'jet') { const s = jetAt(t, o, time); if (s.state === 2) { const a = Math.min(s.x0, s.x1), b = Math.max(s.x0, s.x1), n = Math.max(1, Math.ceil((b - a) / o.r)); for (let k = 0; k <= n; k++) out.push({ x: a + (b - a) * k / n, y: o.y, z: 0, r: o.r, blast: true }); } }
   else if (kind === 'worm') { const s = wormAt(o, time); if (s.state === 2) for (let k = 0; k < o.n; k++) { const a = s.head - k * o.da; if (a < 0 || a > 1) continue; const p = wormArc(t, o, a, WP); out.push({ x: p.x, y: p.y, z: p.z, r: wormR(o, k), blast: k === 0 }); } }
   else { const s = dropAt(t, o, time); if (s.state !== 0) for (const p of o.parts) out.push({ x: o.x, y: s.y, z: p.z, r: p.r, blast: false }); }
   return out;
@@ -123,6 +141,7 @@ export function frontHit(t, race, r) {
   const s = r.ship;
   for (const [kind, o] of t.front.all) {
     const di = wrapDelta(r.s - o.i * t.D, t.length); if (Math.abs(di) > 60) continue;
+    if (kind === 'jet') { jetHit(t, race, r, o); continue; } // V24: water, not a wall
     for (const sp of frontSpheres(t, kind, o, race.time, tmpS)) {
       const c = worldOf(t, o.i, sp.x, sp.y, sp.z, P), dx = s.pos.x - c.x, dy = s.pos.y - c.y, dz = s.pos.z - c.z, min = sp.r + s.def.radius;
       if (dx * dx + dy * dy + dz * dz >= min * min) continue;
@@ -139,6 +158,20 @@ export function frontHit(t, race, r) {
   }
 }
 
+// V24: a ship inside a flood jet (within its radius of the stretch it fills) is shoved along with the water: part of its
+// speed lost, the water's push across the chamber, a little hull (not under a shield); once per jet
+function jetHit(t, race, r, o) {
+  const s = race.time, st = jetAt(t, o, s); if (st.state !== 2) return;
+  const a = Math.min(st.x0, st.x1), b = Math.max(st.x0, st.x1), x = clamp(r.lx, a, b), di = wrapDelta(r.s - o.i * t.D, t.length), d = Math.hypot(r.lx - x, r.ly - o.y, di);
+  if (d >= o.r + r.ship.def.radius) return;
+  const key = o.id * 64 + race.racers.indexOf(r), cycle = Math.floor((s + o.phase) / o.period);
+  if (race.front.struck.get(key) === cycle) return;
+  race.front.struck.set(key, cycle);
+  const sh = r.ship, B = t.bin[o.i]; sh.vel.scale(FRONT.jetKeep); sh.vel.addScaled(B, -o.side * FRONT.jetPush);
+  if (sh.shield <= 0 && sh.invuln <= 0) sh.hull -= FRONT.jetHull;
+  race.emit('splash', r, { pos: sh.pos.clone(), kind: 'jet' });
+}
+
 // for the AI: the hazards between 2 and 170 m ahead, where they will be when the pilot gets there (a shell's marker is
 // avoided as its blast: the shell lands while the pilot passes); pushed as spheres into its obstacle list
 export function frontObs(t, race, i0, arrive, obs) {
@@ -146,6 +179,7 @@ export function frontObs(t, race, i0, arrive, obs) {
     const di = t.deltaS(i0 * t.D, o.i * t.D); if (di < 2 || di > 170) continue;
     const at = race.time + arrive(di);
     if (kind === 'shell') { const st = shellAt(o, at); if (st.state === 1 && st.k > 0.55 || st.state === 2) obs.push({ di, i: o.i, k: 0, x: o.x, y: o.y, r: o.r + 2 }); continue; }
+    if (kind === 'jet') { const st = jetAt(t, o, at); if (st.state === 1 && st.k > 0.4 || st.state === 2) { const w = t.w[o.i]; for (const f of [-0.75, -0.25, 0.25, 0.75]) obs.push({ di, i: o.i, k: 0, x: f * w, y: o.y, r: 0.3 * w + o.r }); } continue; } // V24: a jet fills the chamber's width at its height: avoided by height
     if (kind === 'bolt') { const st = boltAt(t, o, at); if (st.state === 1 && st.k > 0.3 || st.state === 2) { const w = t.w[o.i]; for (const f of [-0.75, -0.25, 0.25, 0.75]) obs.push({ di, i: o.i, k: 0, x: f * w, y: o.y, r: 0.3 * w + o.r }); } continue; } // a bolt sweeps the corridor's whole width at its height: avoided by height
     for (const sp of frontSpheres(t, kind, o, at, tmpS)) if (Math.abs(sp.y) < t.h[o.i] + sp.r) obs.push({ di: di + sp.z, i: o.i, k: 0, x: sp.x, y: clamp(sp.y, -t.h[o.i] - sp.r, t.h[o.i] + sp.r), r: sp.r + 1.5 });
   }

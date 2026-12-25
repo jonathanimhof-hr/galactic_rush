@@ -125,7 +125,10 @@ export class Race {
     t.obstaclesNear(r.ti, near, 1);
     for (const o of near) {
       if (o.type === 'sphere') this.sphereHit(r, o.p, o.r, o.kind === 'mega' ? 0.25 : 0.3);
-      else {
+      else if (o.exact) { // V24: a true cylinder about its axis in world space (Atlantis: towers far off the centre of wide curves, where the course's own frame bends)
+        tmp.subVectors(s.pos, o.axisP); tmp.addScaled(o.axisD, -tmp.dot(o.axisD)); const dist = tmp.len(), min = o.r + d.radius;
+        if (dist < min) { n.copy(tmp).scale(1 / (dist || 1)); this.applyHit(r, n, min - dist, 0.4); }
+      } else {
         const di = wrapDelta(r.s - o.i * t.D, t.length);
         if (Math.abs(di) > o.r + d.radius + 1) continue;
         const off = o.type === 'hbeam' ? r.ly - o.y : r.lx - o.x, dist = Math.hypot(di, off), min = o.r + d.radius;

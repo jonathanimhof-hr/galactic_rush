@@ -1,5 +1,6 @@
-# Galactic Rush V25: builds the game and publishes it to GitHub Pages on every push to main.
-#   /       the V25 game (sixteen courses with Eden Prime, Cryost, Skyreach, Ascension, Frontline, Halo of Vashti, Dune Expanse, Atlantis and the battlecruiser, all raced online too; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+# Galacticus V26 (formerly Galactic Rush): builds the game and publishes it to GitHub Pages on every push to main.
+#   /       the V26 game, Galacticus (Season Points and the Season 1 pass; sixteen courses with Eden Prime, Cryost, Skyreach, Ascension, Frontline, Halo of Vashti, Dune Expanse, Atlantis and the battlecruiser, all raced online too; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+#   /v25/   the V25 game, exactly as published before V26 (dist/site-v25); it keeps its own saves
 #   /v24/   the V24 game, exactly as published before V25 (dist/site-v24); it keeps its own saves
 #   /v23/   the V23 game, exactly as published before V24 (dist/site-v23); it keeps its own saves
 #   /v22/   the V22 game, exactly as published before V23 (dist/site-v22); it keeps its own saves
@@ -53,9 +54,10 @@ jobs:
           GR_FIREBASE_API_KEY: ${{ vars.GR_FIREBASE_API_KEY }}
           GR_FIREBASE_PROJECT_ID: ${{ vars.GR_FIREBASE_PROJECT_ID }}
         run: node build.mjs --require-online
-      - name: Keep the V24 game at /v24/, the V23 game at /v23/, the V22 game at /v22/, the V21 game at /v21/, the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
+      - name: Keep the V25 game at /v25/, the V24 game at /v24/, the V23 game at /v23/, the V22 game at /v22/, the V21 game at /v21/, the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
         run: |
-          mkdir -p dist/site/v24 dist/site/v23 dist/site/v22 dist/site/v21 dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          mkdir -p dist/site/v25 dist/site/v24 dist/site/v23 dist/site/v22 dist/site/v21 dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          cp dist/site-v25/index.html dist/site-v25/config.js dist/site/v25/
           cp dist/site-v24/index.html dist/site-v24/config.js dist/site/v24/
           cp dist/site-v23/index.html dist/site-v23/config.js dist/site/v23/
           cp dist/site-v22/index.html dist/site-v22/config.js dist/site/v22/

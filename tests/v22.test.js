@@ -34,7 +34,7 @@ const built = async id => { await import(pathToFileURL(root + 'src/render/course
 
 // ------------------------------------------------------------------------------------------------ Halo of Vashti
 test('Halo of Vashti: the new route is offline and takes the classic route\'s place in the menus; the classic route stays for the tournaments (V23: and for older games online)', () => {
-  assert.equal(TRACK_DEFS.at(-3).id, 'vashti'); assert.equal(vdef.name, 'Halo of Vashti'); assert.equal(vdef.offline, true); assert.ok(vdef.short && vdef.tagline.length > 40 && vdef.theme === 'vashti'); // V23 appended Dune Expanse after it, V24 Atlantis
+  assert.equal(TRACK_DEFS.at(-4).id, 'vashti'); assert.equal(vdef.name, 'Halo of Vashti'); assert.equal(vdef.offline, true); assert.ok(vdef.short && vdef.tagline.length > 40 && vdef.theme === 'vashti'); // V23 appended Dune Expanse after it, V24 Atlantis
   assert.ok(CLASSIC.has('ring')); assert.deepEqual(SOLO_DEFS.map(d => d.id), TRACK_DEFS.filter(d => d.id !== 'vashti').map(d => d.id === 'ring' ? 'vashti' : d.id), 'the menus list the new route fourth, where the classic one was');
   assert.ok(ALL_TRACKS.includes('ring') && !ALL_TRACKS.includes('vashti') && ALL_TRACKS.length === 8, 'the tournament server keeps the classic route every live version races');
   assert.ok(createProfile(1).stats.byTrack.vashti && createProfile(1).stats.byTrack.ring, 'the career keeps statistics for both routes');

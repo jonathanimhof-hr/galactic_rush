@@ -63,7 +63,7 @@ function replay(id, handling) {
 }
 
 test('V10: eight courses, the six V9 courses first and unchanged (course data), then Verdant Canopy and Orbital Nexus (V16 appends Eden Prime)', () => {
-  assert.deepEqual(TRACK_DEFS.slice(0, 8).map(d => d.id), [...OLD, ...NEW]); assert.deepEqual(TRACK_DEFS.slice(8).map(d => d.id), ['eden', 'cryost', 'skyreach', 'ascension', 'frontline', 'vashti', 'dune', 'atlantis']); // V23 appended Dune Expanse, V24 Atlantis
+  assert.deepEqual(TRACK_DEFS.slice(0, 8).map(d => d.id), [...OLD, ...NEW]); assert.deepEqual(TRACK_DEFS.slice(8).map(d => d.id), ['eden', 'cryost', 'skyreach', 'ascension', 'frontline', 'vashti', 'dune2', 'atlantis2', 'cruiser']); // V23 appended Dune Expanse, V24 Atlantis (V25: both reworked under new ids), V25 the Battlecruiser
   for (const [id, fp] of Object.entries(V9_FINGERPRINTS)) assert.equal(fingerprint(getTrack(id)), fp, `${id} unchanged since V9`);
   assert.deepEqual(CHAMPIONSHIP, OLD, 'the default calendar (runs saved by V9) is the V9 one');
   assert.deepEqual(ALL_TRACKS, [...OLD, ...NEW], 'the multiplayer server may pick every course that every live version knows (the eight V10 courses)');

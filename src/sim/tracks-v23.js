@@ -76,8 +76,8 @@ export const V23_TRACKS = [
       { s: 160, tag: 'hall' }, // the great hall, its roof on two rows of columns
       { s: 30, w: 15, tag: 'apse' }, // its walls close in toward the sanctuary
       { turn: 90, r: 85, bank: 0, tag: 'sanctum' }, // the ambulatory round the sanctuary
-      { s: 12, y: 23.5, w: 8, h: 9.5, tag: 'passage' }, { s: 98, y: 21.5, tag: 'passage' },
-      { s: 10, y: 26, w: 16, h: 16, tag: 'gorge' }, { turn: -40, r: 200, y: 24.5, bank: 0, tag: 'gorge' }, { s: 60, y: 23.5, tag: 'gorge' }, { turn: 30, r: 220, y: 22.5, bank: 0, tag: 'gorge' }, { s: 60, y: 22, tag: 'gorge' },
+      { s: 30, y: 23.5, w: 8, h: 9.5, tag: 'passage' }, { s: 80, y: 21.5, tag: 'passage' },
+      { s: 30, y: 26, w: 16, h: 16, tag: 'gorge' }, { turn: -40, r: 200, y: 24.5, bank: 0, tag: 'gorge' }, { s: 40, y: 23.5, tag: 'gorge' }, { turn: 30, r: 220, y: 22.5, bank: 0, tag: 'gorge' }, { s: 60, y: 22, tag: 'gorge' },
       { s: 95, y: 54, w: 36, h: 24, tag: 'storm' }, { s: 95, y: 36, tag: 'storm' }, { s: 95, y: 50, tag: 'storm' },
       { turn: 90, free: 'turn', r: 650, y: 40, tag: 'storm' },
       { s: 200, y: 56, tag: 'storm' },

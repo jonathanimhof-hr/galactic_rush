@@ -22,7 +22,7 @@ import { ALL_TRACKS, ONLINE_TRACKS, knownCourses, commonCourses } from '../serve
 import { createProfile } from '../src/progress/profile.js';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
-const A = getTrack('atlantis'), adef = TRACK_DEFS.find(d => d.id === 'atlantis');
+const A = getTrack('atlantis2'), adef = TRACK_DEFS.find(d => d.id === 'atlantis2'); // V25's Atlantis (its pad and its submarines changed: tests/v25.test.js)
 const ids = tag => A.tags.get(tag) || [];
 const fake = () => new Proxy(function () {}, { get: (o, k) => k === 'measureText' ? () => ({ width: 10 }) : k === 'getImageData' ? () => ({ data: new Uint8ClampedArray(4) }) : fake(), apply: () => fake() });
 globalThis.document = globalThis.document || { createElement: () => ({ width: 256, height: 256, getContext: () => fake() }) };
@@ -34,12 +34,12 @@ const camAt = (i, x = 0, y = 0) => ({ pos: A.pointAt(i, x, y), fwd: A.tan[i].clo
 
 // ------------------------------------------------------------------------------------------------ the course
 test('Atlantis: the sixteenth course, online among V24 games; older games keep the courses they know', () => {
-  assert.equal(TRACK_DEFS.at(-1).id, 'atlantis'); assert.equal(SOLO_DEFS.at(-1).id, 'atlantis'); assert.equal(adef.name, 'Atlantis'); assert.equal(adef.offline, true); assert.equal(adef.theme, 'atlantis'); assert.ok(adef.tagline.length > 60);
-  assert.equal(TRACK_DEFS.length, 16); assert.ok(createProfile(1).stats.byTrack.atlantis, 'the career keeps statistics for it');
-  assert.ok(ONLINE_TRACKS.includes('atlantis') && !ALL_TRACKS.includes('atlantis'));
-  assert.deepEqual(knownCourses(TRACK_DEFS.map(d => d.id)), [...ONLINE_TRACKS], 'a V24 game knows them all');
-  const v23 = TRACK_DEFS.map(d => d.id).filter(id => id !== 'atlantis');
-  assert.ok(!knownCourses(v23).includes('atlantis'), 'a V23 game does not know it'); assert.ok(!commonCourses([ONLINE_TRACKS, knownCourses(v23)]).includes('atlantis'), 'a field with a V23 game never races it');
+  assert.equal(TRACK_DEFS.at(-2).id, 'atlantis2'); assert.equal(SOLO_DEFS.at(-2).id, 'atlantis2'); assert.equal(adef.name, 'Atlantis'); assert.equal(adef.offline, true); assert.equal(adef.theme, 'atlantis'); assert.ok(adef.tagline.length > 60);
+  assert.equal(TRACK_DEFS.length, 17); assert.ok(createProfile(1).stats.byTrack.atlantis2, 'the career keeps statistics for it');
+  assert.ok(ONLINE_TRACKS.includes('atlantis2') && !ALL_TRACKS.includes('atlantis2'));
+  assert.deepEqual(knownCourses(TRACK_DEFS.map(d => d.id)), ONLINE_TRACKS.filter(id => TRACK_DEFS.some(d => d.id === id)), 'a V25 game knows all of its own');
+  const v23 = TRACK_DEFS.map(d => d.id).filter(id => !['atlantis2', 'cruiser', 'dune2'].includes(id)).concat('dune');
+  assert.ok(!knownCourses(v23).includes('atlantis2'), 'a V23 game does not know it'); assert.ok(!commonCourses([ONLINE_TRACKS, knownCourses(v23)]).includes('atlantis2'), 'a field with a V23 game never races it'); assert.ok(knownCourses(v23).includes('dune'), 'a V23 game still races its own Dune Expanse online');
 });
 
 test('Atlantis: a lap of 9.5 km in one piece: the surface, the descent shaft, the abyssal tube, the locks, the city, the spiral, the lift', () => {
@@ -74,7 +74,7 @@ test('Atlantis: the city is crossed once in a corridor 560 m wide and 120 m high
   const O = A.obstacles, kinds = k => O.filter(o => o.kind === k).length;
   assert.equal(kinds('pillar'), 2); assert.equal(kinds('tower'), 18); assert.ok(kinds('dome') >= 10, `${kinds('dome')} domes`); assert.equal(kinds('transit'), 3); assert.equal(kinds('column'), 4);
   for (const o of O.filter(q => q.kind === 'dome')) { const top = o.p.y + o.r - (A.pos[o.i].y - A.h[o.i]); assert.ok(Math.abs(top - o.cap) < 1e-6 && o.cap > 20, 'a dome rises from under the floor'); }
-  assert.equal(A.traffic.filter(l => l.kind === 'sub').length, 5);
+  assert.equal(A.traffic.filter(l => l.kind === 'sub').length, 13); // V25: thirteen (V24 had five)
 });
 
 test('Atlantis: towers and transit tubes collide as true cylinders round their axes, also far off the centre of the city\'s curves', () => {

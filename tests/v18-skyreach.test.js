@@ -84,8 +84,8 @@ test('Skyreach: over a leap a ship falls faster and faster; an island catches it
 });
 
 test('Skyreach\'s fall leaves every other course alone (V23: Dune Expanse\'s crests use it too)', () => {
-  for (const d of TRACK_DEFS) { if (d.id === 'skyreach' || d.id === 'dune') continue; const o = getTrack(d.id); assert.equal(o.sky, undefined, d.id); }
-  assert.deepEqual(getTrack('dune').sky.leaps.map(l => l.tag), ['jump1', 'jump2', 'jump3'], 'Dune Expanse leaps only over its three crests');
+  for (const d of TRACK_DEFS) { if (d.id === 'skyreach' || d.id === 'dune2') continue; const o = getTrack(d.id); assert.equal(o.sky, undefined, d.id); }
+  assert.deepEqual(getTrack('dune2').sky.leaps.map(l => l.tag), ['jump1', 'jump2', 'jump3'], 'Dune Expanse leaps only over its three crests');
 });
 
 test('the tournament server keeps to the eight courses every live version knows for a field with an older game (Eden Prime, Cryost and Skyreach are offline; V23 races them online among V23 games)', () => {

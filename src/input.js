@@ -72,8 +72,8 @@ export class Input {
 // V14: and once more. V14 saves under 'galactic-rush.v14'; src/savekeys.js copies what V13 (else V12) saved there once.
 // V15: and once more. V15 saves under 'galactic-rush.v15'; src/savekeys.js copies what V14 (else V13, else V12) saved there once.
 // V16: and V16's. src/savekeys.js copies what V15 (else V14, V13, V12) saved there once.
-// V17: and V17's. V18: and V18's. V19: and V19's. V20: and V20's. V21: and V21's. V22: and V22's. V23: and V23's. V24: and V24's. src/savekeys.js copies what V23 (else V22, V21, V20, V19, V18, V17, V16, V15, V14, V13, V12) saved there once.
-const KEY = 'galactic-rush.v24', LEGACY_KEY = 'galactic-rush.v1';
+// V17: and V17's. V18: and V18's. V19: and V19's. V20: and V20's. V21: and V21's. V22: and V22's. V23: and V23's. V24: and V24's. V25: and V25's. src/savekeys.js copies what V24 (else V23, V22, V21, V20, V19, V18, V17, V16, V15, V14, V13, V12) saved there once.
+const KEY = 'galactic-rush.v25', LEGACY_KEY = 'galactic-rush.v1';
 let slot = null; // null: the guest save
 export function useSaveSlot(key) { const prev = slot; slot = key || null; return prev; }
 export function loadSave() {

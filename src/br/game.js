@@ -12,7 +12,7 @@ import { brPilots } from './field.js';
 import { ArenaView } from './view.js';
 import { BRHud } from './hud.js';
 
-const STATS_KEY = 'galactic-rush.v24.br'; // V24's own key (V23's statistics, else V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
+const STATS_KEY = 'galactic-rush.v25.br'; // V25's own key (V24's statistics, else V23's, V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
 const LEVEL_IDS = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.', pro: 'Steadier aim, some evasion.', ace: 'Leads its shots, dodges, uses cover.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };

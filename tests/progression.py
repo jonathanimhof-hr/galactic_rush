@@ -35,6 +35,9 @@ with sync_playwright() as pw:
         pg.wait_for_selector(sel, state='attached', timeout=60000)
         pg.eval_on_selector(sel, "e => { if (!e.closest('.actbar')) e.scrollIntoView({ block: 'center', inline: 'nearest' }); }")
         pg.click(sel, force=True, timeout=60000)
+    def sec(name):  # V27: open a section of the start screen, from the tiles or from another section
+        if pg.query_selector(f'#ui [data-act="sec"][data-arg="{name}"]') is None: click('#ui [data-act="sec"][data-arg="top"]')
+        click(f'#ui [data-act="sec"][data-arg="{name}"]')
     def finish_race():  # fast-forward the simulation until the race is over, then wait for the results screen
         pg.evaluate("""() => { const g = __game, live = () => g.scene.kind === 'course' && g.scene.race && !g.scene.attract && g.state !== 'results'; if (g.state === 'intro') g.endIntro();
           for (let k = 0; k < 80 && live() && !g.scene.race.player.finished; k++) g.ff(5); if (live()) g.ff(4); }""")
@@ -53,7 +56,8 @@ with sync_playwright() as pw:
       # ---------- fresh career, title and menus ----------
       go('?quality=low'); W("() => __game.state === 'title'")
       t = pg.inner_text('#ui'); check('fresh career starts at 0 CR / 0 ST and the title shows both balances', wallet() == {'CR': 0, 'ST': 0} and '0 CR' in t.replace('\n', ' ') and 'ST' in t, t[:120].replace('\n', ' '))
-      check('title menu has Garage and Career next to the existing modes', all(pg.query_selector(f'#ui [data-act="{a}"]') for a in ['garage', 'career', 'settings', 'controls']) and len(pg.query_selector_all('#ui [data-act="mode"]')) == 3)
+      sec('pilot'); pil = all(pg.query_selector(f'#ui [data-act="{a}"]') for a in ['garage', 'career', 'settings', 'controls']); sec('race')
+      check('title menu has Garage and Career next to the existing modes (V27: in the Pilot and Race sections)', pil and len(pg.query_selector_all('#ui [data-act="mode"]')) == 3)
       pg.screenshot(path=str(out / 'title.png'))
 
       # ---------- single race through the menus (Rookie, 1 lap) ----------
@@ -110,7 +114,7 @@ with sync_playwright() as pw:
       check('championship progress survives a reload', pg.evaluate("() => __game.progress.profile.championships.unlocked.join()") == 'rookie,pro,ace' and pg.evaluate("() => __game.progress.profile.championships.completed.rookie") == 2)
 
       # ---------- garage: upgrades through the UI, then in a race ----------
-      click('#ui [data-act="garage"]'); W("() => __game.state === 'ship'"); click('[data-act=g][data-arg="tab:upgrades"]'); W("() => !!document.querySelector('.upg')")
+      sec('pilot'); click('#ui [data-act="garage"]'); W("() => __game.state === 'ship'"); click('[data-act=g][data-arg="tab:upgrades"]'); W("() => !!document.querySelector('.upg')")
       cr0 = wallet()['CR']; click('[data-act=g][data-arg="up:engine:0"]'); check('first press arms the upgrade (nothing bought yet)', wallet()['CR'] == cr0 and 'confirm' in pg.inner_text('.upg').lower())
       click('[data-act=g][data-arg="up:engine:0"]'); W("() => __game.progress.upgrades('kestrel').engine === 1")
       pg.evaluate("() => __game.action('g', 'up:engine:0')"); pg.evaluate("() => __game.action('g', 'up:engine:0')")  # a stale double press
@@ -186,7 +190,7 @@ with sync_playwright() as pw:
       except Exception: pass
       s1 = pg.evaluate('() => __game.opts.ship')
       check('keyboard: E switches garage tab, Right switches ship', t0 != t1 and s1 == (s0 + 1) % 5, f'{t0}->{t1}, ship {s0}->{s1}')
-      click('#ui [data-act="back"]'); W("() => __game.state === 'title'"); click('#ui [data-act="career"]'); W("() => __game.state === 'career'"); time.sleep(1)
+      click('#ui [data-act="back"]'); W("() => __game.state === 'title'"); sec('pilot'); click('#ui [data-act="career"]'); W("() => __game.state === 'career'"); time.sleep(1)
       ct = pg.inner_text('#ui').lower(); check('career screen shows lifetime stats, per-mode and per-course tables and championship runs', all(k in ct for k in ['pilot record', 'by mode', 'by course', 'recent races', 'championship runs']))
       pg.screenshot(path=str(out / 'career.png'))
     b.close()

@@ -71,9 +71,15 @@ try:
 
     # ---------- title and online home ----------
     t = A.inner_text('#ui')
-    check('the title menu keeps every existing mode and adds Online multiplayer', all(A.query_selector(f'#ui [data-act="{a}"]') for a in ['garage', 'career', 'settings', 'controls']) and len(A.query_selector_all('#ui [data-act="mode"]')) == 3 and 'online multiplayer' in t.lower() and A.query_selector('#ui [data-act="mp"][data-arg="open"]') is not None, t[:200].replace('\n', ' | '))
+    # V27: the start screen opens on three sections; every mode is in one of them
+    tiles = [ev(A, f'() => !!document.querySelector(\'#ui [data-act="sec"][data-arg="{x}"]\')') for x in ['race', 'online', 'pilot']]
+    click(A, '#ui [data-act="sec"][data-arg="race"]'); nmode = len(A.query_selector_all('#ui [data-act="mode"]'))
+    click(A, '#ui [data-act="sec"][data-arg="top"]'); click(A, '#ui [data-act="sec"][data-arg="pilot"]'); pil = all(A.query_selector(f'#ui [data-act="{a}"]') for a in ['garage', 'career', 'settings', 'controls'])
+    click(A, '#ui [data-act="sec"][data-arg="top"]'); click(A, '#ui [data-act="sec"][data-arg="online"]'); t = A.inner_text('#ui')
+    check('the title menu keeps every existing mode (in its sections) and the Online section opens the online race', all(tiles) and nmode == 3 and pil and 'online race' in t.lower() and A.query_selector('#ui [data-act="mp"][data-arg="open"]') is not None, t[:200].replace('\n', ' | '))
     w0 = {n: wallet(pg) for n, pg in P.items()}
     for n, pg in P.items():
+        if not pg.query_selector('#ui [data-act="mp"][data-arg="open"]'): click(pg, '#ui [data-act="sec"][data-arg="online"]')  # V27: in the Online section
         click(pg, '#ui [data-act="mp"][data-arg="open"]'); W(pg, '() => __game.mp.view === "home" && __game.mp.conn && __game.mp.conn.state === "online"', 30000)
     check('Online multiplayer connects to the server (signed in with a server-issued pilot id)', all(ev(pg, '() => /^p[0-9a-f]{12}$/.test(__game.mp.pid)') for pg in P.values()), [ev(pg, '() => __game.mp.pid') for pg in P.values()])
     for pg in P.values():  # when each game receives the server's race messages (timing checks)

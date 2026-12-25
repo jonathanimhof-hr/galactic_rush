@@ -248,6 +248,7 @@ class Game {
       case 'garage': this.champ = null; this.champDone = null; this.garage.open(false); break;
       case 'career': this.state = 'career'; this.ui.show(careerHTML(this.progress.career()), 'full'); break;
       case 'pass': this.passAct(arg); break; // V26: the season pass screen
+      case 'sec': this.ui.secFrom = this.ui.section; this.ui.openSection(arg === 'top' ? null : arg, this.touch); break; // V27: the start screen's sections
       case 'champContinue': this.resumeChamp(); break;
       case 'champAbandon': if (arg === 'confirm') { const run = this.progress.activeRun(); if (run) this.progress.abandonRun(run.runId); this.toMenu(); } else this.showChampHub(true); break;
       case 'track': o.track = arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(arg, true); break;
@@ -267,7 +268,7 @@ class Game {
       case 'back':
         if (String(arg).startsWith('br')) { this.br.act('back:' + arg); break; } // V13
         if (arg === 'pass') { this.passAct('back'); break; } // V26: back to where the pass was opened from
-        if (this.state === 'ship' && o.mode === 'br') { this.garage.leave(() => this.br.act('open')); break; }
+        if (this.state === 'ship' && o.mode === 'br' && this.garage.fly) { this.garage.leave(() => this.br.act('open')); break; } // (V27: only when choosing the ship for a round; the Garage opened from the menu after a visit to the Battle Royale went back to the Battle Royale)
         if (arg === 'mp') this.mp.act('back'); // V8: leaving the online screens closes the server connection
         else if (arg === 'pause') { this.ui.pause(); this.state = 'paused'; }
         else if (arg === 'results') this.showResults();
@@ -355,6 +356,7 @@ class Game {
     this.input.pollPad(); this.handleInput();
     this.fx.begin();
     let items, lights = [], overlay = null, env, shadowCenter, hex = null, r = null;
+    this.rig.cam.near = 0.3; // V27: every camera starts each frame with the near plane in close; only the Battlecruiser's reveal and outside shots move it out
     if (this.scene.kind === 'course') r = this.updateCourse(raw);
     else if (this.scene.kind === 'br') r = this.br.update(raw); // V13
     if (r) ({ items, lights, overlay, env, shadowCenter, hex } = r);
@@ -362,7 +364,7 @@ class Game {
     { const po = this.gfx.post, want = this.state === 'intro' || this.state === 'finishing' || this.state === 'title' ? 0.105 : 0; po.bars += (want - po.bars) * Math.min(1, raw * 2.5); } // cinematic letterbox
     this.fx.update(this.state === 'paused' ? 0 : raw);
     this.gfx.post.flash = Math.max(0, this.gfx.post.flash - raw * 3);
-    if (this.shotCam) { const c = this.rig.cam, s = this.shotCam; c.pos.set(...s.pos); c.fwd.set(s.at[0] - s.pos[0], s.at[1] - s.pos[1], s.at[2] - s.pos[2]).normalize(); c.up.set(...(s.up || [0, 1, 0])); c.fov = s.fov || 60; } // test hook: matched screenshots (V10: optional up, for views of rolled decks)
+    if (this.shotCam) { const c = this.rig.cam, s = this.shotCam; c.pos.set(...s.pos); c.fwd.set(s.at[0] - s.pos[0], s.at[1] - s.pos[1], s.at[2] - s.pos[2]).normalize(); c.up.set(...(s.up || [0, 1, 0])); c.fov = s.fov || 60; c.near = s.near || 0.3; } // test hook: matched screenshots (V10: optional up, for views of rolled decks)
     this.gfx.resize(innerWidth, innerHeight);
     VIS.reset(); if (r && this.scene.course.cull) this.scene.course.cull(this.rig.cam, raw); // culling and LOD with the frame's final camera
     if (this.shotCam && this.shotShadow) shadowCenter = new Vec3(...this.shotCam.at); // test hook: sun shadows around what a test view looks at
@@ -394,8 +396,8 @@ class Game {
     this.racefx.frame(raw);
     // camera
     const lookBack = this.input.key('KeyB') || this.input.btn(11) > 0.5;
-    if (sc.attract) this.rig.broadcast(raw, race, sc.track, r => sc.view.visOf(r));
-    else if (this.state === 'intro') { this.introT += raw; const pv = sc.view.visOf(me); this.rig.flyover(Math.min(1, this.introT / 5), sc.track, me, pv); if (this.introT >= 5) this.endIntro(); }
+    if (sc.attract) this.rig.broadcast(raw, race, sc.track, r => sc.view.visOf(r), sc.course.camera);
+    else if (this.state === 'intro') { this.introT += raw; const pv = sc.view.visOf(me), ci = sc.course.camera && sc.course.camera.intro, D = ci ? ci.dur : 5; this.rig.flyover(Math.min(1, this.introT / D), sc.track, me, pv, ci); if (this.introT >= D) this.endIntro(); } // V27: a course's own reveal (the cruiser's, 7 s)
     else if (me) { const v = sc.view.visOf(me), mode = me.finished ? 'orbit' : this.camMode;
       this.rig.follow(raw, v, mode, { settings: this.settings, lookBack, track: sc.track, ti: me.ti, maxSpeed: me.ship.def.maxSpeed }); }
     // post: speed blur and aberration scale with speed (off in reduced motion)
@@ -452,7 +454,9 @@ class Game {
     if (I.hit('ArrowDown') || I.padHit(13) || (st !== 'ship' && I.padHit(15))) this.ui.nav(1);
     if (I.hit('ArrowUp') || I.padHit(12) || (st !== 'ship' && I.padHit(14))) this.ui.nav(-1);
     if (padA) this.ui.activate();
-    if ((I.hit('Escape') || padBack) && st !== 'title') { const b = document.querySelector('#ui [data-act="back"], #ui [data-act="resume"]'); if (b) b.click(); }
+    const back = I.hit('Escape') || padBack;
+    if (back && st !== 'title') { const b = document.querySelector('#ui [data-act="back"], #ui [data-act="resume"]'); if (b) b.click(); }
+    else if (back) { const b = document.querySelector('#ui [data-act="back"]'); if (b) b.click(); else if (this.ui.section) this.action('sec', this.ui.sectionBack()); } // V27: on the title, settings and controls close with Esc as elsewhere; a section of the start screen goes back
   }
 
   dynamicRes(dt) {

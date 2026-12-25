@@ -115,7 +115,7 @@ try {
   check('purchase: applied once on the server with the game\'s price', buy.ok && afterBuy.ships.lancer.upgrades.engine === before.ships.lancer.upgrades.engine + 1 && afterBuy.wallet.CR === before.wallet.CR - buy.cost);
   check('purchase: the device shows the server\'s balance', (await acct(A)).CR === afterBuy.wallet.CR);
   // a race: ticket at the start, paid by the server at the finish (1 lap of Spire: at least its minimum time must pass)
-  const rid = await A.ev(() => { const id = __game.progress.newRaceId(); __game.raceId = id; __game.account.raceStarting(id, { mode: 'quick', track: 'spire', diff: 'pro', laps: 1, ship: 'kestrel', field: 6, handling: 'relaxed' }); return id; });
+  const rid = await A.ev(() => { const id = __game.progress.newRaceId(); __game.raceId = id; __game.account.raceStarting(id, { mode: 'quick', track: 'spire', diff: 'pro', laps: 1, ship: 'kestrel', field: 6, handling: 'relaxed', econ: 'pass' }); return id; }); // (econ: as the game asks since V26, paid in Season Points)
   await waitAcct(A, `a.tickets.get('${rid}') && a.tickets.get('${rid}').status === 'ok'`);
   await sleep(19000);
   await A.ev(f => { __game.save.ghosts['spire~relaxed'] = { lap: 31.5, ship: 'kestrel', f }; }, ghostF.slice(0, 640)); // the race's best lap left a ghost, as a time trial does
@@ -170,8 +170,8 @@ try {
   await A.ev(() => __game.account.refresh()); await waitAcct(A, "a.sync === 'offline'");
   const off = await A.ev(() => __game.progress.buyUpgrade('wisp', 'engine', __game.progress.profile.ships.wisp.upgrades.engine));
   check('offline: purchases are refused with an explanation, nothing changes', !off.ok && off.code === 'offline');
-  await A.ev(() => __game.action('back', 'title'));
-  const offTitle = await A.ev(() => { const acct = document.querySelector('#ui [data-act="acct"]'); return { title: __game.state === 'title' && !!document.querySelector('#ui .logo'), chip: (document.querySelector('#ui .acct-chip') || {}).textContent || '', line: acct ? acct.textContent : '' }; });
+  await A.ev(() => __game.action('back', 'title')); await A.ev(() => __game.action('sec', 'pilot')); // V27: the Account entry is in the start screen's Pilot section
+  const offTitle = await A.ev(() => { const acct = document.querySelector('#ui [data-act="acct"]'); return { title: __game.state === 'title' && !!document.querySelector('#ui .brand, #ui .logo'), chip: (document.querySelector('#ui .acct-chip') || {}).textContent || '', line: acct ? acct.textContent : '' }; });
   check('offline: the main menu says so (status chip and Account entry)', offTitle.title && /Offline/.test(offTitle.chip) && /Offline/.test(offTitle.line), JSON.stringify(offTitle));
   await shot(A, '06-title-offline');
   await A.page.unroute(`http://127.0.0.1:${srvPort}/**`); await A.ev(() => __game.account.refresh()); await waitAcct(A, "a.sync === 'synced' && a.online");

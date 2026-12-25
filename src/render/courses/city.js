@@ -55,6 +55,25 @@ export function buildCity(gfx, t) {
     items.push(it); rings.push({ it, s: i * t.D, k: ringK++ });
   }
   items.push(...ch.items(gfx, 'tun', { cast: true, prog: 'pbrCity' }), ...ch.items(gfx, 'shell', { maxDist: 5000, prog: 'pbrCity' }), ...ch.items(gfx, 'lit', { prog: 'pbrCity' }));
+  // V27: the megastructure the second tunnel (about halfway round) runs through is closed: a face at each mouth fills the
+  // ring between the portal frame and the shell's outer walls (they stood 42 m apart, open, so the city showed through the
+  // gap beside the tunnel), and the shell gets its underside. Only this tunnel; its walls, frames and rings are unchanged.
+  { const mid = Math.round(N * 0.42); let a0 = mid, a1 = mid; while (t.tunnel[t.wrapIdx(a0 - 1)]) a0--; while (t.tunnel[t.wrapIdx(a1 + 1)]) a1++;
+    const s0 = a0 + (a0 % 2), s1 = a1 - (a1 % 2), sc = [0.16, 0.16, 0.18, 0], trim = [0.3, 0.3, 0.34, 0];
+    ribbon(ch.get(s0, 'cap').mat(0.3, 0.4, 1, DET.facade), t, i => [t.w[i] + 60, -t.h[i] - 90], i => [-t.w[i] - 60, -t.h[i] - 90], sc, s0, s1, 2); // the underside
+    for (const [m, out] of [[s0, -1], [s1, 1]]) {
+      const q = fq(t, m), w = t.w[m], h = t.h[m], T = t.tan[t.wrapIdx(m)], at = (x, y, dz = 1) => P(t, m, x, y).add(new Vec3().copy(T).scale(out * dz));
+      const g = ch.get(m, 'cap').mat(0.3, 0.4, 1, DET.facade), st = ch.get(m, 'capst').mat(0.7, 0.4, 1, DET.struct), gl = ch.get(m, 'caplit').mat(0, 0.4, 5, 0);
+      // the face: above, below and beside the portal frame (which covers the first 18 m round the opening)
+      for (const [x, y, sx, sy] of [[0, h + 44, 2 * w + 120, 52], [0, -h - 54, 2 * w + 120, 72], [w + 39, 0, 42, 2 * h + 36], [-w - 39, 0, 42, 2 * h + 36]]) { const c = at(x, y); g.at(c.x, c.y, c.z, q).bbox(sx, sy, 6, 0.6, sc); }
+      // its edges and floor lines: structural ribs, so it reads as the end of a building block, not a cut
+      for (const [x, y, sx, sy] of [[0, h + 68, 2 * w + 124, 4], [0, -h - 88, 2 * w + 124, 4], [w + 58, -10, 4, 2 * h + 156], [-w - 58, -10, 4, 2 * h + 156], [0, h + 30, 2 * w + 120, 2.2], [0, -h - 30, 2 * w + 120, 2.2], [0, -h - 60, 2 * w + 120, 2.2]]) {
+        const c = at(x, y, 1.6); st.at(c.x, c.y, c.z, q).bbox(sx, sy, 7.2, 0.8, trim); }
+      // a lit band over the portal and beacons at the corners, as on the portals themselves
+      { const c = at(0, h + 24, 4.1); gl.at(c.x, c.y, c.z, q).box(2 * w + 30, 0.8, 0.3, [1, 0.6, 0.2, 1]); }
+      for (const [x, y] of [[w + 58, h + 68], [-w - 58, h + 68], [w + 58, -h - 88], [-w - 58, -h - 88]]) { const c = at(x, y, 4.4); gl.at(c.x, c.y, c.z, q).box(1.6, 1.6, 0.6, [1, 0.25, 0.2, 1]); }
+    } }
+  items.push(...ch.items(gfx, 'cap', { cast: true, maxDist: 5000, prog: 'pbrCity', tag: 'tunnelCap' }), ...ch.items(gfx, 'capst', { prog: 'pbrCity', tag: 'tunnelCap' }), ...ch.items(gfx, 'caplit', { prog: 'pbrCity', tag: 'tunnelCap' }));
   // traffic pods (hazards): sized to their 4.2 m collision sphere, headlights forward along the lane
   const podMesh = NEON.map(c => gfx.mesh(buildPod(c))), pods = [];
   t.traffic.forEach((lane, li) => { for (let k = 0; k < lane.n; k++) { const it = { mesh: podMesh[(li + k) % NEON.length], pos: new Vec3(), quat: fq(t, lane.i).multiply(QY(lane.dir > 0 ? -90 : 90)), scale: 1, cast: true, br: 4.5, visible: true };

@@ -24,6 +24,15 @@ function passLine(P) {
   return `Tier ${v.tier} of ${v.tiers} · ${v.points.toLocaleString('en-US')} SP${ready ? ` · ${ready} to open` : ''}`;
 }
 
+// V27: the start screen's sections (ui.title); parent: the section a placeholder belongs to; soon: what it will hold
+const SECTIONS = {
+  race: { name: 'Race', lede: 'Against five rivals on sixteen courses, against your own ghost, or the last ship flying in the arena.' },
+  online: { name: 'Online', lede: 'Against real pilots over the internet.' },
+  pilot: { name: 'Pilot', lede: 'Your season pass, your ships, your record, your account and your settings.' },
+  special: { name: 'Special race', parent: 'race', lede: 'Races with their own rules.', soon: 'Special races arrive with a later update of the game. There is nothing to fly here yet.' },
+  onlinebr: { name: 'Online Battle Royale', parent: 'online', lede: 'Six ships, one survivor, against real pilots.', soon: 'The Battle Royale against real pilots arrives with a later update of the game. Until then the Battle Royale against rivals flown by the game is under Race.' },
+};
+
 export class UI {
   constructor(game) {
     this.g = game; this.root = $('#ui'); this.msgEl = $('#msg'); this.countEl = $('#count'); this.bannerEl = $('#banner'); this.tab = 'graphics';
@@ -62,31 +71,58 @@ export class UI {
   }
   activate() { const a = document.activeElement; if (a && a.matches && a.matches('button')) a.click(); }
 
+  // V27: the start screen in three sections, Race, Online and Pilot, each opened from its own tile; two placeholders
+  // (Special race, Online Battle Royale) for modes that come in a later update. this.section: null (the tiles) or a
+  // section's id; it stays when a screen opened from a section returns to the title.
+  openSection(id, touch) { this.section = SECTIONS[id] ? id : null; this.title(touch); }
+  sectionBack() { const s = SECTIONS[this.section]; return s ? s.parent || 'top' : null; }
   title(touch, keep = false) { // V12: keep = a re-render while the player is on the menu (focus and scroll stay)
     const P = this.g.progress, run = P && P.activeRun(), A = this.g.account, as = A ? A.status() : null; // V12: where the career is saved
     const chip = A && A.state !== 'off' ? `<span class="acct-chip ${A.state === 'ready' ? (A.sync === 'offline' ? 'offline' : 'ready') : A.state === 'guest' ? '' : 'attention'}" title="${as.line.replace(/"/g, '&quot;')}">${as.short}</span>` : '';
     if (A) A.ui.style();
-    this.show(`<div class="col">
-      <div class="row between"><div class="kicker">${P ? esc(passKicker(P)) : 'Galactic Rush · Season 1'}</div><div class="row" style="gap:10px;align-items:center">${chip}${P ? walletHTML(P.wallet()) : ''}</div></div>
-      <h1 class="logo one"><span class="a">Galacticus</span></h1>
+    const sec = SECTIONS[this.section] ? this.section : null, from = this.secFrom; this.secFrom = null;
+    const head = `<div class="row between"><div class="kicker">${P ? esc(passKicker(P)) : 'Galactic Rush · Season 1'}</div><div class="row" style="gap:10px;align-items:center">${chip}${P ? walletHTML(P.wallet()) : ''}</div></div>`;
+    const foot = `<div class="foot">All ships, circuits, pilots, brands and music are original. Arrow keys or d-pad to move, Enter or A to select${sec ? ', Esc or B to go back' : ''}.</div>`;
+    const soon = '<small>Coming in a later update</small>';
+    let body;
+    if (!sec) {
+      const deck = (id, no, name, sub, inside, badge = '') => `<button class="deck" data-act="sec" data-arg="${id}"><span class="no">${no}</span><b>${name}</b><span class="go" aria-hidden="true">›</span>
+        <span class="sub">${sub}</span><span class="inside">${inside.map(([t, later]) => `<span${later ? ' class="soon"' : ''}>${t}</span>`).join('')}</span>${badge ? `<span class="badge">${esc(badge)}</span>` : ''}</button>`;
+      body = `<h1 class="logo one"><span class="a">Galacticus</span></h1>
       <p class="lede">Thread an orbital foundry trench, a drifting asteroid belt, a neon megacity and the ring plane of a gas giant at six hundred kilometres an hour.</p>
       ${touch ? '<p class="touchnote">Needs a keyboard or a gamepad to fly.</p>' : ''}
-      <div class="menu">
+      <nav class="decks" aria-label="Main menu">
+        ${deck('race', '01', 'Race', 'Against five rivals on sixteen courses, or the last ship flying in the arena', [['Quick race'], ['Championship'], ['Time trial'], ['Battle Royale'], ['Special race', 1]], run ? `Championship in progress · round ${run.round + 1} of ${CHAMPIONSHIP.length}` : '')}
+        ${deck('online', '02', 'Online', 'Against real pilots over the internet', [['Online race'], ['Online Battle Royale', 1]])}
+        ${deck('pilot', '03', 'Pilot', 'Your season, your ships, your record and your settings', [['Season pass'], ['Garage'], ['Career'], ...(A && A.state !== 'off' ? [['Account']] : []), ['Settings'], ['Controls']], P ? passLine(P) : '')}
+      </nav>`;
+    } else {
+      const S = SECTIONS[sec], up = S.parent ? SECTIONS[S.parent] : null;
+      const crumb = `<div class="crumb">Main menu${up ? ` › ${up.name}` : ''} › <b>${S.name}</b></div>`;
+      let inner = '';
+      if (sec === 'race') inner = `<div class="menu">
         ${run ? `<button class="btn primary" data-act="champContinue">Continue championship<small>${DIFF_LABEL[run.diff]} · round ${run.round + 1} of ${CHAMPIONSHIP.length}</small></button>` : ''}
         <button class="btn${run ? '' : ' primary'}" data-act="mode" data-arg="quick">Quick race<small>One course, five rivals · earn Season Points every race</small></button>
         <button class="btn" data-act="mode" data-arg="champ">Championship<small>${run ? 'A run is in progress' : `${ROUNDS} rounds · Rookie → Legend`}</small></button>
         <button class="btn" data-act="mode" data-arg="trial">Time trial<small>Race your ghost for the course record</small></button>
         <button class="btn" data-act="br" data-arg="open">Battle Royale<small>Six ships, one survivor · the Neon Spire arena</small></button>
-        <button class="btn" data-act="mp" data-arg="open">Online multiplayer<small>Tournament against real pilots · qualifier and final</small></button>
-        <button class="btn" data-act="pass" data-arg="open">Season pass<small>${P ? esc(passLine(P)) : 'Season Points, boxes and the SOLSTICE'}</small></button>
+        <button class="btn later" data-act="sec" data-arg="special">Special race${soon}</button></div>`;
+      else if (sec === 'online') inner = `<div class="menu">
+        <button class="btn primary" data-act="mp" data-arg="open">Online race<small>Tournament against real pilots · qualifier and final</small></button>
+        <button class="btn later" data-act="sec" data-arg="onlinebr">Online Battle Royale${soon}</button></div>`;
+      else if (sec === 'pilot') inner = `<div class="menu">
+        <button class="btn primary" data-act="pass" data-arg="open">Season pass<small>${P ? esc(passLine(P)) : 'Season Points, boxes and the SOLSTICE'}</small></button>
         <button class="btn" data-act="garage">Garage<small>Upgrades, paint shop, inventory and cosmetic shop</small></button>
         <button class="btn" data-act="career">Career<small>Your record, championships and earnings</small></button>
         ${A && A.state !== 'off' ? `<button class="btn" data-act="acct" data-arg="open:title">Account<small>${as.line.replace(/</g, '&lt;')}</small></button>` : ''}
-        <button class="btn" data-act="settings" data-arg="title">Settings</button>
-        <button class="btn" data-act="controls" data-arg="title">Controls</button>
-      </div>
-      <div class="foot">All ships, circuits, pilots, brands and music are original. Arrow keys or d-pad to move, Enter or A to select.</div>
-    </div>`, 'scrim', !keep, keep);
+        <button class="btn" data-act="settings" data-arg="title">Settings<small>Graphics, sound, camera and assists</small></button>
+        <button class="btn" data-act="controls" data-arg="title">Controls<small>Keyboard and gamepad</small></button></div>`;
+      else inner = `<div class="panel soonpanel"><b>Coming in a later update</b><span>${esc(S.soon)}</span></div>`;
+      body = `<div class="brand">Galacticus</div>${crumb}<div class="sechead"><h2>${S.name}</h2><p class="lede">${esc(S.lede)}</p></div>${inner}
+      <div class="row"><button class="btn sm" data-act="sec" data-arg="${S.parent || 'top'}">‹ ${up ? up.name : 'Main menu'}</button></div>`;
+    }
+    this.show(`<div class="col">${head}${body}${foot}</div>`, 'scrim', !keep, keep);
+    if (!keep) { const f = (from && this.root.querySelector(`[data-act="sec"][data-arg="${from}"]`)) || this.root.querySelector('.btn.primary, .deck, .btn'); if (f) f.focus({ preventScroll: true }); }
   }
 
   shipSelect(idx) {

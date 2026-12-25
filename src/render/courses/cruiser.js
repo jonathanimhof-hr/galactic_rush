@@ -10,8 +10,9 @@
 //     batteries recoiling as they fire), the cargo hold (stacks of containers, gantry cranes), the engine room (the cores
 //     of the engines across the stern), the shield generator's chamber;
 //   where one kind of section meets another, a bulkhead wall closes the space between their cross-sections.
-// Outside: the ship's own flank round the two hangars' openings, its turrets firing; the rebel fleet (corvettes, a frigate,
-// fighters swarming) attacking it, bolts crossing both ways, explosions on the hulls; a gas giant and its moon.
+// Outside (V27): the whole warship round all of it (src/render/courses/cruiserhull.js), its turrets firing; the rebel fleet
+// (corvettes, a frigate, fighters swarming) attacking it, bolts crossing both ways, explosions on the hulls; a gas giant and
+// its moon. The race opens with a reveal from far off the ship's port bow, in through the main hangar's mouth.
 // Every surface inside stands clear of the racing corridor (at least 0.35 m beyond its sides, 0.6 m above its top, under
 // its floor) except the obstacles, which are drawn exactly where they collide (tests/v25-cruiser-audit.mjs).
 import { Vec3, Quat, makeRng } from '../../math.js';
@@ -22,13 +23,14 @@ import { ensureFrontPrograms } from './frontkit.js';
 import { ensureCruiserPrograms, KS } from './cruiserkit.js';
 import { shellAt, wreckAt } from '../../sim/front.js';
 import { CRUISER } from '../../sim/tracks-v25.js';
-import { fleetShip, buildRaider23, buildTender23, turret } from '../fleetkit.js';
+import { fleetShip, buildRaider23, buildTender23 } from '../fleetkit.js';
+import { buildCruiserHull, fighterEdge, insideHull, inRoom, hullSeen, cruiserIntro, VANTAGE } from './cruiserhull.js';
 import { buildPatrol, buildHauler } from '../props.js';
 import { rockGeo } from './belt.js';
 
 const clamp = (x, a, b) => Math.max(a, Math.min(b, x));
 const smooth = (a, b, x) => { const u = clamp((x - a) / (b - a), 0, 1); return u * u * (3 - 2 * u); };
-const UP = v3(0, 1, 0);
+const UP = v3(0, 1, 0), LIGHTC = { red: [1.8, 0.12, 0.06], green: [0.12, 1.6, 0.45], white: [1.7, 1.7, 1.8], amber: [1.5, 0.85, 0.25] };
 // the style of each section
 const STYLE = { hangar: 'hangar', hangar2: 'hangar2', reactor: 'reactor', conduit: 'tube', hall: 'hall', battery: 'battery', cargo: 'cargo', engine: 'engine', spine: 'spine', shield: 'shield', lift1: 'lift', lift2: 'lift', lift3: 'lift', lift4: 'lift' };
 const ROOM = { hangar: CRUISER.HANGAR, hangar2: [40, 20], reactor: CRUISER.REACTOR, hall: CRUISER.HALL, battery: CRUISER.BATTERY, cargo: CRUISER.CARGO, engine: CRUISER.ENGINE, shield: CRUISER.SHIELD };
@@ -210,14 +212,9 @@ export function buildCruiser(gfx, t) {
     nebA: [0.35, 0.12, 0.3], nebB: [0.06, 0.16, 0.34], nebC: [0.9, 0.7, 0.9], base: [0.004, 0.005, 0.009], neb: 0.9, seed: 25.1, sat: 1.05, lift: [0.003, 0.004, 0.008], gain: [1.02, 1.0, 0.98],
     planet: { dir: v3(-0.75, -0.12, 0.65).normalize(), dist: 16000, r: 7000, type: 1, bands: 12, tilt: 0.3, bright: 0.85, ringTilt: 0, a: [0.55, 0.62, 0.72], b: [0.3, 0.36, 0.48], c: [0.85, 0.88, 0.92], atmo: [0.5, 0.7, 1], ring: [0.7, 0.7, 0.72], ring2: [0.4, 0.42, 0.45] } };
   W.env = env;
-  const hull = new Geo(); const turrets = [];
-  for (const tag of ['hangar', 'hangar2']) { const ids = at(tag), i = ids[Math.floor(ids.length / 2)], Wn = tag === 'hangar' ? 46 : 40, L = -(Wn + (tag === 'hangar' ? 22 : 18)), C = 2 * 20 + 9;
-    const out = t.bin[i].clone().scale(-1), alongV = t.tan[i].clone(), base = FP(i, L - 6, 0), len = ids.length * t.D;
-    // the flank: plates above and below the opening and fore and aft of it, set in steps outward as they go away from it
-    const plate = (dx, dy, sx, sy, out0, d = 0) => { const c = base.clone().addScaled(alongV, dx).addScaled(UP, dy).addScaled(out, out0); hull.M = [0, 0, KS.wall, d]; hull.at(c.x, c.y, c.z, new Quat().fromBasis(alongV, UP, new Vec3().crossVectors(alongV, UP))).box(sx, sy, 6, [0.4, 0.41, 0.43, 0.6]); };
-    plate(0, C + 14, len + 30, 24, 0, 0.1); plate(0, -14, len + 30, 24, 0, 0.1);
-    for (let k = 0; k < 4; k++) { const c = base.clone().addScaled(alongV, (k - 1.5) * len / 4).addScaled(UP, C + 30).addScaled(out, 6); turrets.push({ c, dir: out.clone().add(UP.clone().scale(0.4)).normalize() }); turret(hull, c, ...[alongV, UP, out].map(a => a.clone()), 9); } }
-  items.push({ mesh: gfx.mesh(hull.build()), prog: 'c25ship', uniforms: U, visible: true, cast: true, tag: 'hull' });
+  // V27: the whole warship round the interior (src/render/courses/cruiserhull.js), in place of V25's plates round the hangars'
+  // openings; its port turrets fire on the rebel fleet
+  const HULL = buildCruiserHull(gfx), turrets = HULL.turrets; items.push(...HULL.items);
   // the rebel fleet: two corvettes and a frigate on long passes past the flank, fighters swarming
   const fleet = []; { const mid = FP(at('hangar')[60], 0, 0), out = t.bin[at('hangar')[60]].clone().scale(-1);
     const add = (key, build, d, side, h, sc, sp) => { const pos = mid.clone().addScaled(out, d).addScaled(UP, h); const sh = fleetShip(gfx, key, build, { pos, quat: new Quat() }, { tag: 'fleet', scale: sc, len: 820, hot: true }); items.push(...sh.items); fleet.push({ sh, pos, d, side, h, sp, ph: R() * 6 }); };
@@ -249,8 +246,8 @@ export function buildCruiser(gfx, t) {
     for (const n of notes) if (n.i > prev && n.i <= ti && ti - prev < 40) return { text: n.text, style: '', dur: 1.8 }; return null; };
 
   const fr = new Frustum(), sfx = []; let sparkT = 0, fireT = 0;
-  return { items, env, notice, W, sfx,
-    cull(cam) { fr.set(cam, gfx); },
+  return { items, env, notice, W, sfx, camera: { intro: cruiserIntro(), enclosed: true, vantage: VANTAGE },
+    cull(cam) { fr.set(cam, gfx); const seen = hullSeen(cam.pos); for (const it of HULL.items) it.visible = seen; }, // V27: the hull only where it can be seen
     hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {
       gt.update(race, time); pk.update(dt, time, fx); rg.update(fx, cam, race, time);
@@ -266,12 +263,15 @@ export function buildCruiser(gfx, t) {
       for (const f of fleet) { const a = time * f.sp + f.ph; f.pos.copy(mid).addScaled(out, f.d + Math.sin(a * 0.7) * 300).addScaled(along, Math.sin(a) * 1800 * f.side).addScaled(UP, f.h + Math.cos(a * 0.8) * 120);
         toward(along.clone().scale(Math.cos(a) * f.side).addScaled(out, -0.15), f.sh.full.quat); f.sh.lite.quat.copy(f.sh.full.quat); f.sh.update(gfx, cam, time, fx); }
       for (const fi of fighters) { const a = time * fi.sp + fi.ph, p = mid.clone().addScaled(out, fi.d + Math.sin(a * 1.3) * fi.r * 0.4).addScaled(along, Math.cos(a) * fi.r * 2).addScaled(UP, fi.h + Math.sin(a * 2.1) * 120);
-        const v = along.clone().scale(-Math.sin(a) * 2).addScaled(out, Math.cos(a * 1.3) * 0.5).addScaled(UP, Math.cos(a * 2.1) * 0.5); fi.it.pos.copy(p); toward(v, fi.it.quat);
+        const v = along.clone().scale(-Math.sin(a) * 2).addScaled(out, Math.cos(a * 1.3) * 0.5).addScaled(UP, Math.cos(a * 2.1) * 0.5); p.x = Math.max(p.x, fighterEdge(p.z)); fi.it.pos.copy(p); toward(v, fi.it.quat); // V27: off the hull's port flank
         if (fx && cam && cam.pos.dist(p) < 6000) { const e = p.clone().addScaled(v.normalize(), -6); fx.bbAdd.add(e.x, e.y, e.z, 4, 0.4, 0.9, 2.2, 1); } }
       if (cam) { for (let k = 0; k < 14; k++) { const ph = (time * (0.7 + k * 0.05) + k * 0.31) % 1; if (ph > 0.25) continue;
           const tr = turrets[k % turrets.length], f = fleet[k % fleet.length], fi = fighters[k % fighters.length], tgt = k % 3 ? fi.it.pos : f.pos, from = k % 2 ? tr.c : tgt, to = k % 2 ? tgt : tr.c;
           const d = to.clone().sub(from), a = from.clone().addScaled(d, ph * 3); d.normalize(); beam(a, a.clone().addScaled(d, 120), k % 2 ? 1.6 : 1.2, k % 2 ? [1, 0.55, 0.15, 1] : [0.3, 0.75, 1, 1], 0.9); }
         if (fx && (fireT -= dt) < 0) { fireT = 0.5 + Math.random() * 1.5; const f = fleet[Math.floor(Math.random() * fleet.length)], p = f.pos.clone().add(v3((Math.random() - 0.5) * 200, (Math.random() - 0.5) * 60, (Math.random() - 0.5) * 200)); fx.explosion(p, null, 6); } }
+      // V27: the hull's engines glowing and its running lights blinking, seen from outside or out of the hangars
+      if (fx && cam && (!insideHull(cam.pos, 2) || inRoom(cam.pos))) { for (const e of HULL.engines) fx.bbAdd.add(e.p.x, e.p.y, e.p.z, e.r * 1.7, 0.3, 0.5, 1.3, 0.7);
+        const on = time % 1.7 < 0.2; for (const l of HULL.lights) { if (l.kind !== 'amber' && !on) continue; const c = LIGHTC[l.kind]; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.kind === 'amber' ? 5 : 16, c[0], c[1], c[2], 1); } }
       // fires and sparks in the starboard hangar and the damaged corridors
       if (fx && cam && W.fires) { for (const f of W.fires) { const d = cam.pos.dist(f.p); if (d > 700) continue; const fl = 0.7 + 0.3 * Math.sin(time * 9 + f.p.x) * Math.sin(time * 13 + f.p.z);
           fx.bbAdd.add(f.p.x, f.p.y + 2 * f.k, f.p.z, 4 * f.k * fl, 3.2, 1.3, 0.35, 1); fx.bbAdd.add(f.p.x, f.p.y + 4 * f.k, f.p.z, 2.4 * f.k, 2.4, 0.8, 0.2, 0.8 * fl);

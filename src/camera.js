@@ -16,11 +16,11 @@ export class CameraRig {
   }
   addTrauma(k) { this.trauma = Math.min(1, this.trauma + k); }
   kick(k) { this.punch = Math.min(1, this.punch + k); }
-  set(pos, at, up, fov) { this.cam.pos.copy(pos); this.cam.fwd.subVectors(at, pos).normalize(); this.cam.up.copy(up || UPV); this.cam.fov = fov; this.fovS = fov; }
+  set(pos, at, up, fov) { this.cam.pos.copy(pos); this.cam.fwd.subVectors(at, pos).normalize(); this.cam.up.copy(up || UPV); this.cam.fov = fov; this.fovS = fov; this.cam.near = 0.3; }
 
   // v: { p (pos), q (quat incl. bank), vel, boost, eye (local eye point), bank } ; track/trackUp optional
   follow(dt, v, mode, opts) {
-    const cam = this.cam, s = opts.settings; this.t += dt;
+    const cam = this.cam, s = opts.settings; this.t += dt; cam.near = 0.3; // (V27: the cruiser's reveal and outside shots move it out)
     shipAxes(v.q, F, U, R);
     const sp = v.vel.len(), lookBack = opts.lookBack;
     if (mode === 'cockpit') {
@@ -79,17 +79,23 @@ export class CameraRig {
   }
 
   // Broadcast director for the attract race: chase, dolly, flyby, orbit and heli shots
-  broadcast(dt, race, track, visOf) {
+  // V27: a course raced inside an enclosed structure (o.enclosed: the Battlecruiser) keeps every shot inside its corridors
+  // (chase, flyby) and adds fixed shots from outside, o.vantage: [{ pos, at }]
+  broadcast(dt, race, track, visOf, o = null) {
     this.t += dt; this.shotT -= dt;
     const pick = () => {
       const pool = race.racers.filter(r => !r.wrecked), r = pool[Math.floor(Math.random() * pool.length)] || race.racers[0];
-      const kinds = ['chase', 'dolly', 'flyby', 'orbit', 'heli', 'flyby'], kind = kinds[Math.floor(Math.random() * kinds.length)];
+      const kinds = o && o.enclosed ? ['chase', 'flyby', 'exterior', 'chase', 'flyby'] : ['chase', 'dolly', 'flyby', 'orbit', 'heli', 'flyby'], kind = kinds[Math.floor(Math.random() * kinds.length)];
       this.shot = { r, kind, len: kind === 'flyby' ? 6.5 : 5.5 }; this.shotT = this.shot.len; this.snap = true; this.orbitA = Math.random() * 6;
-      if (kind === 'flyby') { const i = track.wrapIdx(r.ti + 55 + Math.floor(Math.random() * 25)), side = Math.random() < 0.5 ? -1 : 1, inTrench = track.def.theme === 'trench' || track.tunnel[i];
+      if (kind === 'exterior') { const vp = o.vantage[Math.floor(Math.random() * o.vantage.length)]; this.shot.vp = vp; this.shot.len = this.shotT = 6; }
+      if (kind === 'flyby') { const i = track.wrapIdx(r.ti + 55 + Math.floor(Math.random() * 25)), side = Math.random() < 0.5 ? -1 : 1, inTrench = track.def.theme === 'trench' || track.tunnel[i] || !!(o && o.enclosed);
         this.shot.fixed = track.pointAt(i, side * (inTrench ? track.w[i] * 0.75 : track.w[i] + 10), inTrench ? -track.h[i] * 0.55 : track.h[i] * 0.4); this.shot.fov = 34 + Math.random() * 12; }
     };
     if (!this.shot || this.shotT <= 0 || this.shot.r.wrecked) pick();
     const sh = this.shot, v = visOf(sh.r), cam = this.cam; if (!v) return;
+    if (sh.kind === 'exterior') { const u = 1 - this.shotT / sh.len; cam.pos.copy(sh.vp.pos).lerp(sh.vp.at, u * 0.06); cam.fwd.subVectors(sh.vp.at, cam.pos).normalize(); cam.up.copy(UPV); cam.fov = 42; this.fovS = 42;
+      cam.near = Math.max(0.3, cam.pos.dist(sh.vp.at) / 250); this.snap = false; return; }
+    cam.near = 0.3;
     shipAxes(v.q, F, U, R);
     const ti = sh.r.ti, tU = track.nrm[ti], tB = track.bin[ti], tT = track.tan[ti];
     if (sh.kind === 'chase') { this.follow(dt, v, 'chase', { settings: { fov: 70, shake: 0 }, maxSpeed: 180, track, ti }); return; }
@@ -103,11 +109,18 @@ export class CameraRig {
   }
 
   // Pre-race reveal: sweep from high above the first sector back down onto the player's grid slot
-  flyover(u, track, player, pv) {
+  // V27: a course may give its own reveal, intro: { pts: four points in from far off, look: what is looked at first }
+  flyover(u, track, player, pv, intro = null) {
     const cam = this.cam, i0 = player.ti, w = track.w[i0], trench = track.def.theme === 'trench';
     const P = k => track.pointAt(track.wrapIdx(i0 + k), 0, 0);
     shipAxes(pv.q, F, U, R);
     const end = new Vec3().copy(pv.p).addScaled(F, -5.6).addScaled(U, 1.45);
+    if (intro) { const pts = [...intro.pts, end, end], e = u * u * (3 - 2 * u), seg = Math.min(3.999, e * 4), k = Math.floor(seg), f = seg - k;
+      catmull(pts[Math.max(0, k - 1)], pts[k], pts[k + 1], pts[Math.min(5, k + 2)], f, cam.pos);
+      const g = clamp((e - 0.35) / 0.5, 0, 1), at = new Vec3().lerpVectors(intro.look, pv.p, g * g * (3 - 2 * g));
+      cam.fwd.subVectors(at, cam.pos).normalize(); cam.up.copy(UPV).lerp(track.nrm[i0], e).normalize(); cam.fov = 58 + (1 - e) * 6; this.fovS = cam.fov;
+      cam.near = clamp(cam.pos.dist(pv.p) / 160, 0.3, 20); // far off, a near plane further out keeps the depth precise on the hull
+      this.off.subVectors(cam.pos, pv.p); this.offV.set(0, 0, 0); this.upS.copy(cam.up); return; }
     const pts = [P(170).addScaled(track.nrm[track.wrapIdx(i0 + 170)], trench ? 70 : 110), P(110).addScaled(track.nrm[track.wrapIdx(i0 + 110)], trench ? 45 : 70).addScaled(track.bin[track.wrapIdx(i0 + 110)], w * 1.4),
       P(45).addScaled(track.nrm[track.wrapIdx(i0 + 45)], trench ? 10 : 22).addScaled(track.bin[track.wrapIdx(i0 + 45)], -w * 0.5), P(-6).addScaled(track.nrm[i0], 6), end, end];
     const e = u * u * (3 - 2 * u), seg = Math.min(3.999, e * 4), k = Math.floor(seg), f = seg - k;

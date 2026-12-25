@@ -214,7 +214,15 @@ export function buildCryost(gfx, t) {
       g.M = [0, 2.6, 1, 0.8]; ribbon(g, t, i => [-t.w[i], t.h[i]], i => [t.w[i], t.h[i]], BORE, c, i1, 1, tun);
       ribbon(g, t, i => [-t.w[i], -t.h[i]], i => [-t.w[i], t.h[i]], BORE, c, i1, 1, tun); ribbon(g, t, i => [t.w[i], t.h[i]], i => [t.w[i], -t.h[i]], BORE, c, i1, 1, tun); }
     for (let n = 0; n < TUN.length; n += 14) tunLit.push(P(t, TUN[n], 0, t.h[TUN[n]] * 0.5));
-    items.push(...ch.items(gfx, 'bore', { prog: 'c17ice', cast: false, tag: 'tunnel' }), ...ch.items(gfx, 'slotFloor', { prog: 'c17ice', cast: false, tag: 'crevasse floor' })); }
+    items.push(...ch.items(gfx, 'bore', { prog: 'c17ice', cast: false, tag: 'tunnel' }), ...ch.items(gfx, 'slotFloor', { prog: 'c17ice', cast: false, tag: 'crevasse floor' }));
+    // V27: the bore begins at the cave mouth. It used to begin 20 m inside it (where the tunnel's course section starts), so
+    // between the mouth's face and the bore the corridor had no walls and the snow outside showed through its sides and
+    // roof for a moment. The same ice, drawn the same way, now lines that stretch too.
+    const m0 = t.wrapIdx(mouthI - 1), inMouth = i => { const d = ((i - m0) % N + N) % N; return d <= ((TUN[0] - m0) % N + N) % N; }, g = ch.get(m0, 'mouthBore'); g.M = [0.2, 0, 1, 0];
+    ribbon(g, t, i => [t.w[i], -t.h[i]], i => [-t.w[i], -t.h[i]], FLOOR, m0, m0 + ((TUN[0] - m0) % N + N) % N, 1, inMouth);
+    g.M = [0, 2.6, 1, 0.8]; ribbon(g, t, i => [-t.w[i], t.h[i]], i => [t.w[i], t.h[i]], BORE, m0, m0 + ((TUN[0] - m0) % N + N) % N, 1, inMouth);
+    ribbon(g, t, i => [-t.w[i], -t.h[i]], i => [-t.w[i], t.h[i]], BORE, m0, m0 + ((TUN[0] - m0) % N + N) % N, 1, inMouth); ribbon(g, t, i => [t.w[i], t.h[i]], i => [t.w[i], -t.h[i]], BORE, m0, m0 + ((TUN[0] - m0) % N + N) % N, 1, inMouth);
+    items.push(...ch.items(gfx, 'mouthBore', { prog: 'c17ice', cast: false, tag: 'tunnel mouth' })); }
   { // the cave mouth: a face of ice across the course where it meets the calving front, the bore's opening cut in it
     // (a little wider than the corridor), its columns and ledges set back from the approach; the side walls of the mouth
     const i = t.wrapIdx(mouthI - 1), w = t.w[i], h = t.h[i], T = t.tan[i], top = Math.max(natural(t.pos[i].x + 30, t.pos[i].z), t.pos[i].y + h + 20), y0 = -6 - t.pos[i].y;
@@ -335,7 +343,7 @@ export function buildCryost(gfx, t) {
   const works = buildCryoStation(gfx, W, items);
 
   // ---------------------------------------------------------------- the course kit
-  const enclosed = i => !!t.tunnel[i];
+  const mouthRun = ((TUN[0] - (mouthI - 1)) % N + N) % N, enclosed = i => !!t.tunnel[i] || ((i - (mouthI - 1)) % N + N) % N < mouthRun; // V27: from the cave mouth on, the ice is the corridor's wall (no energy field drawn over it)
   const hex = hexField(gfx, t, i => !enclosed(i), [0.5, 0.9, 1]);
   const gt = gates(gfx, t), pk = pickups(gfx, t), rg = routeGuides(gfx, t, { colL: [1, 0.62, 0.25], colR: [0.45, 0.85, 1], corners: i => enclosed(i) ? [] : [0, 1, 2, 3], open: i => !enclosed(i) });
   items.push(...hex.items, ...gt.items, ...pk.items, ...rg.items);

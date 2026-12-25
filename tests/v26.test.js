@@ -203,7 +203,7 @@ test('V26 the SOLSTICE: original model inside the fairness budget, the other fiv
 test('V26 the name: Galacticus on the title and loading screens and in the page title; the league header reads Galactic Rush · Season 1', () => {
   const html = readFileSync(ROOT + 'index.html', 'utf8'), ui = readFileSync(ROOT + 'src/ui.js', 'utf8'), build = readFileSync(ROOT + 'build.mjs', 'utf8');
   assert.match(html, /<div class="kicker">Galactic Rush · Season 1<\/div><div class="logo-s">GALACTICUS<\/div>/);
-  assert.match(html, /<title>Galacticus<\/title>/); assert.match(build, /'<title>Galacticus V26<\/title>'/);
+  assert.match(html, /<title>Galacticus<\/title>/); assert.match(build, /'<title>Galacticus V2[6-9]<\/title>'/); // V26 named it; later versions keep the name
   assert.match(ui, /<h1 class="logo one"><span class="a">Galacticus<\/span><\/h1>/); assert.ok(!/Starlane Grand Prix/.test(ui + html), 'the old league name is gone');
   assert.equal(passDef(CURRENT_PASS).league + ' · ' + passDef(CURRENT_PASS).name, 'Galactic Rush · Season 1');
   assert.ok(migrate(createProfile()).data, 'profiles still load');

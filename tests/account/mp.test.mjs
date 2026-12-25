@@ -42,3 +42,26 @@ test('online: signed-in pilots are linked to their account and paid into it by t
     assert.equal((await players.creditTournament(s.uid, done.tid, rw)).code, 'duplicate', 'and is never paid twice');
   } finally { for (const x of [a, b, c]) try { x.close(); } catch (e) { /* closed */ } await srv.close(); await G.close(); }
 });
+
+test('V26 online: a Galacticus pilot in the SOLSTICE is paid Season Points into the account, a V25 pilot Credits, in the same lobby', async () => {
+  const G = await startFakeGoogle({ projectId: 'gr-mp26' }), auth = new FirebaseAuth({ apiKey: G.apiKey, emulator: G.authEmulator });
+  const acct = async tag => { const s0 = await auth.signUp(`mp26.${tag}.${Date.now().toString(36)}@example.test`, PW); await auth.sendVerification(s0.idToken); await G.click(G.outbox.at(-1).oobCode); return auth.refresh(s0.refreshToken); };
+  const sa = await acct('new'), sb = await acct('old'), players = new PlayerService({ db: new MemoryDb(), log: silent }); await players.start(sa.uid); await players.start(sb.uid);
+  const srv = startServer({ PORT: '0', HOST: '127.0.0.1', GR_TIME_SCALE: String(SCALE), TOKEN_SECRET: 'mp-account-test-secret-0123456789abcdef' }, { log: silent, hub: FAST, accounts: { verify: createTokenVerifier({ projectId: 'gr-mp26', certsUrl: G.certsUrl }), players } });
+  const port = await srv.ready, url = `ws://127.0.0.1:${port}/ws`;
+  const a = new Bot({ url, name: 'NEWGAME', speed: SCALE, skill: 0.95, auth: sa.idToken, econ: 'pass', ship: 'solstice' }), b = new Bot({ url, name: 'OLDGAME', speed: SCALE, skill: 0.7, auth: sb.idToken });
+  try {
+    for (const x of [a, b]) await x.connect();
+    for (const x of [a, b]) assert.equal((await x.waitFor(S.ACCOUNT)).linked, true);
+    const code = (await a.create()).lobby.code, j = await b.join(code); assert.equal(j.t, S.LOBBY);
+    assert.ok(j.lobby.members.some(m => m.ship === 'solstice'), 'the server takes the SOLSTICE into the lobby');
+    for (const x of [a, b]) x.ready(true);
+    await a.waitFor(S.LOBBY, m => m.lobby.members.length === 2 && m.lobby.members.every(x => x.ready)); a.send(C.START, {});
+    const done = await a.waitFor(S.COMPLETE, () => true, 180000); await b.waitFor(S.COMPLETE, m => m.tid === done.tid, 10000);
+    for (const x of [a, b]) assert.equal((await x.waitFor(S.ACCOUNT, m => m.tid === done.tid, 15000)).paid, true);
+    const va = (await players.load(sa.uid)).view.profile, vb = (await players.load(sb.uid)).view.profile, ra = a.complete.reward, rb = b.complete.reward;
+    assert.ok(ra.SP > 0 && ra.SP === ra.CR && rb.CR > 0, 'both rewards name Credits and the same Season Points');
+    assert.equal(va.pass.points, ra.SP, 'the Galacticus pilot: Season Points into the pass'); assert.equal(va.wallet.CR, 0, '…and no Credits');
+    assert.equal(vb.wallet.CR, rb.CR, 'the V25 pilot: Credits, as its game shows'); assert.equal(vb.pass.points, 0);
+  } finally { for (const x of [a, b]) try { x.close(); } catch (e) { /* closed */ } await srv.close(); await G.close(); }
+});

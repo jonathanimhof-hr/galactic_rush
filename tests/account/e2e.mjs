@@ -32,7 +32,7 @@ const silent = { debug() {}, info() {}, warn() {}, error: (...a) => console.erro
 // a career as the game makes it (races through the game's own Progression)
 function career(races, upgrade) {
   let t = 1_750_000_000_000; const P = new Progression(new MemoryStorage(), { now: () => (t += 90e3) });
-  for (let k = 0; k < races; k++) P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'quick', track: k % 2 ? 'belt' : 'spire', diff: 'pro', laps: 3, ship: 'kestrel', place: 1 + (k % 4), field: 6, time: 130, record: false });
+  for (let k = 0; k < races; k++) P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'quick', track: k % 2 ? 'belt' : 'spire', diff: 'pro', laps: 3, ship: 'kestrel', place: 1 + (k % 4), field: 6, time: 130, record: false });
   if (upgrade) P.buyUpgrade('kestrel', 'boost', 0);
   return JSON.parse(JSON.stringify(P.profile));
 }

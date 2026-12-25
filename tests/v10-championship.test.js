@@ -13,7 +13,7 @@ import { TRACK_DEFS, SOLO_DEFS } from '../src/sim/tracks.js';
 let clock = 1800000000000; const now = () => (clock += 1000);
 const fresh = (storage = new MemoryStorage()) => ({ P: new Progression(storage, { now }), storage });
 const order = place => { const n = AI_ROSTER.map(a => a.name); n.splice(place - 1, 0, 'YOU'); return n; };
-const round = (P, run, track, place = 2, o = {}) => P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'champ', runId: run.runId, track, diff: run.diff, laps: run.laps, ship: run.ship, place, field: 6, order: order(place), ...o });
+const round = (P, run, track, place = 2, o = {}) => P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'champ', runId: run.runId, track, diff: run.diff, laps: run.laps, ship: run.ship, place, field: 6, order: order(place), ...o });
 const PICK = ['nexus', 'canopy', 'ignara', 'foundry', 'pelagos', 'ring'];
 
 test('a championship has six rounds; the player picks them from all the courses (nine since V16, ten since V17, eleven since V18, twelve since V19; V22: the new route of Halo of Vashti in the menus, the classic one still valid in saved calendars; V23: Dune Expanse; V24: Atlantis; V25: the Battlecruiser), in any order', () => {

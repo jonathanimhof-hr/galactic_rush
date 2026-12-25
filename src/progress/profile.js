@@ -4,8 +4,10 @@ import { SHIPS, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, AI_ROSTER } from '../config.j
 import { TRACK_DEFS } from '../sim/tracks.js';
 import { DIFF_ORDER, MODES, MAX_BALANCE, MILESTONES, UPGRADES, UPGRADE_IDS } from './economy.js';
 import { ITEM, DEFAULT_ITEMS, SLOTS, SLOT_DEFAULT, defaultCustom } from './catalog.js';
+import { freshPass, sanitizePass, sanitizePassLog, rollPass } from './pass.js';
 
-export const PROFILE_VERSION = 2; // V12: six difficulty levels (v1: three)
+export const PROFILE_VERSION = 2; // V12: six difficulty levels (v1: three). V26 adds fields (the season pass, Season Points, ships to win) that
+// V12-V25 games ignore and drop from their own copy, so it stays version 2: those games keep reading account careers
 export const LIMITS = { history: 30, runs: 30, seen: 400, tx: 60 };
 const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
 export const CHAMP_NAMES = [...AI_ROSTER.map(a => a.name), 'YOU'];
@@ -19,7 +21,7 @@ export const HEX = /^#[0-9a-f]{6}$/;
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
 const int = (v, lo, hi, d = lo) => { const n = Number(v); return Number.isFinite(n) ? Math.min(hi, Math.max(lo, Math.round(n))) : d; };
 const zeroUp = () => Object.fromEntries(UPGRADE_IDS.map(k => [k, 0]));
-const tally = () => ({ races: 0, wins: 0, podiums: 0, credits: 0 });
+const tally = () => ({ races: 0, wins: 0, podiums: 0, credits: 0, sp: 0 }); // V26: sp = Season Points earned
 const byDiff = v => Object.fromEntries(DIFF_ORDER.map(d => [d, v]));
 
 export function createProfile(now = Date.now()) {
@@ -27,12 +29,13 @@ export function createProfile(now = Date.now()) {
     version: PROFILE_VERSION, createdAt: now, updatedAt: now,
     wallet: { CR: 0, ST: 0 }, earned: { CR: 0, ST: 0 }, spent: { CR: 0, ST: 0 },
     selectedShip: SHIP_IDS[0],
-    ships: Object.fromEntries(SHIP_IDS.map(id => [id, { unlocked: true, upgrades: zeroUp(), custom: defaultCustom(id) }])),
+    ships: Object.fromEntries(SHIPS.map(s => [s.id, { unlocked: !s.pass, upgrades: zeroUp(), custom: defaultCustom(s.id) }])), // V26: a season pass ship is owned once claimed
     inventory: { unlocked: [...DEFAULT_ITEMS], acquired: {} },
     championships: { unlocked: ['rookie'], completed: byDiff(0), titles: byDiff(0), best: byDiff(null), active: null, runs: [] },
     stats: { races: 0, wins: 0, podiums: 0, byMode: Object.fromEntries(MODES.map(m => [m, tally()])), byTrack: Object.fromEntries(TRACK_IDS.map(t => [t, { ...tally(), best: null }])), byDiff: Object.fromEntries(DIFF_ORDER.map(d => [d, tally()])) },
     history: [], milestones: [],
     ledger: { seen: [], tx: [], seq: 0 },
+    pass: freshPass(undefined, now), passLog: [], // V26: the current season pass, and the passes closed before it
   };
 }
 
@@ -76,10 +79,11 @@ function sanitizeRun(r, issues, active) {
   if (!isObj(r) || typeof r.runId !== 'string' || !RUN_ID.test(r.runId)) { issues.push('championship run: bad id, dropped'); return null; }
   if (!DIFF_ORDER.includes(r.diff) || !SHIP_IDS.includes(r.ship)) { issues.push(`championship run ${r.runId}: bad difficulty or ship, dropped`); return null; }
   const cal = validCalendar(r.tracks) || CHAMPIONSHIP.slice(), rounds = cal.length, out = { runId: r.runId, diff: r.diff, laps: int(r.laps, 1, 9, 3), ship: r.ship, tracks: cal, startedAt: int(r.startedAt, 0, 9e15, 0), round: int(r.round, 0, rounds, 0),
-    results: [], credits: { races: int(r.credits && r.credits.races, 0, MAX_BALANCE, 0), completion: 0, standing: 0, total: 0 }, tokens: int(r.tokens, 0, MAX_BALANCE, 0) };
+    results: [], credits: { races: int(r.credits && r.credits.races, 0, MAX_BALANCE, 0), completion: 0, standing: 0, total: 0 }, tokens: int(r.tokens, 0, MAX_BALANCE, 0),
+    sp: { races: int(r.sp && r.sp.races, 0, MAX_BALANCE, 0), completion: 0, standing: 0, total: 0 } }; // V26: Season Points (credits: what V25 and older paid)
   const res = Array.isArray(r.results) ? r.results : [];
   for (const x of res) { if (!isObj(x)) continue; const round = int(x.round, 0, rounds - 1, -1); if (round < 0 || out.results.some(e => e.round === round)) continue;
-    out.results.push({ round, track: TRACK_IDS.includes(x.track) ? x.track : cal[round], place: int(x.place, 1, 6, 6), points: int(x.points, 0, 99, 0), credits: int(x.credits, 0, MAX_BALANCE, 0), eventId: typeof x.eventId === 'string' && EVENT_ID.test(x.eventId) ? x.eventId : null }); }
+    out.results.push({ round, track: TRACK_IDS.includes(x.track) ? x.track : cal[round], place: int(x.place, 1, 6, 6), points: int(x.points, 0, 99, 0), credits: int(x.credits, 0, MAX_BALANCE, 0), sp: int(x.sp, 0, MAX_BALANCE, 0), eventId: typeof x.eventId === 'string' && EVENT_ID.test(x.eventId) ? x.eventId : null }); }
   out.results.sort((a, b) => a.round - b.round);
   if (active) {
     if (out.results.length !== out.round || out.results.some((e, k) => e.round !== k)) { issues.push(`championship run ${r.runId}: results do not match its round counter, dropped`); return null; }
@@ -92,8 +96,8 @@ function sanitizeRun(r, issues, active) {
   }
   // a finished run (completed or abandoned)
   out.status = r.status === 'completed' ? 'completed' : 'abandoned'; out.endedAt = int(r.endedAt, 0, 9e15, 0); out.standing = r.standing == null ? null : int(r.standing, 1, 6, 6);
-  for (const k of ['completion', 'standing']) out.credits[k] = int(r.credits && r.credits[k], 0, MAX_BALANCE, 0);
-  out.credits.total = out.credits.races + out.credits.completion + out.credits.standing; out.unlocked = DIFF_ORDER.includes(r.unlocked) ? r.unlocked : null;
+  for (const k of ['completion', 'standing']) { out.credits[k] = int(r.credits && r.credits[k], 0, MAX_BALANCE, 0); out.sp[k] = int(r.sp && r.sp[k], 0, MAX_BALANCE, 0); }
+  out.credits.total = out.credits.races + out.credits.completion + out.credits.standing; out.sp.total = out.sp.races + out.sp.completion + out.sp.standing; out.unlocked = DIFF_ORDER.includes(r.unlocked) ? r.unlocked : null;
   out.points = int(r.points, 0, 999, 0);
   return out;
 }
@@ -121,7 +125,7 @@ export function sanitize(raw, now = Date.now()) {
   // stats (needed to re-derive special items)
   const st = isObj(raw.stats) ? raw.stats : {};
   for (const k of ['races', 'wins', 'podiums']) p.stats[k] = int(st[k], 0, 1e9, 0);
-  const fixTally = (o, src, best) => { if (!isObj(src)) return; for (const k of ['races', 'wins', 'podiums', 'credits']) o[k] = int(src[k], 0, k === 'credits' ? MAX_BALANCE : 1e9, 0);
+  const fixTally = (o, src, best) => { if (!isObj(src)) return; for (const k of ['races', 'wins', 'podiums', 'credits', 'sp']) o[k] = int(src[k], 0, k === 'credits' || k === 'sp' ? MAX_BALANCE : 1e9, 0);
     if (o.podiums > o.races) o.podiums = o.races; if (o.wins > o.podiums) o.wins = o.podiums; if (best) o.best = src.best == null ? null : int(src.best, 1, 6, null); };
   for (const m of MODES) fixTally(p.stats.byMode[m], st.byMode && st.byMode[m]);
   for (const t of TRACK_IDS) fixTally(p.stats.byTrack[t], st.byTrack && st.byTrack[t], true);
@@ -144,21 +148,26 @@ export function sanitize(raw, now = Date.now()) {
   for (const id of Object.keys(ships)) if (!SHIP_IDS.includes(id)) issues.push(`ships: unknown ship ${String(id).slice(0, 30)}, dropped`);
   for (const id of SHIP_IDS) {
     const s = ships[id]; if (s === undefined) continue; if (!isObj(s)) { issues.push(`ships.${id}: not an object, reset`); continue; }
+    if (SHIPS.find(x => x.id === id).pass) p.ships[id].unlocked = s.unlocked === true; // V26: a season pass ship, owned once claimed
     for (const u of UPGRADE_IDS) { const v = s.upgrades && s.upgrades[u]; if (v === undefined) continue; const n = Number(v);
       if (!Number.isInteger(n) || n < 0 || n > UPGRADES.maxLevel) issues.push(`ships.${id}.${u}: invalid level ${String(v).slice(0, 10)}, clamped`); p.ships[id].upgrades[u] = int(v, 0, UPGRADES.maxLevel, 0); }
     p.ships[id].custom = sanitizeCustom(s.custom, id, un, issues, `ships.${id}.`);
   }
-  p.selectedShip = SHIP_IDS.includes(raw.selectedShip) ? raw.selectedShip : SHIP_IDS[0];
+  p.selectedShip = SHIP_IDS.includes(raw.selectedShip) && p.ships[raw.selectedShip].unlocked ? raw.selectedShip : SHIP_IDS[0];
   // history, milestones, ledger
   if (Array.isArray(raw.history)) p.history = raw.history.filter(isObj).slice(-LIMITS.history).map(h => ({ id: typeof h.id === 'string' ? h.id.slice(0, 90) : '', at: int(h.at, 0, 9e15, 0), mode: MODES.includes(h.mode) ? h.mode : 'quick',
     track: TRACK_IDS.includes(h.track) ? h.track : TRACK_IDS[0], diff: DIFF_ORDER.includes(h.diff) ? h.diff : null, laps: int(h.laps, 1, 9, 3), ship: SHIP_IDS.includes(h.ship) ? h.ship : SHIP_IDS[0],
-    place: int(h.place, 1, 6, 6), field: int(h.field, 1, 6, 6), time: Number.isFinite(+h.time) ? +(+h.time).toFixed(2) : 0, credits: int(h.credits, 0, MAX_BALANCE, 0), tokens: int(h.tokens, 0, MAX_BALANCE, 0) }));
+    place: int(h.place, 1, 6, 6), field: int(h.field, 1, 6, 6), time: Number.isFinite(+h.time) ? +(+h.time).toFixed(2) : 0, credits: int(h.credits, 0, MAX_BALANCE, 0), sp: int(h.sp, 0, MAX_BALANCE, 0), tokens: int(h.tokens, 0, MAX_BALANCE, 0) }));
   if (Array.isArray(raw.milestones)) p.milestones = [...new Set(raw.milestones.filter(m => MILESTONES.some(x => x.id === m)))];
   const lg = isObj(raw.ledger) ? raw.ledger : {};
   if (Array.isArray(lg.seen)) p.ledger.seen = [...new Set(lg.seen.filter(e => typeof e === 'string' && EVENT_ID.test(e)))].slice(-LIMITS.seen);
   if (Array.isArray(lg.tx)) p.ledger.tx = lg.tx.filter(isObj).slice(-LIMITS.tx).map(t => ({ id: String(t.id || '').slice(0, 90), at: int(t.at, 0, 9e15, 0), kind: String(t.kind || '').slice(0, 20), reason: String(t.reason || '').slice(0, 80),
     lines: Array.isArray(t.lines) ? t.lines.filter(l => isObj(l) && (l.cur === 'CR' || l.cur === 'ST')).slice(0, 8).map(l => ({ cur: l.cur, amt: int(l.amt, -MAX_BALANCE, MAX_BALANCE, 0) })) : [] }));
   p.ledger.seq = int(lg.seq, 0, 1e12, 0);
+  // V26: the season pass. A career saved before V26 starts the current pass at zero; a pass older than this version's is
+  // closed (claimed rewards stay, unclaimed ones are gone) and the current one starts
+  const rolled = rollPass(sanitizePass(raw.pass, issues, now), sanitizePassLog(raw.passLog, issues), now);
+  p.pass = rolled.pass; p.passLog = rolled.log; if (rolled.closed) issues.push(`pass ${rolled.closed.id}: closed, the ${p.pass.id} pass starts`);
   return { profile: p, issues };
 }
 

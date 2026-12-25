@@ -83,6 +83,7 @@ export class Hub {
     if (s && s.conn && s.conn !== conn) { const old = s.conn; s.conn = null; this.send(old, { t: S.NOTICE, kind: 'replaced' }); try { old.socket.close(4002, 'signed in elsewhere'); } catch (e) { /* closed */ } old.open = false; this.conns.delete(old); }
     if (!s) { pid = pid || newPid(); s = { pid, name, conn: null, lobbyId: null, rtt: 0, lastSeen: now, createdAt: now }; this.sessions.set(pid, s); }
     s.courses = knownCourses(m.courses); // V23: the courses this pilot's game can race (older games: the eight every version knows)
+    s.econ = m.econ === 'pass' ? 'pass' : null; // V26: a Galacticus game: its races pay Season Points into the account (older games: Credits)
     clearTimeout(conn.helloTimer); conn.session = s; s.conn = conn; s.lastSeen = now;
     const l = this.lobbyOf(s); if (!l) s.name = name;
     this.send(conn, { t: S.WELCOME, pid, token: this.ident.issue(pid), name: s.name, now, timeScale: this.cfg.timeScale, resumed: !!l, protocol: PROTOCOL });
@@ -217,7 +218,7 @@ export class Hub {
   payAccounts(p, entrants) {
     if (!this.accounts || !p.rewards) return;
     for (const pid of entrants) { const s = this.sessions.get(pid), rw = p.rewards[pid]; if (!s || !s.uid || !rw) continue;
-      const uid = s.uid, attempt = k => this.accounts.players.creditTournament(uid, p.tid, rw).then(r => this.sendTo(pid, { t: S.ACCOUNT, tid: p.tid, paid: !!r.ok || r.code === 'duplicate', rev: r.view ? r.view.rev : null }),
+      const uid = s.uid, econ = s.econ, attempt = k => this.accounts.players.creditTournament(uid, p.tid, rw, econ).then(r => this.sendTo(pid, { t: S.ACCOUNT, tid: p.tid, paid: !!r.ok || r.code === 'duplicate', rev: r.view ? r.view.rev : null }),
         e => { // the database could not be reached: try again (paying is idempotent: the account keeps the tournament id)
           this.log.error('account reward failed', { pid, tid: p.tid, attempt: k, err: String(e.message || e).slice(0, 120) });
           if (k < 4) setTimeout(() => attempt(k + 1), [2e3, 10e3, 30e3, 120e3][k]); else this.sendTo(pid, { t: S.ACCOUNT, tid: p.tid, paid: false }); });

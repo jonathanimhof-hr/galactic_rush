@@ -3,7 +3,7 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-<title>Galactic Rush V7</title>
+<title>Galacticus</title>
 <meta name="claude:viewport-fit-sides" content="cover">
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Michroma&family=Saira+Semi+Condensed:wght@400;500;600;700;800&family=IBM+Plex+Mono:wght@400;500;600&display=swap">
 <style>
@@ -48,6 +48,7 @@ button, input { font: inherit; color: inherit; }
 .logo { margin: 0; font: 400 72px/1 var(--f-display); letter-spacing: .06em; white-space: nowrap; text-transform: uppercase; }
 .logo .a { display: block; color: var(--ink); }
 .logo .b { display: block; color: var(--signal); margin-top: .12em; }
+.logo.one .a::after { content: ''; display: block; width: 34%; height: .07em; margin-top: .2em; background: var(--signal); box-shadow: 0 0 18px rgba(255,181,71,.45); } /* V26: Galacticus, one word, with Rush's amber kept as a bar */
 .kicker { font: 600 12px var(--f-num); letter-spacing: .34em; text-transform: uppercase; color: var(--cyan); }
 .lede { color: var(--dim); max-width: 48ch; margin: 0; font-size: 15.5px; }
 h2 { font: 400 clamp(26px, 4.2vw, 42px)/1.05 var(--f-display); letter-spacing: .06em; text-transform: uppercase; margin: 0; text-wrap: balance; }
@@ -301,6 +302,61 @@ tr.sum td { border-top: 1px solid var(--line); }
   .actbar .row { gap: 8px; } .actbar .btn { width: auto; flex: 1 1 auto; min-width: 0; font-size: 15px; letter-spacing: .1em; padding: 9px 16px 9px 14px; } .actbar .btn.sm { font-size: 12.5px; padding: 7px 10px; } }
 @media (max-height: 800px) { .col { gap: 14px; } .menu .btn { padding-top: 7px; padding-bottom: 7px; } .menu .btn small { margin-top: 0; } }
 @media (prefers-reduced-motion: reduce) { .screen, .bn, #msg div, #reticle svg { animation: none !important; } }
+/* ---------- V26 Galacticus: Season Points and the season pass ---------- */
+b.sp, .rw-top b.sp, .rw-line b.sp, .sp { color: var(--cyan); }
+span.cr { color: var(--signal); } span.st { color: var(--ion); }
+.chip.lock { color: var(--dim); border-color: var(--line-2); }
+.pbar { height: 6px; background: rgba(111,216,255,.12); border: 1px solid rgba(111,216,255,.25); position: relative; overflow: hidden; }
+.pbar i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(90deg, #2fa8d8, var(--cyan)); box-shadow: 0 0 12px rgba(111,216,255,.6); transition: width .6s; }
+.pbar.big { height: 10px; }
+.rw-pass { display: grid; gap: 6px; border-top: 1px solid var(--line); padding-top: 8px; }
+.rw-pass .btn { justify-self: start; }
+.lockpanel { display: grid; gap: 6px; border-color: rgba(111,216,255,.45); background: rgba(16,40,64,.55); }
+.lockpanel b { font: 400 14px var(--f-display); letter-spacing: .08em; text-transform: uppercase; color: var(--cyan); } .lockpanel .btn { justify-self: start; }
+.passcol h2 { margin-bottom: 4px; }
+.passhead { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 18px; align-items: center; }
+.ptier { display: grid; justify-items: center; padding-right: 18px; border-right: 1px solid var(--line); }
+.ptier span { font: 600 11px var(--f-num); letter-spacing: .3em; text-transform: uppercase; color: var(--dim); }
+.ptier b { font: 400 54px/1 var(--f-display); color: var(--cyan); text-shadow: 0 0 22px rgba(111,216,255,.45); }
+.ptier em { font: 600 12px var(--f-num); font-style: normal; color: var(--dim); letter-spacing: .14em; }
+.pprog { display: grid; gap: 8px; min-width: 0; } .pprog .row span { color: var(--dim); font: 500 13px var(--f-num); } .pprog b.sp { font: 600 18px var(--f-num); }
+.pact { display: grid; gap: 8px; justify-items: end; }
+.tiers { display: grid; grid-template-columns: repeat(auto-fill, minmax(118px, 1fr)); gap: 8px; }
+.tier { position: relative; display: grid; justify-items: center; gap: 6px; padding: 12px 8px 10px; background: var(--plate); border: 1px solid var(--line); color: var(--ink); cursor: pointer; font: 500 13px var(--f-ui); text-align: center; min-height: 138px; }
+.tier .tn { position: absolute; top: 6px; left: 8px; font: 600 11px var(--f-num); color: var(--dim); letter-spacing: .1em; }
+.tier .bn { font: 600 12.5px/1.15 var(--f-ui); letter-spacing: .03em; } .tier .bs { font: 600 12px var(--f-num); color: var(--dim); }
+.tier.locked { opacity: .55; cursor: default; } .tier.claimed { cursor: default; background: rgba(7,11,19,.45); }
+.tier.ready { border-color: var(--cyan); box-shadow: 0 0 0 1px rgba(111,216,255,.35), 0 0 22px rgba(111,216,255,.22) inset; }
+.tier.ready .bs { color: var(--cyan); text-transform: uppercase; letter-spacing: .18em; }
+.tier.ready:hover, .tier.ready:focus-visible { background: rgba(16,40,64,.75); }
+.tier:disabled { color: var(--ink); }
+.tier.shiptier { grid-column: span 2; border-color: rgba(255,194,56,.55); background: linear-gradient(135deg, rgba(33,44,87,.75), rgba(7,11,19,.7)); }
+.tier.shiptier .bn { font: 400 16px var(--f-display); letter-spacing: .1em; color: #ffd27a; }
+.tier.shiptier.ready { border-color: #ffd27a; box-shadow: 0 0 26px rgba(255,194,56,.35) inset; }
+.boxart { position: relative; display: block; width: 46px; height: 38px; margin-top: 8px; border: 1px solid rgba(255,255,255,.35); background: linear-gradient(180deg, var(--bx1), var(--bx2)); box-shadow: 0 0 16px var(--bxg); }
+.boxart.small { --bx1: #3a4a5e; --bx2: #1c2533; --bxg: rgba(111,216,255,.15); width: 40px; height: 32px; }
+.boxart.medium { --bx1: #8a5a1e; --bx2: #3f2a10; --bxg: rgba(255,181,71,.25); }
+.boxart.large { --bx1: #5b2f86; --bx2: #23123a; --bxg: rgba(255,108,242,.3); width: 54px; height: 42px; }
+.boxart .lid { position: absolute; left: -3px; right: -3px; top: -6px; height: 9px; background: linear-gradient(180deg, var(--bx1), var(--bx2)); border: 1px solid rgba(255,255,255,.4); transition: transform .5s cubic-bezier(.2,1.6,.4,1); }
+.boxart .band { position: absolute; top: -6px; bottom: 0; left: 50%; width: 6px; margin-left: -3px; background: rgba(255,214,120,.55); }
+.boxart.large .band { background: rgba(255,170,250,.6); } .boxart.small .band { background: rgba(160,220,255,.45); }
+.boxart.open .lid { transform: translateY(-9px) rotate(-14deg); } .boxart.open .band { top: 3px; }
+.tier.ready .boxart { animation: boxwiggle 2.6s ease-in-out infinite; }
+@keyframes boxwiggle { 0%, 82%, 100% { transform: none; } 86% { transform: rotate(-5deg); } 90% { transform: rotate(5deg); } 94% { transform: rotate(-3deg); } }
+.shipart { display: block; width: 96px; height: 40px; margin-top: 6px; background: var(--hull); clip-path: polygon(50% 0, 58% 34%, 100% 60%, 96% 74%, 62% 66%, 66% 100%, 50% 88%, 34% 100%, 38% 66%, 4% 74%, 0 60%, 42% 34%); box-shadow: inset 0 -10px 0 var(--acc); filter: drop-shadow(0 0 8px rgba(255,194,56,.5)); }
+.shipart.big { width: 132px; height: 56px; }
+.reveals { display: grid; gap: 8px; border-color: rgba(111,216,255,.45); }
+.revlist { display: flex; flex-wrap: wrap; gap: 10px; }
+.reveal { display: flex; gap: 12px; align-items: center; padding: 8px 12px; border: 1px solid var(--line); background: rgba(16,40,64,.45); animation: reveal .55s cubic-bezier(.2,1.4,.4,1) both; animation-delay: var(--d); }
+.reveal > div { display: grid; gap: 2px; } .reveal span { color: var(--dim); font: 600 11px var(--f-num); letter-spacing: .12em; text-transform: uppercase; }
+.reveal b { font: 400 22px var(--f-display); letter-spacing: .04em; } .reveal .boxart { margin-top: 6px; }
+.reveal.ship { flex-basis: 100%; border-color: #ffd27a; } .reveal.ship b { color: #ffd27a; } .reveal.ship span { text-transform: none; letter-spacing: 0; font: 500 14px var(--f-ui); color: var(--ink); } .reveal.ship .btn { justify-self: start; margin-top: 4px; }
+@keyframes reveal { from { opacity: 0; transform: scale(.7) translateY(8px); } to { opacity: 1; transform: none; } }
+.bonusrow { display: grid; grid-template-columns: auto minmax(0, 1fr) auto; gap: 14px; align-items: center; } .bonusrow > div:nth-child(2) { display: grid; gap: 2px; } .bonusrow span { color: var(--dim); font-size: 13.5px; }
+.passrules p { margin: 0; }
+.special b { color: #ffd27a; }
+@media (max-width: 700px) { .passhead { grid-template-columns: 1fr; } .ptier { border-right: 0; padding-right: 0; } .pact { justify-items: start; } .tier.shiptier { grid-column: span 1; } }
+@media (prefers-reduced-motion: reduce) { .tier.ready .boxart, .reveal { animation: none; } .boxart .lid, .pbar i { transition: none; } }
 </style>
 </head>
 <body>
@@ -326,7 +382,7 @@ tr.sum td { border-top: 1px solid var(--line); }
   <div id="count"></div>
   <div id="ui"></div>
   <div id="fps" hidden></div>
-  <div id="loading"><div class="ld"><div class="kicker">Starlane Grand Prix</div><div class="logo-s">GALACTIC RUSH</div><div class="bar"><i id="ldBar"></i></div><div class="step"><span id="ldStep">Starting engines</span><span id="ldPct">0%</span></div></div></div>
+  <div id="loading"><div class="ld"><div class="kicker">Galactic Rush · Season 1</div><div class="logo-s">GALACTICUS</div><div class="bar"><i id="ldBar"></i></div><div class="step"><span id="ldStep">Starting engines</span><span id="ldPct">0%</span></div></div></div>
   <div id="err" hidden></div>
 </div>
 <script type="module" src="./src/main.js"></script>

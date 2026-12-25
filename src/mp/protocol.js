@@ -16,7 +16,7 @@ export const MP = Object.freeze({
   FINISH_WINDOW_S: 45,     // after the first pilot finishes, the others have this many race seconds to finish,
   FINISH_WINDOW_FRAC: 0.25, // or a quarter of the winner's time if that is longer
 });
-export const SHIP_IDS = Object.freeze(['kestrel', 'wisp', 'lancer', 'halberd', 'corsair']);
+export const SHIP_IDS = Object.freeze(['kestrel', 'wisp', 'lancer', 'halberd', 'corsair', 'solstice']); // V26: SOLSTICE (V12-V25 games show it as a KESTREL, their fallback)
 export const HANDLINGS = Object.freeze(['relaxed', 'classic']);
 export const VISIBILITY = Object.freeze(['private', 'public']);
 export const FLAG = Object.freeze({ BOOST: 1, PAD: 2, DRIFT: 4, SHIELD: 8, STUN: 16, WRECK: 32, INVULN: 64, FINISHED: 128 });
@@ -36,7 +36,7 @@ export const S = Object.freeze({
 // error codes the server sends, with the text the game shows
 export const ERRORS = Object.freeze({
   'bad-msg': 'The server could not read a message from this game. Reload the page.',
-  'version': 'The server runs a different version of Galactic Rush. Reload the page to update.',
+  'version': 'The server runs a different version of Galacticus. Reload the page to update.',
   'hello-first': 'Not signed in to the server yet.',
   'bad-name': `Choose a pilot name of ${MP.NAME_MIN}–${MP.NAME_MAX} letters or numbers.`,
   'bad-code': `Room codes are ${MP.CODE_LEN} letters and numbers, for example K7QX2.`,
@@ -111,7 +111,8 @@ export function parseMessage(text) {
 export function checkClientMessage(m) {
   switch (m.t) {
     case C.HELLO: return m.v === PROTOCOL && (m.token == null || str(m.token, 200)) && (m.rid == null || str(m.rid, 40)) && str(m.name, 64) && (m.auth == null || str(m.auth, 3000)) // V12: auth = the account's ID token
-      && (m.courses == null || (Array.isArray(m.courses) && m.courses.length <= 64 && m.courses.every(c => str(c, 24)))); // V23: the courses the game can race online
+      && (m.courses == null || (Array.isArray(m.courses) && m.courses.length <= 64 && m.courses.every(c => str(c, 24)))) // V23: the courses the game can race online
+      && (m.econ == null || m.econ === 'pass'); // V26: the game pays races in Season Points
     case C.CREATE: return (m.visibility == null || VISIBILITY.includes(m.visibility)) && (m.handling == null || HANDLINGS.includes(m.handling)) && validShip(m.ship) && (m.paint == null || isObj(m.paint)) && (m.name == null || str(m.name, 64));
     case C.JOIN: return str(m.code, 16) && validShip(m.ship) && (m.paint == null || isObj(m.paint)) && (m.name == null || str(m.name, 64));
     case C.LEAVE: case C.LIST: return true;

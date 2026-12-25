@@ -17,7 +17,14 @@ export const SHIPS = [
   { ...base, id: 'corsair', name: 'CORSAIR', cls: 'Drifter', color: [0.55, 0.2, 0.75], accent: [0.3, 1.0, 0.5],
     desc: 'Twin hulls joined by a swept bridge wing. Loose and slidey, with the strongest drift boost.',
     maxSpeed: 176, accel: 68, yawRate: 1.5, pitchRate: 1.55, rollRate: 3.0, grip: 7, boostCap: 100, hull: 115, mass: 1.2, driftTurn: 1.5 },
+  // V26 (Galacticus): the Season 1 pass reward, locked until it is claimed in the pass (pass: the pass that awards it).
+  // A little better than the other five all round, and the only ship with Overdrive: a stronger boost that refills faster.
+  { ...base, id: 'solstice', name: 'SOLSTICE', cls: 'Season prototype', pass: 'S1', special: 'Overdrive boost', color: [0.13, 0.17, 0.34], accent: [1.0, 0.76, 0.22],
+    desc: 'The Season 1 prize: a W-winged prototype with a T-tail and three engines abreast. Quick and sure-footed everywhere, and its Overdrive boost hits harder and refills faster than any other ship\'s.',
+    maxSpeed: 185, accel: 78, yawRate: 1.6, pitchRate: 1.74, rollRate: 3.3, grip: 9.8, boostCap: 110, hull: 112, mass: 1.05, boostMult: 1.5, boostRegen: 10.5 },
 ];
+// V26: the ships every career owns (the season pass ships are owned once claimed)
+export const BASE_SHIPS = SHIPS.filter(s => !s.pass);
 export const shipById = id => SHIPS.find(s => s.id === id) || SHIPS[0];
 
 export const STAT_BARS = [

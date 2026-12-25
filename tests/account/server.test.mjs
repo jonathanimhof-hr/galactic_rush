@@ -25,10 +25,11 @@ const auth = () => new FirebaseAuth({ apiKey: G.apiKey, emulator: G.authEmulator
 let n = 0; const email = () => `pilot${++n}.${Date.now().toString(36)}@example.test`;
 const PW = 'Test-only-pw-' + Math.random().toString(36).slice(2, 8) + '9'; // generated for this run, never a real password
 
-// a career as the game makes it: races really run through the game's own Progression
+// a career as the game makes it: races really run through the game's own Progression (V26: paid in Credits, as V12-V25 games
+// pay them: these careers exist on accounts and must keep importing; Season Points: tests/v26.test.js)
 function playedCareer(races = 4, { upgrade = true } = {}) {
   let t = 1_700_000_000_000; const P = new Progression(new MemoryStorage(), { now: () => (t += 60000) });
-  for (let k = 0; k < races; k++) { const r = P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'quick', track: 'spire', diff: 'ace', laps: 3, ship: 'kestrel', place: 1 + (k % 3), field: 6, time: 120, record: false }); assert.ok(r.ok, 'race paid'); }
+  for (let k = 0; k < races; k++) { const r = P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'quick', track: 'spire', diff: 'ace', laps: 3, ship: 'kestrel', place: 1 + (k % 3), field: 6, time: 120, record: false }); assert.ok(r.ok, 'race paid'); }
   if (upgrade) assert.ok(P.buyUpgrade('kestrel', 'engine', 0).ok, 'upgrade bought');
   return JSON.parse(JSON.stringify(P.profile));
 }

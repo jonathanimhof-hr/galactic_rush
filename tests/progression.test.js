@@ -21,10 +21,12 @@ const ROOT = new URL('..', import.meta.url).pathname;
 let clock = 1700000000000; const now = () => (clock += 1000);
 const fresh = (storage = new MemoryStorage()) => ({ P: new Progression(storage, { now }), storage });
 const order = place => { const n = AI_ROSTER.map(a => a.name); n.splice(place - 1, 0, 'YOU'); return n; };
-const race = (P, o = {}) => P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'quick', track: 'foundry', diff: 'pro', laps: 3, ship: 'kestrel', place: 3, field: 6, time: 130, ...o });
+// V26: these tests check the Credits economy (econ 'credits'), which the account server still pays for the race tickets of
+// V12-V25 games; Galacticus races pay Season Points (tests/v26.test.js)
+const race = (P, o = {}) => P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'quick', track: 'foundry', diff: 'pro', laps: 3, ship: 'kestrel', place: 3, field: 6, time: 130, ...o });
 function runChamp(P, diff, laps = 3, place = 2) {
   const s = P.startRun({ diff, laps, ship: 'kestrel' }); assert.ok(s.ok, s.message); const id = s.run.runId; let last;
-  for (let k = 0; k < CHAMPIONSHIP.length; k++) { last = P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'champ', runId: id, track: CHAMPIONSHIP[k], diff, laps, ship: 'kestrel', place, field: 6, order: order(place) }); assert.ok(last.ok, last.message); }
+  for (let k = 0; k < CHAMPIONSHIP.length; k++) { last = P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'champ', runId: id, track: CHAMPIONSHIP[k], diff, laps, ship: 'kestrel', place, field: 6, order: order(place) }); assert.ok(last.ok, last.message); }
   return { runId: id, last };
 }
 // give a test profile money the honest way: by racing (Ace, 5 laps, wins)
@@ -55,7 +57,7 @@ test('a completed single race grants credits, and replaying the same race pays e
   assert.equal(P.profile.stats.byTrack.foundry.races, 5); assert.equal(P.profile.stats.byMode.quick.races, 5);
 });
 test('the same completion event is paid once: re-processing, reopening results and reloading do not pay again', () => {
-  const { P, storage } = fresh(); const id = P.newRaceId(), ctx = { finished: true, raceId: id, mode: 'quick', track: 'belt', diff: 'ace', laps: 2, ship: 'wisp', place: 1, field: 6 };
+  const { P, storage } = fresh(); const id = P.newRaceId(), ctx = { finished: true, econ: 'credits', raceId: id, mode: 'quick', track: 'belt', diff: 'ace', laps: 2, ship: 'wisp', place: 1, field: 6 };
   const a = P.completeRace(ctx), cr = P.wallet().CR, st = P.wallet().ST, w = storage.writes; assert.ok(a.ok);
   const b = P.completeRace(ctx); assert.equal(b.ok, false); assert.equal(b.code, 'duplicate'); assert.equal(P.wallet().CR, cr); assert.equal(P.wallet().ST, st);
   P.career(); P.catalog('wisp'); P.upgradeRows('wisp'); assert.equal(storage.writes, w, 'reading (as the results screen does) writes nothing');
@@ -111,7 +113,7 @@ test('a championship is worth more than the same number of single races, at ever
 });
 test('a championship race pays once, from the championship table only (never also as a single race)', () => {
   const { P } = fresh(); const s = P.startRun({ diff: 'rookie', laps: 3, ship: 'kestrel' }), id = P.newRaceId();
-  const ctx = { finished: true, raceId: id, mode: 'champ', runId: s.run.runId, track: CHAMPIONSHIP[0], diff: 'rookie', laps: 3, ship: 'kestrel', place: 1, field: 6, order: order(1) };
+  const ctx = { finished: true, econ: 'credits', raceId: id, mode: 'champ', runId: s.run.runId, track: CHAMPIONSHIP[0], diff: 'rookie', laps: 3, ship: 'kestrel', place: 1, field: 6, order: order(1) };
   const r = P.completeRace(ctx); assert.equal(r.credits, champRaceReward({ diff: 'rookie', laps: 3, place: 1 }).credits);
   assert.equal(P.completeRace({ ...ctx, mode: 'quick' }).code, 'duplicate', 'the same race cannot be paid again as a single race');
   assert.equal(P.completeRace({ ...ctx, raceId: P.newRaceId(), track: 'ring' }).code, 'bad-run', 'a race that does not match the run is rejected');
@@ -126,7 +128,7 @@ test('the completion bonus is paid once per run; replays with a new run pay agai
 });
 test('championship progress survives a reload, including a run in progress', () => {
   const { P, storage } = fresh(); const s = P.startRun({ diff: 'rookie', laps: 2, ship: 'lancer' });
-  P.completeRace({ finished: true, raceId: P.newRaceId(), mode: 'champ', runId: s.run.runId, track: CHAMPIONSHIP[0], diff: 'rookie', laps: 2, ship: 'lancer', place: 4, field: 6, order: order(4) });
+  P.completeRace({ finished: true, econ: 'credits', raceId: P.newRaceId(), mode: 'champ', runId: s.run.runId, track: CHAMPIONSHIP[0], diff: 'rookie', laps: 2, ship: 'lancer', place: 4, field: 6, order: order(4) });
   const P2 = new Progression(storage, { now }), a = P2.activeRun(); assert.equal(a.runId, s.run.runId); assert.equal(a.round, 1); assert.equal(a.ship, 'lancer');
   assert.equal(standingsOf(a.orders).points.YOU, POINTS[3], 'standings rebuilt from saved finishing orders');
 });
@@ -134,8 +136,9 @@ test('a run interrupted between its last round and its bonus is completed once o
   const { P, storage } = fresh(); const s = P.startRun({ diff: 'rookie', laps: 1, ship: 'kestrel' });
   const raw = JSON.parse(storage.getItem(KEYS.main)), a = raw.championships.active; const R = CHAMPIONSHIP.length; a.round = R; a.orders = Array.from({ length: R }, () => order(1)); a.results = Array.from({ length: R }, (_, k) => ({ round: k, track: CHAMPIONSHIP[k], place: 1, points: 10, credits: 0 }));
   storage.setItem(KEYS.main, JSON.stringify(raw));
-  const P2 = new Progression(storage, { now }); assert.equal(P2.activeRun(), null); assert.equal(P2.profile.championships.completed.rookie, 1); const cr = P2.wallet().CR; assert.ok(cr > 0);
-  const P3 = new Progression(storage, { now }); assert.equal(P3.wallet().CR, cr, 'not paid twice'); void s;
+  // V26: the game completing it on load pays the bonus as a Galacticus game pays it, in Season Points
+  const P2 = new Progression(storage, { now }); assert.equal(P2.activeRun(), null); assert.equal(P2.profile.championships.completed.rookie, 1); const sp = P2.profile.pass.points; assert.ok(sp > 0); assert.equal(P2.wallet().CR, 0);
+  const P3 = new Progression(storage, { now }); assert.equal(P3.profile.pass.points, sp, 'not paid twice'); void s;
 });
 test('abandoning a run pays no bonus and frees the slot for a new run; single races stay open at every difficulty', () => {
   const { P } = fresh(); const s = P.startRun({ diff: 'rookie', laps: 3, ship: 'kestrel' });
@@ -203,7 +206,7 @@ test('patterns and finishes map to the hull shader; stock paint is the exact V6 
 test('cosmetics never change gameplay stats', () => {
   const { P } = fresh(); earn(P, 6000); const before = JSON.stringify(SHIPS.map(s => P.effectiveDef(s.id)));
   for (const id of ['pattern.chevron', 'finish.metallic', 'exhaust.plasma', 'trail.neon', 'paint.glacier']) assert.ok(P.buyItem(id).ok, id);
-  for (const s of SHIPS) for (const id of ['pattern.chevron', 'finish.metallic', 'exhaust.plasma', 'trail.neon', 'paint.glacier']) assert.ok(P.equip(s.id, id).ok);
+  for (const s of SHIPS) for (const id of ['pattern.chevron', 'finish.metallic', 'exhaust.plasma', 'trail.neon', 'paint.glacier']) assert.equal(P.equip(s.id, id).ok, !s.pass, s.id); // V26: the SOLSTICE once won
   assert.equal(JSON.stringify(SHIPS.map(s => P.effectiveDef(s.id))), before);
   for (const it of ITEMS) for (const k of ['maxSpeed', 'accel', 'yawRate', 'grip', 'boostCap', 'hull', 'mass', 'radius']) assert.ok(!(k in it) && !(k in (it.render || {})), `${it.id} has no ${k}`);
 });
@@ -303,14 +306,14 @@ test('tracks, handling modes, ships, difficulty, championship and AI roster are 
   for (const d of TRACK_DEFS.slice(0, 4)) { const t = getTrack(d.id), e = v6.tracks[d.id];
     assert.equal(t.N, e.N); assert.equal(+t.length.toFixed(6), e.length); assert.equal(h(t.pos.map(p => [p.x, p.y, p.z].map(v => v.toFixed(4)).join(',')).join(';')), e.pos, `${d.id} centreline`);
     assert.equal(h(t.w.join(',')), e.w); assert.equal(h(t.h.join(',')), e.h); assert.equal(t.cpS.join(','), e.cp); assert.equal(t.obstacles.length, e.obstacles); }
-  assert.deepEqual(JSON.parse(JSON.stringify(HANDLING)), v6.handling); assert.deepEqual(JSON.parse(JSON.stringify(SHIPS)), v6.ships); assert.deepEqual(Object.fromEntries(Object.keys(v6.difficulty).map(k => [k, DIFFICULTY[k]])), v6.difficulty);
+  assert.deepEqual(JSON.parse(JSON.stringify(HANDLING)), v6.handling); assert.deepEqual(JSON.parse(JSON.stringify(SHIPS.filter(s => !s.pass))), v6.ships, 'V26 adds the SOLSTICE after them'); assert.deepEqual(SHIPS.slice(0, 5).map(s => s.id), v6.ships.map(s => s.id)); assert.deepEqual(Object.fromEntries(Object.keys(v6.difficulty).map(k => [k, DIFFICULTY[k]])), v6.difficulty);
   assert.deepEqual(Object.keys(DIFFICULTY), [...Object.keys(v6.difficulty), 'elite', 'master', 'legend'], 'V12 adds Elite, Master and Legend after them');
   assert.deepEqual(CHAMPIONSHIP.slice(0, 4), v6.championship); assert.deepEqual(CHAMPIONSHIP.slice(4), ['pelagos', 'ignara'], 'V9: the new courses are rounds 5 and 6'); assert.deepEqual(POINTS, v6.points); assert.deepEqual(AI_ROSTER, v6.ai);
 });
 test('ship meshes are exactly V6 (silhouettes, normals, colours, control surfaces); only paint-region tags were added', () => {
   const v6 = JSON.parse(readFileSync(new URL('specs/ships-geometry-v6.json', import.meta.url))).ships;
   const h = a => createHash('sha256').update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest('hex').slice(0, 16);
-  for (const s of SHIPS) { const m = buildShip(s), e = v6[s.id];
+  for (const s of SHIPS.filter(x => !x.pass)) { const m = buildShip(s), e = v6[s.id]; // V26: the SOLSTICE is new (tests/v26.test.js)
     assert.equal(h(m.geo.pos), e.pos, `${s.id} positions`); assert.equal(h(m.geo.nor), e.nor); assert.equal(h(m.geo.col), e.col); assert.equal(h(m.geo.idx), e.idx); assert.equal(m.tris, e.tris);
     assert.deepEqual(m.flaps.map(f => h(f.mesh.pos) + ':' + h(f.mesh.idx)), e.flaps);
     const det = new Set(); for (let k = 3; k < m.geo.mat.length; k += 4) det.add(Math.round(m.geo.mat[k] * 10) / 10); assert.ok([...det].every(d => [0, 0.4, 1, 1.1, 1.2, 1.3, 2].includes(d)), `${s.id} detail codes ${[...det]}`);

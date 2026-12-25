@@ -98,7 +98,7 @@ export const SWATCHES = [
 export const toHex = c => '#' + c.slice(0, 3).map(v => Math.round(Math.min(1, Math.max(0, v)) * 255).toString(16).padStart(2, '0')).join('');
 // each ship's secondary surfaces (engine housings, canopy frames, ventral plates, booms; Wisp's ceramic ring, Corsair's
 // olive hull) are tinted relative to this factory colour, so the default secondary reproduces the stock ship exactly
-export const SECONDARY_REF = { kestrel: [0.26, 0.27, 0.29], wisp: [0.82, 0.8, 0.76], lancer: [0.26, 0.27, 0.29], halberd: [0.26, 0.27, 0.29], corsair: [0.33, 0.35, 0.27] };
+export const SECONDARY_REF = { kestrel: [0.26, 0.27, 0.29], wisp: [0.82, 0.8, 0.76], lancer: [0.26, 0.27, 0.29], halberd: [0.26, 0.27, 0.29], corsair: [0.33, 0.35, 0.27], solstice: [0.72, 0.74, 0.78] }; // V26: SOLSTICE's light steel trim
 export function defaultCustom(shipId) {
   const s = SHIPS.find(x => x.id === shipId) || SHIPS[0];
   return { primary: toHex(s.color), secondary: toHex(SECONDARY_REF[s.id] || SECONDARY_REF.kestrel), accent: toHex(s.accent), ...SLOT_DEFAULT };

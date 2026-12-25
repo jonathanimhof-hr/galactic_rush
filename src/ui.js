@@ -16,6 +16,14 @@ export const CONTROLS = [
   ['Shield', 'K', 'Y'], ['Camera view', 'C', 'D-pad →'], ['Look back', 'B', 'R3'], ['Reset to course', 'T', 'D-pad ←'], ['Pause', 'P or Esc', 'Start'],
 ];
 
+// V26: the title's kicker names the league and its season; the menu line says where the pass stands
+const passKicker = P => { const v = P.passView(), d = v.def; return d ? `${d.league} · ${d.name}` : 'Galactic Rush · Season 1'; };
+function passLine(P) {
+  const v = P.passView(); if (!v.ok) return 'A newer season is running: play the newest version';
+  const ready = v.ready.length + v.bonus.ready;
+  return `Tier ${v.tier} of ${v.tiers} · ${v.points.toLocaleString('en-US')} SP${ready ? ` · ${ready} to open` : ''}`;
+}
+
 export class UI {
   constructor(game) {
     this.g = game; this.root = $('#ui'); this.msgEl = $('#msg'); this.countEl = $('#count'); this.bannerEl = $('#banner'); this.tab = 'graphics';
@@ -43,7 +51,7 @@ export class UI {
   fitLogo() {
     const l = this.root.querySelector('.logo'); if (!l) return;
     const box = l.parentElement.clientWidth || 400; l.style.fontSize = '72px';
-    const w = Math.max(l.querySelector('.a').scrollWidth, l.querySelector('.b').scrollWidth);
+    const w = Math.max(...[...l.querySelectorAll('.a, .b')].map(e => e.scrollWidth)); // V26: one word, Galacticus
     l.style.fontSize = Math.max(22, Math.min(96, 72 * (box / Math.max(1, w)) * 0.98)) + 'px';
   }
   // focus navigation with arrow keys / d-pad
@@ -59,17 +67,18 @@ export class UI {
     const chip = A && A.state !== 'off' ? `<span class="acct-chip ${A.state === 'ready' ? (A.sync === 'offline' ? 'offline' : 'ready') : A.state === 'guest' ? '' : 'attention'}" title="${as.line.replace(/"/g, '&quot;')}">${as.short}</span>` : '';
     if (A) A.ui.style();
     this.show(`<div class="col">
-      <div class="row between"><div class="kicker">Starlane Grand Prix · Season 5</div><div class="row" style="gap:10px;align-items:center">${chip}${P ? walletHTML(P.wallet()) : ''}</div></div>
-      <h1 class="logo"><span class="a">Galactic</span><span class="b">Rush</span></h1>
+      <div class="row between"><div class="kicker">${P ? esc(passKicker(P)) : 'Galactic Rush · Season 1'}</div><div class="row" style="gap:10px;align-items:center">${chip}${P ? walletHTML(P.wallet()) : ''}</div></div>
+      <h1 class="logo one"><span class="a">Galacticus</span></h1>
       <p class="lede">Thread an orbital foundry trench, a drifting asteroid belt, a neon megacity and the ring plane of a gas giant at six hundred kilometres an hour.</p>
       ${touch ? '<p class="touchnote">Needs a keyboard or a gamepad to fly.</p>' : ''}
       <div class="menu">
         ${run ? `<button class="btn primary" data-act="champContinue">Continue championship<small>${DIFF_LABEL[run.diff]} · round ${run.round + 1} of ${CHAMPIONSHIP.length}</small></button>` : ''}
-        <button class="btn${run ? '' : ' primary'}" data-act="mode" data-arg="quick">Quick race<small>One course, five rivals · earn credits every race</small></button>
+        <button class="btn${run ? '' : ' primary'}" data-act="mode" data-arg="quick">Quick race<small>One course, five rivals · earn Season Points every race</small></button>
         <button class="btn" data-act="mode" data-arg="champ">Championship<small>${run ? 'A run is in progress' : `${ROUNDS} rounds · Rookie → Legend`}</small></button>
         <button class="btn" data-act="mode" data-arg="trial">Time trial<small>Race your ghost for the course record</small></button>
         <button class="btn" data-act="br" data-arg="open">Battle Royale<small>Six ships, one survivor · the Neon Spire arena</small></button>
         <button class="btn" data-act="mp" data-arg="open">Online multiplayer<small>Tournament against real pilots · qualifier and final</small></button>
+        <button class="btn" data-act="pass" data-arg="open">Season pass<small>${P ? esc(passLine(P)) : 'Season Points, boxes and the SOLSTICE'}</small></button>
         <button class="btn" data-act="garage">Garage<small>Upgrades, paint shop, inventory and cosmetic shop</small></button>
         <button class="btn" data-act="career">Career<small>Your record, championships and earnings</small></button>
         ${A && A.state !== 'off' ? `<button class="btn" data-act="acct" data-arg="open:title">Account<small>${as.line.replace(/</g, '&lt;')}</small></button>` : ''}
@@ -147,7 +156,7 @@ export class UI {
       ${extra.record ? `<div><span class="chip" style="color:var(--good);border-color:var(--good)">New course record ${fmt(extra.record)}</span></div>` : ''}
       ${laps}
       ${extra.reward ? rewardHTML(extra.reward, P.wallet()) : ''}
-      ${extra.reward && extra.reward.ok && extra.reward.champ ? `<p class="lede small">Championship run so far: ${extra.reward.champ.round} of ${extra.reward.champ.rounds} rounds, ${extra.reward.champ.runCredits.toLocaleString('en-US')} CR from races.</p>` : ''}
+      ${extra.reward && extra.reward.ok && extra.reward.champ ? `<p class="lede small">Championship run so far: ${extra.reward.champ.round} of ${extra.reward.champ.rounds} rounds, ${(extra.reward.champ.runSP || 0).toLocaleString('en-US')} SP from races.</p>` : ''}
       <div class="tablewrap panel"><table class="res"><tr><th>POS</th><th>PILOT</th><th>SHIP</th><th>TIME</th><th>BEST LAP</th>${extra.points ? '<th>PTS</th>' : ''}</tr>${rows}</table></div>
       <div class="actbar"><div class="row">${extra.champ ? `<button class="btn primary" data-act="champHub">${extra.reward && extra.reward.completion && extra.reward.completion.ok ? 'Championship results' : 'Championship standings'}</button>`
         : '<button class="btn primary" data-act="restart">Race again</button><button class="btn" data-act="mode" data-arg="' + race.mode + '">Change course</button>'}
@@ -177,7 +186,7 @@ export class UI {
       + opt('handling', 'Handling', [['relaxed', 'Relaxed'], ['classic', 'Classic (V1)']]) + opt('assist', 'Steering assist', [['0', 'Off'], ['0.3', 'Low'], ['0.6', 'High']]) + opt('rumble', 'Gamepad rumble', [['on', 'On'], ['off', 'Off']]);
     else body = this.g.progress && this.g.progress.cloud
       ? `<p class="lede" style="margin:6px 0 10px">You are signed in: your career, best laps, ghosts and gameplay settings are saved to your account and follow you to other devices (Account in the main menu). Copy your best laps and ghosts out below; pasting a save goes into this device's guest career, so log out first.</p>`
-      : `<p class="lede" style="margin:6px 0 10px">Best laps and ghosts are stored in this browser. Copy them out, or paste a save from Galactic Rush V1 or another browser. Pasting keeps whichever lap is faster.
+      : `<p class="lede" style="margin:6px 0 10px">Best laps and ghosts are stored in this browser. Copy them out, or paste a save from Galactic Rush V1 (as the game was called then) or another browser. Pasting keeps whichever lap is faster.
       Your career (credits, Style Tokens, upgrades, cosmetics and championships) is also saved in this browser, separately, and is not part of this copy. To keep it on a server and use it on other devices, sign in under Account in the main menu.</p>`;
     if (this.tab === 'data') body += `
       <textarea class="save" id="saveText" placeholder="Paste a save here"></textarea>

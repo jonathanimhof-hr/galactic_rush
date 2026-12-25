@@ -8,6 +8,7 @@ import { TRACK_DEFS } from '../sim/tracks.js';
 import { MODES, UPGRADES, UPGRADE_IDS } from '../progress/economy.js';
 import { ITEM } from '../progress/catalog.js';
 import { migrate, sanitize, PROFILE_VERSION } from '../progress/profile.js';
+import { shipClaimed } from '../progress/pass.js';
 
 const SHIP_IDS = SHIPS.map(s => s.id), TRACK_IDS = TRACK_DEFS.map(d => d.id);
 const isObj = v => v && typeof v === 'object' && !Array.isArray(v);
@@ -83,6 +84,8 @@ export function checkCareer(raw, now = Date.now()) {
   for (const id of SHIP_IDS) for (const u of UPGRADE_IDS) for (let k = 0; k < p.ships[id].upgrades[u]; k++) upgradeCost += UPGRADES.costs[k];
   let itemCost = 0; for (const id of p.inventory.unlocked) { const it = ITEM[id], a = p.inventory.acquired[id]; if (it && a && a.via === 'CR' && it.currency === 'CR') itemCost += it.price; }
   if (p.spent.CR < upgradeCost) problems.push(`upgrades worth ${upgradeCost} CR but only ${p.spent.CR} CR spent`);
+  // V26: a season pass ship is owned only if the career's pass records show it claimed
+  for (const s of SHIPS) if (s.pass && p.ships[s.id].unlocked && !shipClaimed(s.id, p.pass, p.passLog)) problems.push(`${s.name} owned without being claimed in its season pass`);
   const s = p.stats, sum = o => Object.values(o).reduce((a, x) => a + x.races, 0);
   // V16: races on a course the saving version does not know (Eden Prime, saved back by V15 or older) count in the totals
   // but in no course's statistics, so the courses may add up to fewer races than the totals, never to more
@@ -102,7 +105,8 @@ export function careerSummary(p, records = {}) {
 // the progress two careers have in common, compared after both went through the same checks: equal means the server
 // stored exactly the career the device sent
 export function progressDigest(p, records = {}) {
-  const pick = { wallet: p.wallet, earned: p.earned, spent: p.spent, ships: Object.fromEntries(SHIP_IDS.map(id => [id, p.ships[id] && p.ships[id].upgrades])), items: [...p.inventory.unlocked].sort(),
+  // V26: a season pass ship counts only once owned, so a V12-V25 game (which has no such ship) and the server agree on its careers
+  const pick = { wallet: p.wallet, earned: p.earned, spent: p.spent, ships: Object.fromEntries(SHIPS.filter(s => !s.pass || (p.ships[s.id] && p.ships[s.id].unlocked)).map(s => [s.id, p.ships[s.id] && p.ships[s.id].upgrades])), items: [...p.inventory.unlocked].sort(),
     champs: p.championships && { completed: p.championships.completed, titles: p.championships.titles }, stats: p.stats && { races: p.stats.races, wins: p.stats.wins, podiums: p.stats.podiums }, milestones: [...(p.milestones || [])].sort(),
     records: Object.fromEntries(Object.entries(records || {}).sort(([a], [b]) => (a < b ? -1 : 1)).map(([k, r]) => [k, r.lap])) };
   const text = JSON.stringify(pick); let h = 2166136261 >>> 0; for (let i = 0; i < text.length; i++) { h ^= text.charCodeAt(i); h = Math.imul(h, 16777619) >>> 0; }

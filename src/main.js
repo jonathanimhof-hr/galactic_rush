@@ -1,4 +1,4 @@
-// GALACTIC RUSH — game controller: loading, settings and presets, scenes, flow, camera, bench.
+// GALACTICUS (GALACTIC RUSH until V25) — game controller: loading, settings and presets, scenes, flow, camera, bench.
 // V7 adds the career: race rewards, championship runs, upgrades and paint jobs (src/progress, src/garage.js).
 // V13: V13's own save keys, set up before anything reads a save (keep this the first import)
 import { installSaveKeys } from './savekeys.js';
@@ -35,6 +35,7 @@ import { effectiveDef } from './progress/upgrades.js';
 // V8: online multiplayer tournament mode (src/mp)
 import { Garage } from './garage.js';
 import { champHubHTML, careerHTML } from './ui-garage.js';
+import { passHTML } from './ui-pass.js';
 import { Multiplayer } from './mp/controller.js';
 // V13: the Battle Royale mode (src/br)
 import { BattleRoyale } from './br/game.js';
@@ -119,12 +120,14 @@ class Game {
   }
   // V12: the account switched the game between the guest career and the account's (sign-in, log-out)
   accountSwitched() {
+    if (!this.progress.shipOk(SHIPS[this.opts.ship].id)) this.opts.ship = Math.max(0, SHIPS.findIndex(s => s.id === this.progress.profile.selectedShip)); // V26: this career may not own the ship
     this.settings = { ...DEFAULTS, ...this.save.settings }; if (!this.settings.preset) this.settings.preset = 'high'; this.camMode = this.settings.cam; if (this.gfx) this.applySettings(false);
     if (this.state === 'title') this.ui.title(this.touch, true);
   }
   // V12: something about the account changed: menus that show it follow
   accountChanged(kind, detail) {
     if (this.state === 'title') this.ui.title(this.touch, true);
+    else if (this.state === 'pass') this.showPass(true); // V26
     else if (this.state === 'ship' && kind === 'adopt' && this.garage.render) this.garage.render(true);
     else if (this.state === 'results' && kind === 'race' && this.result && this.result.extra.reward && detail && detail.raceId === this.raceId) {
       const el = document.querySelector('#ui .rw-acct'); this.result.extra.reward.pending = false;
@@ -214,7 +217,7 @@ class Game {
     const id = o.mode === 'champ' ? this.champ.tracks[this.champ.round] : o.track, track = getTrack(id);
     const race = new Race({ track, laps: o.laps, racers: this.makeRacers(o.mode), mode: o.mode, seed: (Math.random() * 1e6) | 0, handling: this.settings.handling, assist: +this.settings.assist, sens: +this.settings.sens, autopilot: this.autotest });
     // V12: a signed-in player's race is paid by the account server against a ticket asked for now
-    if (this.progress.cloud && !this.benchMode) this.account.raceStarting(this.raceId, { mode: o.mode, track: id, diff: o.mode === 'trial' ? null : o.diff, laps: o.laps, ship: SHIPS[o.ship].id, field: race.racers.length, runId: this.champ ? this.champ.runId : undefined, handling: this.settings.handling === 'classic' ? 'classic' : 'relaxed' });
+    if (this.progress.cloud && !this.benchMode) this.account.raceStarting(this.raceId, { mode: o.mode, track: id, diff: o.mode === 'trial' ? null : o.diff, laps: o.laps, ship: SHIPS[o.ship].id, field: race.racers.length, runId: this.champ ? this.champ.runId : undefined, handling: this.settings.handling === 'classic' ? 'classic' : 'relaxed', econ: 'pass' }); // V26: paid in Season Points
     this.courseScene(id, race, false);
     this.ghost = o.mode === 'trial' ? this.save.ghosts[this.recKey(id)] || null : null; this.rec = []; this.recT = 0; this.ghostTi = 0; this.bestSplits = []; this.curSplits = [];
     if (this.ghost) this.scene.view.setGhostShip(shipById(this.ghost.ship));
@@ -237,12 +240,14 @@ class Game {
         this.toShipSelect(); break;
       case 'ship': this.garage.switchShip(+arg); break;
       case 'br': this.br.act(arg); break; // V13: the Battle Royale screens and round
-      case 'shipOk': if (o.mode === 'br') { this.garage.leave(() => this.br.act('ship')); break; } // V13: the garage ship flies the Battle Royale
+      case 'shipOk': if (!this.progress.shipOk(SHIPS[o.ship].id)) { this.garage.say(this.progress.shipLock(SHIPS[o.ship].id), 'warn'); this.garage.render(true); break; } // V26: a season pass ship flies once claimed
+        if (o.mode === 'br') { this.garage.leave(() => this.br.act('ship')); break; } // V13: the garage ship flies the Battle Royale
         if (o.mode === 'champ' && !o.champTracks) o.champTracks = []; // V10: the player picks the championship's six courses next
         this.garage.leave(() => { this.state = 'track'; this.startAttract(o.mode === 'champ' ? o.champTracks[0] || CHAMPIONSHIP[0] : o.track); this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.audio.music('menu'); }); break;
       case 'g': this.garage.act(arg); break;
       case 'garage': this.champ = null; this.champDone = null; this.garage.open(false); break;
       case 'career': this.state = 'career'; this.ui.show(careerHTML(this.progress.career()), 'full'); break;
+      case 'pass': this.passAct(arg); break; // V26: the season pass screen
       case 'champContinue': this.resumeChamp(); break;
       case 'champAbandon': if (arg === 'confirm') { const run = this.progress.activeRun(); if (run) this.progress.abandonRun(run.runId); this.toMenu(); } else this.showChampHub(true); break;
       case 'track': o.track = arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(arg, true); break;
@@ -261,6 +266,7 @@ class Game {
       case 'acct': if (arg && arg.startsWith('open')) { this.state = 'account'; } this.account.act(arg); break; // V12: account screens
       case 'back':
         if (String(arg).startsWith('br')) { this.br.act('back:' + arg); break; } // V13
+        if (arg === 'pass') { this.passAct('back'); break; } // V26: back to where the pass was opened from
         if (this.state === 'ship' && o.mode === 'br') { this.garage.leave(() => this.br.act('open')); break; }
         if (arg === 'mp') this.mp.act('back'); // V8: leaving the online screens closes the server connection
         else if (arg === 'pause') { this.ui.pause(); this.state = 'paused'; }
@@ -287,6 +293,27 @@ class Game {
       case 'nextRound': this.startRace(); break;
     }
     if (this.scene && this.scene.race && act === 'opt' && arg.startsWith('assist')) this.scene.race.opts.assist = +this.settings.assist;
+  }
+  // ---------- V26: the season pass ----------
+  // open: the screen; claim:<tier>: open a box or take the ship; bonus: the next bonus box; all: every box ready (not the ship)
+  passAct(arg) {
+    const P = this.progress, v = P.passView(), [verb, val] = String(arg || 'open').split(':');
+    if (verb === 'open') { this.passFrom = this.state === 'results' ? 'results' : this.state === 'ship' ? 'ship' : 'title'; if (this.state === 'ship') this.garage.close(); this.passOpened = []; this.showPass(); return; }
+    if (verb === 'back') { const from = this.passFrom; this.passFrom = null; if (from === 'results' && this.result) { this.showResults(); return; } if (from === 'ship') { this.garage.open(this.garage.fly); return; } this.state = 'title'; this.ui.title(this.touch); return; }
+    if (!v.ok) { this.showPass(true); return; }
+    const opened = [];
+    const take = r => { if (r.ok) opened.push(r); else { this.passNote = r.message || 'Not possible.'; } return r.ok; };
+    if (verb === 'claim') take(P.claimTier(v.id, +val));
+    else if (verb === 'bonus') take(P.claimBonus(v.id));
+    else if (verb === 'all') { for (const t of v.ready) { const def = v.list[t - 1]; if (def.ship) continue; if (!take(P.claimTier(v.id, t))) break; } for (let k = 0; k < v.bonus.ready; k++) if (!take(P.claimBonus(v.id))) break; }
+    if (opened.length) { this.passNote = null; this.passOpened = opened; this.audio.play(opened.some(r => r.ship) ? 'finish' : 'lap'); }
+    if (opened.some(r => r.ship)) { const i = SHIPS.findIndex(s => s.id === opened.find(r => r.ship).ship); if (i >= 0) { this.opts.ship = i; P.selectShip(SHIPS[i].id); this.setShowcase(); } }
+    this.showPass(true);
+  }
+  showPass(keep = false) {
+    this.state = 'pass'; this.input.capture = false; this.hud.show(false);
+    this.ui.show(passHTML(this.progress.passView(), { wallet: this.progress.wallet(), opened: this.passOpened || [], note: this.passNote || null, ships: SHIPS }), 'full', !keep, keep);
+    this.passNote = null;
   }
   previewCourse(id, now) { if (this.state !== 'track' || (this.scene.kind === 'course' && this.scene.id === id)) return; clearTimeout(this.pvT); this.pvT = setTimeout(() => { if (this.state === 'track') this.startAttract(id); }, now ? 0 : 280); }
   undoChampPoints() { const last = this.champ.c.rounds.pop(); if (last) { for (const a of last) this.champ.c.points[a.name] -= a.pts; this.champ.c.wins[last[0].name]--; } }

@@ -129,11 +129,16 @@ test('rewards: amounts follow the V7 economy and the game pays only what the res
   const stages = [{ stage: 1, rows: [{ pid: 'a', place: 1, status: 'finished' }, { pid: 'b', place: 2, status: 'finished' }, { pid: 'c', place: 3, status: 'dnf' }] },
     { stage: 2, rows: [{ pid: 'b', place: 1, status: 'finished' }, { pid: 'a', place: 2, status: 'finished' }] }];
   const r = tournamentRewards({ stages, winner: 'b', runnerUp: 'a' });
-  assert.deepEqual(r.b, { CR: 336 + 366 + MP_REWARDS.winner.CR, ST: 3, lines: [{ name: 'Qualifier: P2', CR: 336, ST: 0 }, { name: 'Final: P1', CR: 366, ST: 0 }, { name: 'Tournament winner', CR: 500, ST: 3 }] });
+  // V26: every Credit line also names the same amount as Season Points (a Galacticus game pays those instead)
+  assert.deepEqual(r.b, { CR: 336 + 366 + MP_REWARDS.winner.CR, ST: 3, SP: 336 + 366 + MP_REWARDS.winner.CR, lines: [{ name: 'Qualifier: P2', CR: 336, ST: 0, SP: 336 }, { name: 'Final: P1', CR: 366, ST: 0, SP: 366 }, { name: 'Tournament winner', CR: 500, ST: 3, SP: 500 }] });
+  // ...and a V8-V25 game, which checks only name, CR and ST against its own copy of the V8 code, still accepts it
+  const v25want = { CR: 336 + 366 + 500, ST: 3, lines: [{ name: 'Qualifier: P2', CR: 336, ST: 0 }, { name: 'Final: P1', CR: 366, ST: 0 }, { name: 'Tournament winner', CR: 500, ST: 3 }] };
+  assert.ok(v25want.CR === r.b.CR && v25want.ST === r.b.ST && v25want.lines.every((l, k) => r.b.lines[k].name === l.name && r.b.lines[k].CR === l.CR && r.b.lines[k].ST === l.ST));
   assert.equal(r.a.CR, 366 + 336); assert.equal(r.a.ST, 1); assert.equal(r.c, undefined, 'no race finished, no reward');
   const complete = { tid: 't0123456789', stages, winner: 'b', runnerUp: 'a' };
   assert.equal(checkReward(complete, 'b', { tid: complete.tid, ...r.b }).ok, true);
   assert.equal(checkReward(complete, 'b', { tid: complete.tid, ...r.b, CR: r.b.CR + 1 }).ok, false);
+  assert.equal(checkReward(complete, 'b', { tid: complete.tid, ...r.b, SP: r.b.SP + 1 }).ok, false, 'V26: the Season Points are checked too');
   assert.equal(checkReward(complete, 'b', { tid: 't9999999999', ...r.b }).ok, false);
   assert.equal(checkReward(complete, 'c', { tid: complete.tid, CR: 100, ST: 0, lines: [{ name: 'x', CR: 100, ST: 0 }] }).ok, false);
   assert.equal(checkReward({ ...complete, tid: 'T-BAD' }, 'b', { tid: 'T-BAD', ...r.b }).ok, false);

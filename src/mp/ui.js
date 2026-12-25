@@ -26,7 +26,7 @@ export function homeHTML(v) {
   const list = v.list == null ? '' : v.list.length
     ? `<div class="tablewrap"><table class="res"><tr><th>CODE</th><th>HOST</th><th>PILOTS</th><th>HANDLING</th><th></th></tr>${v.list.map(l => `<tr><td class="n"><b>${esc(l.code)}</b></td><td>${esc(l.host)}</td><td class="n">${l.players}/${l.max}</td><td>${l.handling === 'classic' ? 'Classic' : 'Relaxed'}</td><td>${mp('join:' + l.code, 'Join', { cls: 'btn sm buy' })}</td></tr>`).join('')}</table></div>`
     : '<p class="lede small">No public lobbies are open right now. Create one, or join a friend with their code.</p>';
-  const body = !s.url ? `<div class="panel mpnote"><b>Online play needs the multiplayer server.</b><p>This copy of Galactic Rush has no server address, so it cannot play online. Online races need a running Galactic Rush multiplayer server and a copy of the game published with that server’s address, such as the GitHub Pages version once it is set up. Inside the claude.ai preview the game cannot open network connections at all. The README explains how to run the server and point the game at it.</p></div>`
+  const body = !s.url ? `<div class="panel mpnote"><b>Online play needs the multiplayer server.</b><p>This copy of Galacticus has no server address, so it cannot play online. Online races need a running Galactic Rush multiplayer server and a copy of the game published with that server’s address, such as the GitHub Pages version once it is set up. Inside the claude.ai preview the game cannot open network connections at all. The README explains how to run the server and point the game at it.</p></div>`
     : s.insecure ? `<div class="panel mpnote"><b>The server address is not secure.</b><p>This page is served over https, so it can only reach a wss:// server. Set the server address to its wss:// form.</p></div>`
     : `<div class="panel mpform">
         <label class="setting"><span>Pilot name<small>${MP.NAME_MIN}–${MP.NAME_MAX} letters or numbers, shown to other pilots</small></span><input class="mptext" data-mpin="name" maxlength="${MP.NAME_MAX}" value="${esc(v.name)}" spellcheck="false" autocomplete="off" aria-label="Pilot name"></label>
@@ -103,8 +103,9 @@ export function finalHTML(v) {
   const C = v.complete, me = v.me, fin = C.stages.find(s => s.stage === 2), q = C.stages.find(s => s.stage === 1);
   const won = C.winner === me, head = C.winner ? (won ? 'You win the tournament' : `${esc(C.winnerName)} wins the tournament`) : 'Tournament over';
   const rw = v.reward, paid = v.paid;
-  const reward = rw ? `<div class="panel rewards"><div class="rw-top"><span>Your tournament reward</span><b class="cr">+${rw.CR.toLocaleString('en-US')} CR${rw.ST ? ` · +${rw.ST} ST` : ''}</b></div>
-      ${rw.lines.map(l => `<div class="rw-line"><span>${esc(l.name)}</span><b class="${l.CR ? 'cr' : 'st'}">${l.CR ? '+' + l.CR.toLocaleString('en-US') + ' CR' : ''}${l.CR && l.ST ? ' · ' : ''}${l.ST ? '+' + l.ST + ' ST' : ''}</b></div>`).join('')}
+  const sp = l => l.SP ?? l.CR ?? 0; // V26: the race lines pay Season Points
+  const reward = rw ? `<div class="panel rewards"><div class="rw-top"><span>Your tournament reward</span><b class="sp">+${sp(rw).toLocaleString('en-US')} SP${rw.ST ? ` · +${rw.ST} ST` : ''}</b></div>
+      ${rw.lines.map(l => `<div class="rw-line"><span>${esc(l.name)}</span><b class="${sp(l) ? 'sp' : 'st'}">${sp(l) ? '+' + sp(l).toLocaleString('en-US') + ' SP' : ''}${sp(l) && l.ST ? ' · ' : ''}${l.ST ? '+' + l.ST + ' ST' : ''}</b></div>`).join('')}
       <div class="rw-bal"><span>${paid === false ? 'Not added' : paid === 'dup' ? 'Already added' : paid === 'account' ? 'Added to your account' : paid === 'account-pending' ? 'Adding to your account…' : 'Balance'}</span>${walletHTML(v.wallet)}</div>${v.payNote ? `<p class="reason">${esc(v.payNote)}</p>` : ''}</div>`
     : `<div class="panel"><p class="lede small" style="margin:0">${C.stages.length ? 'No reward this time: rewards are paid for races you finish.' : ''}</p></div>`;
   return `<div class="col mpcol center" style="width:min(980px,100%)">

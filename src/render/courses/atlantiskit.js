@@ -21,6 +21,7 @@
 //   c24kelp   kelp and sea grass swaying in the current (vertex shader sway, material w = how far up the plant)
 //   c24fish   schools of fish (instanced; their bodies flex as they swim)
 import { Vec3, Quat } from '../../math.js';
+import { CSHADE } from '../cshade.js';
 
 const VS = `#version 300 es
 layout(location=0) in vec3 aPos; layout(location=1) in vec3 aNor; layout(location=2) in vec4 aCol; layout(location=8) in vec4 aMat;
@@ -65,7 +66,10 @@ float caustic(vec3 W, float k){
   float a2 = texture(uNoise, vec3(p*.051 + uTime*vec2(-.02, .013), .7 + uTime*.03)).b; c = c*(.7 + .6*a2);
   return mix(1., .6 + c*1.9, k*uSea.z*exp(-(uSea.x - W.y)*.0016)); }
 float D_GGX(float nh, float a){ float a2 = a*a, d = nh*nh*(a2 - 1.) + 1.; return a2/(3.14159*d*d); }
-float shadowAt(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
+${CSHADE}
+float shadowAt0(vec3 w, vec3 n); /* V30: the cloud deck's shade on top of the shadow map (cshade.js) */
+float shadowAt(vec3 w, vec3 n){ return shadowAt0(w, n)*cloudShade(w); }
+float shadowAt0(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
   float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return 1.;
   vec2 t = 1./vec2(textureSize(uShadow, 0)); float acc = 0.;
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) acc += texture(uShadow, vec3(p.xy + vec2(i, j)*t*.75, p.z - .00012));

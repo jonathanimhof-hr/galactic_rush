@@ -1,6 +1,7 @@
 // GALACTIC RUSH V2 renderer: WebGL2, half-float HDR, PBR + prefiltered sky IBL, sun shadow map,
 // MSAA, soft particles, HDR bloom, light shafts, SSAO, ACES tone mapping and a cinematic final pass.
 import { mat4, Vec3 } from '../math.js';
+import { CSHADE } from './cshade.js';
 
 const NOISE = `
 float hash(vec3 p){ p = fract(p*0.3183099+.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -92,7 +93,10 @@ vec2 cuPattern(float id, vec3 p, vec3 nl, float aa, vec3 fr){
 float D_GGX(float nh, float a){ float a2 = a*a, d = nh*nh*(a2 - 1.) + 1.; return a2/(3.14159*d*d); }
 vec2 envBRDF(float r, float nv){ vec4 c0 = vec4(-1., -.0275, -.572, .022), c1 = vec4(1., .0425, 1.04, -.04); vec4 r4 = r*c0 + c1;
   float a004 = min(r4.x*r4.x, exp2(-9.28*nv))*r4.x + r4.y; return vec2(-1.04, 1.04)*a004 + r4.zw; }
-float shadowAt(vec3 w, vec3 n, float off){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*off, 1.); vec3 p = s.xyz/s.w*.5 + .5;
+${CSHADE}
+float shadowAt0(vec3 w, vec3 n, float off); /* V30: the cloud deck's shade on top of the shadow map (cshade.js) */
+float shadowAt(vec3 w, vec3 n, float off){ return shadowAt0(w, n, off)*cloudShade(w); }
+float shadowAt0(vec3 w, vec3 n, float off){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*off, 1.); vec3 p = s.xyz/s.w*.5 + .5;
   float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return 1.;
   vec2 t = 1./vec2(textureSize(uShadow, 0)); float acc = 0.;
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) acc += texture(uShadow, vec3(p.xy + vec2(i, j)*t*.75, p.z - .00012));
@@ -268,10 +272,10 @@ void main(){
   if (det > 4.5 && det < 5.5) { // facade: floors of windows that fade to their average once cells get small on screen
     vec2 q = fq(n, curved, 3.2)*vec2(1./3.2, 1./4.2);
     vec2 c = floor(q), f = fract(q), w = curved > .5 ? vec2(length(fwidth(vW.xz))/3.2, fwidth(vW.y)/4.2) : fwidth(q); float px = max(w.x, w.y);
-    float floorLit = step(.4, h2(vec2(c.y, floor(vW.x*.013) + floor(vW.z*.017)*7.)));
-    float lit = step(.42, h2(c))*floorLit, win = smoothstep(.1, .16, f.x)*smoothstep(.9, .84, f.x)*smoothstep(.2, .26, f.y)*smoothstep(.84, .78, f.y)*step(abs(n.y), .6);
+    float floorLit = step(.3, h2(vec2(c.y, floor(vW.x*.013) + floor(vW.z*.017)*7.))); /* V30: more of the towers' floors lit at dusk */
+    float lit = step(.36, h2(c))*floorLit, win = smoothstep(.1, .16, f.x)*smoothstep(.9, .84, f.x)*smoothstep(.2, .26, f.y)*smoothstep(.84, .78, f.y)*step(abs(n.y), .6);
     float mech = step(15.5, mod(c.y + mechOff, 16.)); win *= 1. - mech; lit *= 1. - mech; alb = mix(alb, alb*(.45 + .35*step(.5, fract(f.y*7.))), mech*(1. - smoothstep(.07, .32, px)));
-    float lod = smoothstep(.07, .32, px), e2 = mix(lit*win, .16*(1. - mech*.8), lod), glass = mix(win, .4, lod);
+    float lod = smoothstep(.07, .32, px), e2 = mix(lit*win, .21*(1. - mech*.8), lod), glass = mix(win, .4, lod);
     n = normalize(n + (vec3(h2(c + 11.), h2(c + 17.), h2(c + 23.)) - .5)*.07*(1. - lod)*win); /* panes sit a degree or two off true: sun glints break up pane by pane */
     vec3 wc = mix(vec3(1., .72, .42), vec3(.55, .76, 1.), step(.62, h2(c + 7.)));
     float blind = step(.55, h2(c + 31.))*(.25 + .6*h2(c + 37.)); wc *= mix(1., .3, step(1. - blind, f.y)*(1. - lod)); /* blinds part-way down in some offices */
@@ -386,6 +390,7 @@ layout(location=0) in vec2 aPos; out vec2 vUv; void main(){ vUv = aPos*.5+.5; gl
 const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vUv; uniform mat4 uInvVP; uniform vec3 uCam, uSunDir, uSunCol, uNebA, uNebB, uNebC, uBase; uniform float uSeed, uNeb, uStars, uStudio; uniform vec3 uZen, uHor; uniform float uAtmoSky, uEnvPass, uNebBake, uUseCube;
+uniform vec4 uCloud, uCloud2; uniform vec3 uCloudCol, uCloudAmb; uniform float uSkyT, uSky30; /* V30: the sky's cloud decks (cover, scale, softness, drift; cirrus, its scale, the deck's darkening, a second layer) */
 uniform highp sampler3D uNoise; uniform samplerCube uNebCube;
 out vec4 o;
 ${NOISE}
@@ -395,6 +400,20 @@ void main(){
   vec4 p = uInvVP*vec4(vUv*2.-1., 1., 1.); vec3 d = normalize(p.xyz/p.w - uCam);
   vec3 bn = normalize(vec3(.35, .82, .45)); float bd = dot(d, bn), band = exp(-bd*bd/.035), lane; vec3 col;
   if (uUseCube > .5) { vec4 nb = texture(uNebCube, d); col = nb.rgb; lane = nb.a; } /* V6: the static nebula, dust and galactic band are baked once per course into a cube map */
+  else if (uSky30 > .5 && uNebBake > .5) { // V30: the baked nebula in more depth (it is drawn once per course, so it can afford it): a warped
+    // four-octave field threaded with ridged filaments, dark dust lanes across it, bright emission knots, and faint far galaxies
+    vec3 w3 = vec3(tf(d*1.6 + uSeed), tf(d*1.6 + uSeed + 4.3), tf(d*1.6 + uSeed + 8.9)) - .5, q = d*2.2 + w3*1.25;
+    float n1 = tf(q + uSeed), n2 = tf(q*2.1 + uSeed*1.31), n3 = tf(q*4.6 + uSeed*.71), n4 = tf(q*9.7 + uSeed*.37), f = n1*.5 + n2*.28 + n3*.14 + n4*.08;
+    float fil = texture(uNoise, q*.42).a, neb = smoothstep(.44, .86, f)*uNeb; neb *= .55 + .9*fil*smoothstep(.3, .7, f);
+    float back = smoothstep(.35, .9, tf(d*1.1 + uSeed*.3))*uNeb*.5;
+    col = uBase + uNebB*back*.35 + mix(uNebA, uNebB, smoothstep(.3, .8, n2))*neb*1.25 + uNebC*pow(neb, 3.)*1.9;
+    col = mix(vec3(dot(col, vec3(.3, .59, .11))), col, .72);
+    float dust = smoothstep(.52, .82, tf(q*3.1 + uSeed*2.3))*(.4 + .6*fil); col *= 1. - dust*.5*uNeb;
+    col += uNebC*smoothstep(.8, .97, n3*fil + n1*.3)*uNeb*.5;
+    lane = smoothstep(.45, .7, tf(d*9. + uSeed*.7)); col += vec3(.55, .5, .45)*band*(.03 + .05*tf(d*22. + uSeed))*(1. - lane*.8);
+    { vec3 g = d*38., c = floor(g); if (hash(c + 77.) > .985) { vec3 gp = c + .5 + (vec3(hash(c + 11.), hash(c + 12.), hash(c + 13.)) - .5)*.6, e = g - gp;
+        float r = length(e*vec3(1., 2.2, 1.)); col += mix(vec3(1., .85, .7), vec3(.7, .8, 1.), hash(c + 14.))*smoothstep(.22, 0., r)*.06; } }
+    o = vec4(col, lane); return; }
   else { vec3 dn = normalize(d*40000. - uCam); float n = tf(dn*2.1 + uSeed); float m = tf(dn*4.3 + n*1.6 + uSeed*1.7); float far = tf(d*1.1 + uSeed*.3);
     float neb = smoothstep(.42, .95, n*.62 + m*.58)*uNeb; float back = smoothstep(.35, .9, far)*uNeb*.5;
     col = uBase + uNebB*back*.35 + mix(uNebA, uNebB, smoothstep(.3,.8,m))*neb*1.2 + uNebC*pow(neb, 3.)*1.6;
@@ -406,13 +425,44 @@ void main(){
     float h = hash(c + float(l)*17.); vec3 sp = c + .5 + (vec3(hash(c+1.), hash(c+2.), hash(c+3.)) - .5)*.7;
     float s = smoothstep(.09 + .05*float(l), 0., length(q - sp))*step(.82 + .1*float(l), h);
     col += s*mix(vec3(.7,.8,1.), vec3(1.,.85,.7), hash(c+5.))*(3. - float(l)*1.2)*uStars; }
+  if (uSky30 > .5) { // V30: a denser field of faint stars in their true colours (blue-white to orange) and a few bright ones with a soft glow
+    vec3 q = d*360., c = floor(q); vec3 sp = c + .5 + (vec3(hash(c + 4.), hash(c + 6.), hash(c + 10.)) - .5)*.7; float tc = hash(c + 15.);
+    col += smoothstep(.06, 0., length(q - sp))*step(.86, hash(c + 53.))*mix(mix(vec3(.62, .74, 1.), vec3(1.), smoothstep(0., .5, tc)), vec3(1., .78, .55), smoothstep(.55, 1., tc))*.8*uStars;
+    vec3 q2 = d*34., c2 = floor(q2); if (hash(c2 + 91.) > .975) { vec3 s2 = c2 + .5 + (vec3(hash(c2 + 3.), hash(c2 + 5.), hash(c2 + 8.)) - .5)*.5; float r = length(q2 - s2);
+      col += mix(vec3(.75, .85, 1.), vec3(1., .85, .7), hash(c2 + 2.))*(smoothstep(.05, 0., r)*5. + exp(-r*30.)*.2)*uStars; } }
   // galactic band (in col above): a soft river of unresolved stars with dark dust lanes, plus a fine star layer concentrated in it
   { vec3 q = d*520.; vec3 c = floor(q); float h = hash(c + 31.); vec3 sp = c + .5 + (vec3(hash(c+7.), hash(c+8.), hash(c+9.)) - .5)*.6;
     col += smoothstep(.07, 0., length(q - sp))*step(.93 - band*.2, h)*(1. - lane*.7)*vec3(.8, .85, 1.)*.9*uStars; }
   float sd = max(dot(d, uSunDir), 0.); col += uSunCol*((pow(sd, 1800.)*60. + pow(sd, 200.)*2.)*(1. - uEnvPass) + pow(sd, 18.)*.25 + pow(sd, 3.)*.04); /* the lighting cubemap leaves out the disc: the sun is lit analytically, never twice */
-  if (uAtmoSky > .5) { // planet-side sky: horizon glow under a dark zenith, sun halo, faint stars overhead
+  if (uAtmoSky > .5 && uSky30 < .5) { // planet-side sky: horizon glow under a dark zenith, sun halo, faint stars overhead
     vec3 c2 = mix(uHor, uZen, smoothstep(-.02, .5, d.y)); c2 *= smoothstep(-.35, -.02, d.y)*.75 + .25;
     c2 += uSunCol*(pow(sd, 5.)*.035 + (pow(sd, 60.)*.1 + pow(sd, 1800.)*12.)*(1. - uEnvPass)); /* a halo that does not burn out the gaps between towers */ c2 += col*smoothstep(.15, .7, d.y)*.18; col = c2; }
+  if (uAtmoSky > .5 && uSky30 > .5) { // V30: the planet-side sky as a lit atmosphere, in the course's own palette (uZen, uHor)
+    float y = max(d.y, 0.), sdr = dot(d, uSunDir), sy = clamp(uSunDir.y, -.2, 1.);
+    vec2 dh = normalize(d.xz + 1e-5), sh = normalize(uSunDir.xz + 1e-5); float az = dot(dh, sh)*.5 + .5; /* 1 towards the sun's bearing, 0 away */
+    vec3 c2 = mix(uHor, uZen, 1. - exp(-y*3.4)); /* a wide bright band low down, the full zenith colour only high up */
+    c2 += uHor*exp(-y*26.)*.22; /* the thin white rim of the horizon, where the air is thickest */
+    float low = exp(-y*3.)*(1. - sy*.8); vec3 warm = mix(vec3(1.), uSunCol/max(max(uSunCol.r, uSunCol.g), max(uSunCol.b, 1e-3)), .5);
+    c2 *= mix(vec3(.93, .96, 1.02), mix(vec3(1.), warm*1.06, .3), az*low + (1. - low)*.5); /* the horizon warms a little towards a low sun and cools away from it */
+    float g = .78, hg = (1. - g*g)/pow(1. + g*g - 2.*g*sdr, 1.5); c2 += uSunCol*hg*(.0016 + .004*exp(-y*4.)); /* forward scattering: the bright aureole round the sun, wider near the horizon */
+    c2 += uSunCol*(pow(sd, 1800.)*12. + pow(sd, 90.)*.08)*(1. - uEnvPass); /* the disc and its tight glow (left out of the lighting cube) */
+    c2 += col*smoothstep(.15, .7, d.y)*.18; /* faint stars overhead, as before */
+    if (uCloud.x > 0. && d.y > -.03) { // cloud decks: a domain-warped billow field on a plane over the camera, lit from the sun's side
+      float yy = y + .055; vec2 q = d.xz/yy*uCloud.y + vec2(.71, .29)*uSkyT*uCloud.w + uSeed*1.37;
+      float w = texture(uNoise, vec3(q*.11, .37)).g, n = texture(uNoise, vec3(q*.23 + w*.35, .61)).r*.62 + (1. - texture(uNoise, vec3(q*.47 + w*.2, .13)).b)*.38;
+      float th = 1. - uCloud.x*.55, dens = smoothstep(th - uCloud.z, th + uCloud.z, n);
+      vec2 qs = q + sh*.55*uCloud.y/max(sy + .25, .25); float ws = texture(uNoise, vec3(qs*.11, .37)).g;
+      float ns = texture(uNoise, vec3(qs*.23 + ws*.35, .61)).r*.62 + (1. - texture(uNoise, vec3(qs*.47 + ws*.2, .13)).b)*.38, ds = smoothstep(th - uCloud.z, th + uCloud.z, ns);
+      float lit = clamp(.62 + (n - ns)*5.5 - ds*.25, 0., 1.); vec3 cc = mix(uCloudAmb, uCloudCol, lit); /* tops and edges facing the sun bright, the bulk and the bases in shade */
+      cc *= 1. - uCloud2.z*dens*dens*.55; /* thick cores darker (a storm deck) */
+      cc += uSunCol*hg*.012*(1. - dens)*dens*4.; /* silver lining: thin edges glow when the sun is behind them */
+      float far = exp(-y*6.5); cc = mix(cc, c2, far*.8); /* far decks melt into the horizon haze */
+      c2 = mix(c2, cc, dens*smoothstep(-.03, .1, d.y)*(1. - far*.3)); }
+    if (uCloud2.x > 0. && d.y > 0.) { // cirrus: thin, combed streaks high up, lit through
+      vec2 q = d.xz/(y + .12)*uCloud2.y + vec2(.4, .9)*uSkyT*uCloud.w*.5 + uSeed*.73; vec2 qr = vec2(q.x*.35 + q.y*.9, q.y*.18 - q.x*.07);
+      float n = texture(uNoise, vec3(qr*.3, .83)).r*.7 + texture(uNoise, vec3(qr*1.1, .29)).g*.3, a = smoothstep(.52, .78, n)*uCloud2.x*smoothstep(0., .25, d.y);
+      c2 = mix(c2, mix(uCloudCol, c2, .35) + uSunCol*hg*.004, a*.6); }
+    c2 *= smoothstep(-.35, -.02, d.y)*.75 + .25; col = c2; }
   if (uStudio > .5) { vec3 c2 = mix(vec3(.004, .005, .007), vec3(.025, .027, .033), smoothstep(-.2, .8, d.y));
     if (d.y > .2) { float sx = d.x/d.y; c2 += vec3(1., .96, .9)*smoothstep(.1, .065, abs(abs(sx) - .42))*smoothstep(.2, .45, d.y)*7.; }
     c2 += vec3(.5, .68, 1.)*smoothstep(.72, .9, -d.z)*smoothstep(-.1, .25, d.y)*smoothstep(.65, .3, abs(d.x))*3.5;
@@ -676,7 +726,7 @@ void main(){ vec3 c = texture(uTex, vUv).rgb*.227; c += (texture(uTex, vUv + uDi
   c += (texture(uTex, vUv + uDir*3.231).rgb + texture(uTex, vUv - uDir*3.231).rgb)*.07; o = vec4(c, 1.); }`;
 const COMP_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform sampler2D uScene, uBloom, uShaft, uAO, uDepthC, uStreak, uDirt; uniform float uStreakK, uDirtK, uBars; uniform vec4 uHeat[2]; uniform vec4 uFlare; uniform vec3 uFlareCol; uniform float uAspect;
-uniform float uBloomK, uRadial, uVig, uFlash, uExpo, uGrain, uCA, uTime, uSat, uContrast, uAOOn, uShaftOn; uniform vec3 uFlashCol, uLift, uGain;
+uniform float uBloomK, uRadial, uVig, uFlash, uExpo, uGrain, uCA, uTime, uSat, uContrast, uAOOn, uShaftOn; uniform vec3 uFlashCol, uLift, uGain; uniform float uCon30; /* V30: a map's contrast, pivoting on mid-grey as the eye sees it (1: none) */
 out vec4 o;
 const mat3 AIN = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
 const mat3 AOUT = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
@@ -701,7 +751,7 @@ void main(){ vec2 d = vUv - .5; float dl = length(d); vec2 uv = vUv;
   float lt = dot(c, vec3(.2126, .7152, .0722)); c *= mix(vec3(.95, 1., 1.06), vec3(1.05, 1., .95), smoothstep(.08, .75, lt)); // teal shadows, warm highlights
   c *= mix(1., smoothstep(1., .25, dl*1.15), uVig);
   c += uFlash*uFlashCol;
-  c = pow(clamp(c, 0., 1.), vec3(1./2.2));
+  c = pow(clamp(c, 0., 1.), vec3(1./2.2)); c = clamp((c - .5)*uCon30 + .5, 0., 1.);
   c += (fract(sin(dot(vUv + fract(uTime), vec2(12.9898, 78.233)))*43758.5453) - .5)*uGrain;
   c *= step(abs(vUv.y - .5), .5 - uBars);
   o = vec4(c, 1.); }`;
@@ -965,14 +1015,20 @@ export class GFX {
     gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
   }
   skyUniforms(P, env, cam, stars = 1) {
-    const gl = this.gl; gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); if (P.u.uNoise) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, this.noise3); gl.uniform1i(P.u.uNoise, 7); } this.u3(P.u.uSunDir, env.sunDir); gl.uniform3fv(P.u.uSunCol, env.sunCol); gl.uniform1f(P.u.uStudio, stars === 0.6 && env.studio ? 1 : 0);
+    const gl = this.gl; gl.uniform3f(P.u.uCam, cam.x, cam.y, cam.z); if (P.u.uNoise) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, this.noise3); gl.uniform1i(P.u.uNoise, 7); } this.u3(P.u.uSunDir, env.sunDir); { const k = env.sunMul ?? 1; gl.uniform3f(P.u.uSunCol, env.sunCol[0] * k, env.sunCol[1] * k, env.sunCol[2] * k); } gl.uniform1f(P.u.uStudio, stars === 0.6 && env.studio ? 1 : 0);
     gl.uniform1f(P.u.uAtmoSky, env.sky === 'atmo' ? 1 : 0); gl.uniform1f(P.u.uEnvPass, stars === 0.6 ? 1 : 0); gl.uniform3fv(P.u.uZen, env.zen || [0, 0, 0]); gl.uniform3fv(P.u.uHor, env.hor || [0, 0, 0]); gl.uniform3fv(P.u.uNebA, env.nebA); gl.uniform3fv(P.u.uNebB, env.nebB); gl.uniform3fv(P.u.uNebC, env.nebC); gl.uniform3fv(P.u.uBase, env.base);
     gl.uniform1f(P.u.uSeed, env.seed); gl.uniform1f(P.u.uNeb, env.neb); gl.uniform1f(P.u.uStars, stars);
+    // V30: the lit atmosphere and its cloud decks (env.sky30, env.clouds = { cover, scale, soft, drift, cirrus, cirrusScale, storm, col, amb })
+    const k = env.clouds, on = env.sky30 && !env.studio ? 1 : 0; gl.uniform1f(P.u.uSky30, on); gl.uniform1f(P.u.uSkyT, stars === 0.6 ? 0 : this.time);
+    gl.uniform4f(P.u.uCloud, on && k ? k.cover ?? 0 : 0, k ? k.scale ?? 1 : 1, k ? k.soft ?? 0.12 : 0.12, k ? k.drift ?? 0.004 : 0);
+    gl.uniform4f(P.u.uCloud2, on && k ? k.cirrus ?? 0 : 0, k ? k.cirrusScale ?? 1.4 : 1.4, k ? k.storm ?? 0 : 0, 0);
+    gl.uniform3fv(P.u.uCloudCol, k && k.col || [1.6, 1.55, 1.5]); gl.uniform3fv(P.u.uCloudAmb, k && k.amb || [0.45, 0.5, 0.6]);
   }
 
   // scene: { items, overlay, bbAdd, bbNorm, env, lights, shadowCenter }, cam: { pos, fwd, up, fov, near, far }
   render(scene, cam, dt = 0) {
     const gl = this.gl, env = scene.env, c = this.cfg; this.time += dt;
+    if (env.sunMul) { const k = env.sunMul, sc = this.sunC || (this.sunC = new Float32Array(3)); sc[0] = env.sunCol[0] * k; sc[1] = env.sunCol[1] * k; sc[2] = env.sunCol[2] * k; } // V30
     if (!this.fb) return;
     const near = cam.near || 0.5, far = cam.far || 60000, fb = this.fb;
     mat4.perspective(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far); mat4.invert(this.iproj, this.proj);
@@ -1097,9 +1153,9 @@ export class GFX {
       bind(6, this.dirt.tex, u.uDirt); gl.uniform1f(u.uDirtK, po.dirt * (env.dirt ?? 1)); gl.uniform1f(u.uBars, po.bars || 0); bind(4, this.depthReady ? fb.scene.d : this.white.tex, u.uDepthC); gl.uniform1f(u.uAspect, this.w / this.h);
       const fp = this.flarePos; gl.uniform4f(u.uFlare, fp ? fp[0] : 0, fp ? fp[1] : 0, fp && po.flare ? fp[2] * po.flare * (env.flare ?? 1) : 0, 0); gl.uniform3fv(u.uFlareCol, env.sunCol.map(c => c / 3)); gl.uniform1f(u.uShaftOn, shaftOn ? 1 : 0); gl.uniform1f(u.uAOOn, aoOn ? 1 : 0);
       gl.uniform1f(u.uRadial, po.radial); gl.uniform1f(u.uVig, po.vig); gl.uniform1f(u.uFlash, Math.min(0.5, po.flash)); gl.uniform3fv(u.uFlashCol, po.flashCol);
-      gl.uniform1f(u.uExpo, po.expo * (env.expo || 1)); gl.uniform1f(u.uGrain, po.grain); gl.uniform1f(u.uCA, po.ca); gl.uniform1f(u.uTime, this.time);
-      gl.uniform1f(u.uSat, po.sat * (env.sat || 1));
-      for (let i = 0; i < 2; i++) { const h = po.heat && po.heat[i]; gl.uniform4f(u.Heat[i], h ? h[0] : 0, h ? h[1] : 0, h ? h[2] : 1, h ? h[3] : 0); } gl.uniform1f(u.uContrast, po.contrast); gl.uniform3fv(u.uLift, env.lift || po.lift); gl.uniform3fv(u.uGain, env.gain || po.gain);
+      gl.uniform1f(u.uExpo, po.expo * (env.expo || 1) * (env.expoMul || 1)); gl.uniform1f(u.uGrain, po.grain); gl.uniform1f(u.uCA, po.ca); gl.uniform1f(u.uTime, this.time);
+      gl.uniform1f(u.uSat, po.sat * (env.sat || 1) * (env.satMul || 1));
+      for (let i = 0; i < 2; i++) { const h = po.heat && po.heat[i]; gl.uniform4f(u.Heat[i], h ? h[0] : 0, h ? h[1] : 0, h ? h[2] : 1, h ? h[3] : 0); } gl.uniform1f(u.uContrast, po.contrast); gl.uniform1f(u.uCon30, env.con30 || 1); gl.uniform3fv(u.uLift, env.lift || env.lift30 || po.lift); gl.uniform3fv(u.uGain, env.gain || env.gain30 || po.gain); /* V30: a map's own grade (satMul, expoMul, contrast, lift30, gain30) */
     });
   }
 
@@ -1145,8 +1201,9 @@ export class GFX {
     if (u.uNoise) { gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, this.noise3); gl.uniform1i(u.uNoise, 7); }
     if (u.uSkyEnv) { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex); gl.uniform1i(u.uSkyEnv, 1); }
     if (u.uSunCol) {
-      gl.uniform3fv(u.uSunCol, env.sunCol); if (u.uFogCol) { gl.uniform3fv(u.uFogCol, env.fogCol); gl.uniform1f(u.uFog, env.fog); if (u.uFogH) gl.uniform2fv(u.uFogH, env.fogH || ZERO2); }
-      if (u.uEnvInt) { gl.uniform1f(u.uEnvInt, env.envInt ?? 1); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex); gl.uniform1i(u.uEnv, 1);
+      gl.uniform3fv(u.uSunCol, env.sunMul ? this.sunC : env.sunCol); if (u.uFogCol) { gl.uniform3fv(u.uFogCol, env.fogCol); gl.uniform1f(u.uFog, env.fog * (env.fogMul ?? 1)); if (u.uFogH) gl.uniform2fv(u.uFogH, env.fogH || ZERO2); } /* V30: a map's look may scale its sun, haze and sky light (sunMul, fogMul, envMul) */
+      if (u.uCShade) { const k = env.cloudShade, w = env.cloudWind; gl.uniform4f(u.uCShade, k ? k[0] : 0, k ? k[1] : 0, k ? k[2] : 0, k ? k[3] : 0); gl.uniform2f(u.uCWind, w ? w[0] : 0, w ? w[1] : 0); } // V30: cloud shadows
+      if (u.uEnvInt) { gl.uniform1f(u.uEnvInt, (env.envInt ?? 1) * (env.envMul ?? 1)); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex); gl.uniform1i(u.uEnv, 1);
         gl.uniform1f(u.uShadowOn, this.shadowOn ? 1 : 0); gl.uniformMatrix4fv(u.uShadowVP, false, this.svp);
         gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sfb ? this.sfb.d : null); gl.uniform1i(u.uShadow, 2); }
       const L = this.scene.lights || [], n = Math.min(4, L.length); if (u.uNPL) { gl.uniform1i(u.uNPL, n); for (let i = 0; i < n; i++) { gl.uniform4f(u.PL[i], L[i].pos.x, L[i].pos.y, L[i].pos.z, L[i].range); gl.uniform3fv(u.PLc[i], L[i].col); } }

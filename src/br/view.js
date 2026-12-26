@@ -161,7 +161,10 @@ export class ArenaView {
     ocl.rasterize(48); for (const S of B.sets) S.update(fr);
     const far = gfx.cfg.msaa === 0 ? 0 : gfx.cfg.ao ? 440 : 340, near = far * 0.7, MAXLIVE = 14;
     if (!this.cand) this.cand = this.arena.buildings.map(I => ({ I, e: I.tag.e, lo: [I.x0, I.y0, I.z0], hi: [I.x1, I.y1, I.z1], it: null, d: 1e9, y: 0 })).filter(h => B.heroOf(h.e, [0, 1]));
-    const L = this.relief, items = this.reliefItems, drop = h => { gfx.freeMesh(h.it.mesh); items.splice(items.indexOf(h.it), 1); L.splice(L.indexOf(h), 1); h.it = null; };
+    // V30: a dropped relief mesh is freed one frame later: this frame's draw list was gathered before this cull and may
+    // still hold it (WebGL skipped that draw with "attempt to use a deleted object")
+    const Q = this.reliefFree || (this.reliefFree = []); for (const m of Q) gfx.freeMesh(m); Q.length = 0;
+    const L = this.relief, items = this.reliefItems, drop = h => { Q.push(h.it.mesh); items.splice(items.indexOf(h.it), 1); L.splice(L.indexOf(h), 1); h.it = null; };
     for (const h of this.cand) h.d = Math.hypot(Math.max(h.lo[0] - cp.x, 0, cp.x - h.hi[0]), Math.max(h.lo[1] - cp.y, 0, cp.y - h.hi[1]), Math.max(h.lo[2] - cp.z, 0, cp.z - h.hi[2]));
     if (far > 0) {
       // a relief built for another altitude band goes (the camera has climbed or dived since)
@@ -175,7 +178,7 @@ export class ArenaView {
     for (const h of L) { const it = h.it; it.ft = Math.min(1, it.ft + (dt || 0.016) * 1.6); it.fade = far > 0 ? Math.min(it.ft, clamp((far - h.d) / (far - near), 0, 1)) : 0; it.visible = it.fade > 0; it.cast = h.d < 240; }
   }
   // the relief meshes go when the arena is left
-  release() { for (const h of this.relief) if (h.it) { this.gfx.freeMesh(h.it.mesh); h.it = null; } this.relief.length = 0; this.reliefItems.length = 0; }
+  release() { for (const h of this.relief) if (h.it) { this.gfx.freeMesh(h.it.mesh); h.it = null; } for (const m of this.reliefFree || []) this.gfx.freeMesh(m); if (this.reliefFree) this.reliefFree.length = 0; this.relief.length = 0; this.reliefItems.length = 0; }
 
   // lights: the player's engines, the nearest bolt, recent flashes, a holo board nearby
   lights(me, vis, cam, round, flashes, accentOf) {

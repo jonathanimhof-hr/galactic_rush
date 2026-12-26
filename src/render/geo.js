@@ -248,10 +248,11 @@ export class Geo {
   polyRock(r, seed, col, opt = {}) {
     const lo = opt.lo ?? 0.93, hi = opt.hi ?? 1.05, poly = polytopeFor(seed, opt, lo, hi), S = opt.stretch || [1, 1, 1];
     const sL = opt.seg ?? 0.12, R = opt.rings ?? 3, crease = Math.cos((opt.crease ?? 30) * Math.PI / 180), bulge = opt.bulge ?? 0.03, wob = opt.wobble ?? 0.012;
-    const fm = opt.freshMul ?? 1.18, ft = opt.freshTint || [1, 1, 1], craters = poly.craters, strata = opt.strata, M0 = this.M.slice();
+    const rub = opt.rubble ?? 0, fm = opt.freshMul ?? 1.18, ft = opt.freshTint || [1, 1, 1], craters = poly.craters, strata = opt.strata, M0 = this.M.slice();
     const disp = (x, y, z, w, f) => { // radial displacement: edge wobble everywhere, face bulge (w = 0 on edges), craters, terraces
       const L = Math.hypot(x, y, z), ux = x / L, uy = y / L, uz = z / L; let d = wob * (fbm3(x * 2.3 + 11, y * 2.3, z * 2.3, seed, 3) - 0.5) * 2;
       d += w * (f ? -0.35 * bulge + bulge * 0.5 * (vnoise(x * 6 + 3, y * 6, z * 6, seed) - 0.5) : bulge * (0.6 + 0.8 * vnoise(x * 1.7, y * 1.7, z * 1.7, seed + 5)));
+      if (rub) d += rub * ((fbm3(x * 4.6 + 7, y * 4.6, z * 4.6 - 3, seed + 9, 3) - 0.5) * 2 + (vnoise(x * 13 + 1, y * 13, z * 13, seed + 4) - 0.5) * 0.5); // V30: rubble, lumps and pits over every face
       for (const c of craters) { const a = Math.acos(Math.min(1, ux * c[0] + uy * c[1] + uz * c[2])) / c[3]; if (a < 1) d -= c[4] * (1 - a * a); else if (a < 1.35) d += c[4] * 0.3 * Math.sin((a - 1) / 0.35 * Math.PI); }
       if (strata) { const s = (x * strata.axis[0] + y * strata.axis[1] + z * strata.axis[2]) * strata.k; d -= strata.depth * smoothstep(0.62, 0.98, s - Math.floor(s)); }
       const k = Math.max(lo, Math.min(hi, L + d)) / L; return [x * k, y * k, z * k]; };

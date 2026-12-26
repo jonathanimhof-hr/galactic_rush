@@ -133,14 +133,16 @@ export function buildCity(gfx, t) {
   const fr = new Frustum(), ocl = new Occlusion(128, 72), sd = env.sunDir; for (const S of blocks.sets) S.occ = ocl;
   const heroes = blocks.heroes, live = new Set(), MAXLIVE = 14;
   const boxDist = (h, p) => Math.hypot(Math.max(h.lo[0] - p.x, 0, p.x - h.hi[0]), Math.max(h.lo[1] - p.y, 0, p.y - h.hi[1]), Math.max(h.lo[2] - p.z, 0, p.z - h.hi[2]));
+  const freeQ = []; // V30: a dropped relief mesh is freed one frame later, once no draw list can still hold it
   const cull = (cam, dt) => {
+    for (const m of freeQ) gfx.freeMesh(m); freeQ.length = 0;
     fr.set(cam, gfx); ocl.begin(cam, gfx); const cp = cam.pos;
     for (const o of blocks.occl) { const dx = o.x - cp.x, dy = o.y - cp.y, dz = o.z - cp.z, d2 = dx * dx + dy * dy + dz * dz; if (d2 > 9e6 || !fr.sphere(o.x, o.y, o.z, Math.sqrt(o.a))) continue; ocl.offer(o.c, o.a / Math.max(d2, 100), o); }
     ocl.rasterize(48); for (const S of blocks.sets) S.update(fr);
     const far = gfx.cfg.msaa === 0 ? 0 : gfx.cfg.ao ? 440 : 340, near = far * 0.7; // relief fades in where a 0.7 m ledge covers about a pixel
     for (const h of heroes) h.d = boxDist(h, cp);
     if (far > 0) { let best = null; for (const h of heroes) if (!h.it && h.d < far + 160 && (!best || h.d < best.d)) best = h; // one new hero per frame at most
-      if (best && live.size >= MAXLIVE) { let worst = null; for (const h of live) if (!worst || h.d > worst.d) worst = h; if (worst.d > best.d + 100) { gfx.freeMesh(worst.it.mesh); const ix = items.indexOf(worst.it); if (ix >= 0) items.splice(ix, 1); live.delete(worst); worst.it = null; } else best = null; }
+      if (best && live.size >= MAXLIVE) { let worst = null; for (const h of live) if (!worst || h.d > worst.d) worst = h; if (worst.d > best.d + 100) { freeQ.push(worst.it.mesh); const ix = items.indexOf(worst.it); if (ix >= 0) items.splice(ix, 1); live.delete(worst); worst.it = null; } else best = null; }
       if (best) { best.it = { mesh: gfx.mesh(heroRelief(best).build()), prog: 'pbrFade', fade: 0, ft: 0, visible: false, cast: true, bs: { x: best.c.x, y: best.c.y, z: best.c.z, r: best.r } }; items.push(best.it); live.add(best); } }
     for (const h of live) { const it = h.it; it.ft = Math.min(1, it.ft + (dt || 0.016) * 1.6); it.fade = Math.min(it.ft, Math.max(0, Math.min(1, (far - h.d) / (far - near)))); it.visible = it.fade > 0; it.cast = h.d < 240; }
   };

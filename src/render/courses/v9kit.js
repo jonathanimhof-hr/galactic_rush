@@ -3,6 +3,7 @@
 // these programs read the same scene uniforms it already supplies), a corridor clearance test so that no scenery
 // intrudes into the racing corridor, and geometry helpers. Nothing here is used by the four original courses.
 import { Vec3, Quat } from '../../math.js';
+import { CSHADE } from '../cshade.js';
 import { Geo } from '../geo.js';
 
 // ---------------------------------------------------------------- shaders
@@ -20,7 +21,10 @@ uniform vec3 uCam, uSunDir, uSunCol, uFogCol; uniform float uFog, uEnvInt, uTime
 uniform samplerCube uEnv; uniform sampler2DShadow uShadow; uniform mat4 uShadowVP; uniform float uShadowOn;
 uniform vec4 uPL[4]; uniform vec3 uPLc[4]; uniform int uNPL; uniform highp sampler3D uNoise;
 float D_GGX(float nh, float a){ float a2 = a*a, d = nh*nh*(a2 - 1.) + 1.; return a2/(3.14159*d*d); }
-float shadowAt(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
+${CSHADE}
+float shadowAt0(vec3 w, vec3 n); /* V30: the cloud deck's shade on top of the shadow map (cshade.js) */
+float shadowAt(vec3 w, vec3 n){ return shadowAt0(w, n)*cloudShade(w); }
+float shadowAt0(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
   float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return 1.;
   vec2 t = 1./vec2(textureSize(uShadow, 0)); float acc = 0.;
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) acc += texture(uShadow, vec3(p.xy + vec2(i, j)*t*.75, p.z - .00012));
@@ -52,12 +56,29 @@ uniform vec3 uCloudLo, uCloudHi, uGlow; /* storm base, lit top, light from below
 float stormAt(vec2 xz){ return texture(uNoise, vec3(xz*uCloud.y*.23 + .21, .13)).r; } /* the storm cells: a field tens of kilometres across */
 float cloudB(vec2 xz, float st){ vec2 q = xz*uCloud.y + uWind.xy*uTime; float a = texture(uNoise, vec3(q, .37)).r, b = texture(uNoise, vec3(q*2.7 + .5, .71)).g;
   return clamp((a*.75 + b*.45 - (1.1 - uCloud.z) + (st - .5)*uCloud.w)*2.6, 0., 1.); }
+// V30: the deck in more depth: the field is warped by a coarser one, rounded into billows by the cellular channel and its
+// edges eroded by a fine fetch, so the deck reads as heaped cumulus and torn edges instead of a smooth blur
+float cloudV(vec2 xz, float st, float fine){ vec2 q = xz*uCloud.y + uWind.xy*uTime, w = (texture(uNoise, vec3(q*.37 + .11, .83)).gb - .5)*.35;
+  float a = texture(uNoise, vec3(q + w, .37)).r, b = texture(uNoise, vec3(q*2.7 + .5 + w, .71)).g, bil = 1. - texture(uNoise, vec3(q*1.4 + w*.8, .19)).b;
+  float den = (a*.75 + b*.45 - (1.1 - uCloud.z) + (st - .5)*uCloud.w)*2.6; /* V11's deck, slightly warped */
+  den += (bil - .55)*.6*clamp(den + .3, 0., 1.); /* heaped into billows where there is cloud */
+  if (fine > .01) { float f = texture(uNoise, vec3(q*7.3 + w*3., .55)).r; den -= (1. - f)*.45*fine*(1. - clamp(den, 0., 1.)); } /* the fine erosion only where it is larger than a pixel or two */
+  return clamp(den, 0., 1.); }
 float cloudD(vec2 xz){ return cloudB(xz, stormAt(xz)); }
 // colour (premultiplied) and coverage of the deck seen along ray d from p, faded toward the horizon
 vec4 cloudAt(vec3 p, vec3 d){ if (d.y < .004) return vec4(0.); float t = (uCloud.x - p.y)/d.y; if (t < 0.) return vec4(0.);
-  vec3 h = p + d*t; float st = stormAt(h.xz), den = cloudB(h.xz, st), den2 = cloudB(h.xz + uSunDir.xz*260., st); /* V11: the second sample, 260 m toward the sun, shares the first one's storm cell (one lookup less) */
+  vec3 h = p + d*t; float st = stormAt(h.xz);
+#ifdef CLOUD30
+  float kf = 1. - smoothstep(.5, 2., length(fwidth(h.xz))*uCloud.y*7.3*4.), den = cloudV(h.xz, st, kf), den2 = cloudV(h.xz + uSunDir.xz*240., st, 0.), den3 = cloudV(h.xz + uSunDir.xz*700., st, 0.); /* V30: two steps toward the sun: near edges and the shade of the next heap */
+  float sd = dot(d, uSunDir), lit = clamp(.56 + (den - den2)*1.8 - den3*.2, 0., 1.), fwd = pow(max(sd, 0.), 8.), g = .72, hg = (1. - g*g)/pow(1. + g*g - 2.*g*sd, 1.5)*.08;
+  vec3 c = mix(uCloudLo, uCloudHi, lit*(1. - den*.4))*(.8 + .4*fwd*(1. - den)) + uGlow*(.6 + .4*den);
+  c += uCloudHi*hg*(1. - den)*smoothstep(.0, .35, den)*1.6; /* silver lining: the thin rims glow when the sun is behind them */
+  c *= 1. - smoothstep(.55, 1., den)*.18*(1. - lit); /* the heaped cores in shade read darker, so the deck has depth */
+#else
+  float den = cloudB(h.xz, st), den2 = cloudB(h.xz + uSunDir.xz*260., st); /* V11: the second sample, 260 m toward the sun, shares the first one's storm cell (one lookup less) */
   float lit = clamp(.55 + (den - den2)*1.8, 0., 1.), fwd = pow(max(dot(d, uSunDir), 0.), 8.);
   vec3 c = mix(uCloudLo, uCloudHi, lit*(1. - den*.45))*(.8 + .4*fwd*(1. - den)) + uGlow*(.6 + .4*den);
+#endif
   if (uFlash.z > 0.) { vec2 fd = (h.xz - uFlash.xy)/uFlash.w; c += vec3(.75, .82, 1.)*uFlash.z*exp(-dot(fd, fd))*(.35 + den); }
   float far = smoothstep(.004, .09, d.y), a = den*far; c = mix(uFogCol*1.1, c, smoothstep(.0, .22, d.y));
   return vec4(c*a, a); }`;
@@ -274,7 +295,7 @@ void main(){
 
 export function ensurePrograms(gfx) {
   if (gfx.P.v9ocean) return gfx.P;
-  gfx.P.v9ocean = gfx.prog(OCEAN_VS, OCEAN_FS); gfx.P.v9cloud = gfx.prog(CLOUD_VS, CLOUD_FS);
+  gfx.P.v9ocean = gfx.prog(OCEAN_VS, OCEAN_FS); gfx.P.v9cloud = gfx.prog(CLOUD_VS, CLOUD_FS.replace('precision highp float;', '#define CLOUD30\nprecision highp float;')); /* V30: the deck drawn in depth (CLOUD30) */
   gfx.P.v9lava = gfx.prog(VS, LAVA_FS); gfx.P.v9rock = gfx.prog(VS, ROCK_FS);
   return gfx.P;
 }

@@ -4,6 +4,7 @@
 // already supplies), and geometry helpers for wood, foliage and leaves. Nothing here is used by the V2–V9 courses. The
 // vertex shader and the lighting block are the same as the V9 kit's (copied, so the V9 files stay untouched).
 import { Vec3, Quat } from '../../math.js';
+import { CSHADE } from '../cshade.js';
 import { Geo } from '../geo.js';
 
 // ---------------------------------------------------------------- shaders
@@ -30,7 +31,10 @@ float dapple(vec3 W){ float below = smoothstep(uDapple.y + 20., uDapple.y - 70.,
 #else
 #define dapple(W) 1.
 #endif
-float shadowAt(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
+${CSHADE}
+float shadowAt0(vec3 w, vec3 n); /* V30: the cloud deck's shade on top of the shadow map (cshade.js) */
+float shadowAt(vec3 w, vec3 n){ return shadowAt0(w, n)*cloudShade(w); }
+float shadowAt0(vec3 w, vec3 n){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*.3, 1.); vec3 p = s.xyz/s.w*.5 + .5;
   float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return 1.;
   vec2 t = 1./vec2(textureSize(uShadow, 0)); float acc = 0.;
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) acc += texture(uShadow, vec3(p.xy + vec2(i, j)*t*.75, p.z - .00012));
@@ -115,6 +119,10 @@ void main(){
   float fw = length(fwidth(vW)), k1 = 1. - smoothstep(.3, 1.2, fw*.45), k2 = 1. - smoothstep(.3, 1.2, fw*1.6);
   vec4 N1 = texture(uNoise, vW*.45 + vec3(.13, .5, .7)), N2 = texture(uNoise, vW*1.6 + .41), N3 = texture(uNoise, vW*.011 + .77);
   float cell = mix(.55, N2.b, k2), clump = mix(.5, N1.a, k1);
+  /* V30: a ragged, leafy outline: where a mass of leaves turns away from the eye, the gaps between sprays and leaves open
+     up, so close up a crown's edge breaks into foliage instead of ending in a smooth curve */
+  { float g = 1. - abs(dot(normalize(vN), v)), lf = texture(uNoise, vW*2.3 + vec3(.31, .17, .59)).r*.55 + N2.g*.25 + N1.b*.2;
+    if (g > .5 && lf < (g - .5)*2.4*max(k1, .35)) discard; }
   /* sprays of leaves a few metres across: they stay visible far further than the leaves, with dark gaps between them */
   float k0 = 1. - smoothstep(.3, 1.2, fw*.07); vec4 N4 = texture(uNoise, vW*.085 + vec3(.19, .61, .07));
   float spray = mix(.5, N4.a, k0), gap = smoothstep(.6, .8, N4.b)*k0;

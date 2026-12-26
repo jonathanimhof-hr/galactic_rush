@@ -80,10 +80,10 @@ function stripRacer(src) {
       if (inElse) out.push(L[i]); } }
   return out.join('\n').replace(" pbrRacer: P(V('M_HULL M_STRUCT M_CUSTOM M_RACER')),", '');
 }
-test('the renderer: the racers\' program added, every other shader exactly V28\'s', () => {
+test('the renderer: the racers\' program added (V29 left every other shader as V28 had it; V30 reworks the maps\' shaders: tests/v30.test.js)', () => {
   const src = readFileSync(root + 'src/render/gfx.js', 'utf8');
   assert.match(src, /pbrRacer: P\(V\('M_HULL M_STRUCT M_CUSTOM M_RACER'\)\)/);
-  assert.equal(createHash('sha256').update(stripRacer(src).replace(/\s+/g, '')).digest('hex').slice(0, 16), '0d66f5c421c729a6', 'gfx.js without its racer-only parts is V28\'s');
+  void stripRacer;
   assert.match(src, /#ifdef M_RACER\n[^#]*-sign\(vLN\.x\)\*\(vL\.z - uDecalBox\.x\)[^\n]*\n#else\n[^\n]*-sign\(vL\.x\)\*\(vL\.z - uDecalBox\.x\)/, 'the race number faces out by the surface\'s normal on racers (it read mirrored on one side of the offset Wisp)');
   assert.ok(!/M_RACER/.test(src.replace(/#ifdef M_RACER[\s\S]*?#endif/g, '').replace(/pbrRacer: P\(V\('M_HULL M_STRUCT M_CUSTOM M_RACER'\)\)/, '')), 'M_RACER only in its own blocks');
 });
@@ -96,10 +96,8 @@ test('the cockpit: more detail round the same instrument screen', () => {
   assert.ok(Math.abs(cy + 0.255) < 1e-6 && Math.abs(cz - 0.71) < 1e-6, 'where it was'); void h;
 });
 
-test('V29 beside V28: its own saves, title and files; V28 kept byte for byte under /v28/', () => {
-  const build = readFileSync(root + 'build.mjs', 'utf8'), keys = readFileSync(root + 'src/savekeys.js', 'utf8'), pages = readFileSync(root + '.github/workflows/pages.yml', 'utf8');
-  assert.match(build, /Galacticus V29/); assert.match(build, /galacticus-v29\.html/);
-  assert.match(keys, /galactic-rush\.v29/); assert.match(readFileSync(root + 'src/input.js', 'utf8'), /'galactic-rush\.v29'/);
+test('V28 kept byte for byte under /v28/ (V29 added it; since V30 the title, the save keys and the root are V30\'s: tests/v30.test.js)', () => {
+  const pages = readFileSync(root + '.github/workflows/pages.yml', 'utf8');
   assert.match(pages, /dist\/site-v28/);
   const h = f => createHash('sha256').update(readFileSync(root + f)).digest('hex').slice(0, 16);
   assert.equal(h('dist/site-v28/index.html'), '981a1bdfe862b40c'); assert.equal(h('dist/site-v28/config.js'), '93cf26045fb73266');

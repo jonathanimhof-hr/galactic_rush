@@ -27,15 +27,17 @@ export const VARIANTS = [
 // V6 family recipes for the polytope rock builder (Geo.polyRock): how many fracture planes, how deep they cut, how
 // sharp the edges stay (crease angle), how much faces bulge, the share of fresh fracture faces, craters, terraces.
 // Gameplay rocks keep the [lo, hi] band of their collision sphere; landmarks and the background field use wider bands.
+// V30: rounder, lumpier, more weathered: more planes, softer creases (eroded edges), stronger bulge and edge wobble, and
+// rubble over every face, so a rock reads as broken stone rather than a cut gem; still inside its [lo, hi] band
 export const RECIPE = {
-  ancient: { planes: 18, dPow: 0.7, crease: 42, bulge: 0.05, wobble: 0.02, fresh: 0.12, craterSize: 0.34 },
-  frac: { planes: 26, dPow: 1.3, crease: 16, bulge: 0.026, wobble: 0.012, fresh: 0.55, craterSize: 0.22 },
-  ice: { planes: 22, dPow: 1.1, crease: 14, bulge: 0.02, wobble: 0.01, fresh: 0.45, craterSize: 0.22 },
-  metal: { planes: 15, dPow: 0.8, crease: 44, bulge: 0.045, wobble: 0.016, fresh: 0.25, craterSize: 0.28 },
-  layer: { planes: 20, dPow: 1, crease: 24, bulge: 0.03, wobble: 0.014, fresh: 0.2, craterSize: 0.26, strata: true } };
+  ancient: { planes: 22, dPow: 0.7, crease: 58, bulge: 0.07, wobble: 0.03, fresh: 0.12, craterSize: 0.34, rubble: 0.035 },
+  frac: { planes: 28, dPow: 1.3, crease: 26, bulge: 0.034, wobble: 0.02, fresh: 0.55, craterSize: 0.22, rubble: 0.022 },
+  ice: { planes: 24, dPow: 1.1, crease: 24, bulge: 0.03, wobble: 0.016, fresh: 0.45, craterSize: 0.22, rubble: 0.018 },
+  metal: { planes: 18, dPow: 0.8, crease: 56, bulge: 0.06, wobble: 0.024, fresh: 0.25, craterSize: 0.28, rubble: 0.03 },
+  layer: { planes: 22, dPow: 1, crease: 32, bulge: 0.04, wobble: 0.02, fresh: 0.2, craterSize: 0.26, strata: true, rubble: 0.025 } };
 // level of detail: edge segment length and face rings (detail 3 near, 2 mid, 1 far, 0 silhouette); every level has the
 // same planes and corners, so the outline holds through every switch
-export const ROCK_LOD = { 4: [0.1, 4], 3: [0.16, 3], 2: [0.34, 2], 1: [0.75, 1], 0: [9, 1] };
+export const ROCK_LOD = { 4: [0.085, 5], 3: [0.13, 4], 2: [0.3, 2], 1: [0.75, 1], 0: [9, 1] }; // V30: finer near levels to carry the rubble
 export const rockGeo = (v, detail, seed, lo = 0.93, hi = 1.05, stretch = [1, 1, 1], extra = {}) => {
   const R = RECIPE[v.fam] || RECIPE.ancient, [seg, rings] = ROCK_LOD[detail] ?? ROCK_LOD[2], wide = hi - lo > 0.3;
   const strata = R.strata ? { axis: [0.24, 0.94, 0.24], k: wide ? 2.6 : 3.4, depth: Math.min(0.08, (hi - lo) * 0.45) } : null;

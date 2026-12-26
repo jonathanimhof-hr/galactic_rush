@@ -310,10 +310,10 @@ test('tracks, handling modes, ships, difficulty, championship and AI roster are 
   assert.deepEqual(Object.keys(DIFFICULTY), [...Object.keys(v6.difficulty), 'elite', 'master', 'legend'], 'V12 adds Elite, Master and Legend after them');
   assert.deepEqual(CHAMPIONSHIP.slice(0, 4), v6.championship); assert.deepEqual(CHAMPIONSHIP.slice(4), ['pelagos', 'ignara'], 'V9: the new courses are rounds 5 and 6'); assert.deepEqual(POINTS, v6.points); assert.deepEqual(AI_ROSTER, v6.ai);
 });
-test('ship meshes are exactly V6 (silhouettes, normals, colours, control surfaces); only paint-region tags were added', () => {
-  const v6 = JSON.parse(readFileSync(new URL('specs/ships-geometry-v6.json', import.meta.url))).ships;
+test('ship meshes are exactly V29\'s (V6 to V28 kept V6\'s; V29 rebuilt every ship in detail: tests/v29.test.js)', () => {
+  const v6 = JSON.parse(readFileSync(new URL('specs/ships-geometry-v29.json', import.meta.url))).ships;
   const h = a => createHash('sha256').update(Buffer.from(a.buffer, a.byteOffset, a.byteLength)).digest('hex').slice(0, 16);
-  for (const s of SHIPS.filter(x => !x.pass)) { const m = buildShip(s), e = v6[s.id]; // V26: the SOLSTICE is new (tests/v26.test.js)
+  for (const s of SHIPS) { const m = buildShip(s), e = v6[s.id]; // V29: the SOLSTICE too
     assert.equal(h(m.geo.pos), e.pos, `${s.id} positions`); assert.equal(h(m.geo.nor), e.nor); assert.equal(h(m.geo.col), e.col); assert.equal(h(m.geo.idx), e.idx); assert.equal(m.tris, e.tris);
     assert.deepEqual(m.flaps.map(f => h(f.mesh.pos) + ':' + h(f.mesh.idx)), e.flaps);
     const det = new Set(); for (let k = 3; k < m.geo.mat.length; k += 4) det.add(Math.round(m.geo.mat[k] * 10) / 10); assert.ok([...det].every(d => [0, 0.4, 1, 1.1, 1.2, 1.3, 2].includes(d)), `${s.id} detail codes ${[...det]}`);

@@ -148,10 +148,8 @@ test('Frontline: no ground in the corridor (the near ground and the land out to 
 });
 
 // ------------------------------------------------------------------------------------------------ the release
-test('V28 beside V27: its own saves, title and files; V27 kept byte for byte under /v27/', () => {
-  const build = readFileSync(root + 'build.mjs', 'utf8'), keys = readFileSync(root + 'src/savekeys.js', 'utf8'), pages = readFileSync(root + '.github/workflows/pages.yml', 'utf8');
-  assert.match(build, /Galacticus V28/); assert.match(build, /galacticus-v28\.html/);
-  assert.match(keys, /galactic-rush\.v28/); assert.match(readFileSync(root + 'src/input.js', 'utf8'), /'galactic-rush\.v28'/);
+test('V27 kept byte for byte under /v27/ (V28 added it; since V29 the title, the save keys and the root are V29\'s: tests/v29.test.js)', () => {
+  const pages = readFileSync(root + '.github/workflows/pages.yml', 'utf8');
   assert.match(pages, /dist\/site-v27/);
   const h = f => createHash('sha256').update(readFileSync(root + f)).digest('hex').slice(0, 16);
   assert.equal(h('dist/site-v27/index.html'), 'eed2eaa5cf250857'); assert.equal(h('dist/site-v27/config.js'), '60d01698b36777d7');

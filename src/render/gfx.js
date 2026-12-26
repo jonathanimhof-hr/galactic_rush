@@ -53,6 +53,12 @@ vec3 bumpC(vec3 p, vec3 n, float h, float k, float mx){ vec3 dx = dFdx(p), dy = 
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1), ad = abs(det); vec3 g = sign(det)*(hx*r1 + hy*r2); g *= min(1., mx*ad/max(length(g), 1e-20)); return normalize(ad*n - g); }
 vec3 bump(vec3 p, vec3 n, float h, float k){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h)*k, hy = dFdy(h)*k;
   vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det)*(hx*r1 + hy*r2); return normalize(abs(det)*n - g); }
+#ifdef M_RACER
+// V29: the racers' panel lines, finer (half the width) than the other hulls'
+float seamsR(vec3 p, vec3 n, vec3 s){ vec3 g = abs(fract(p/s) - .5); vec3 an = abs(n);
+  float a = an.x > an.y && an.x > an.z ? max(g.y, g.z) : an.y > an.z ? max(g.x, g.z) : max(g.x, g.y);
+  vec3 w = fwidth(p/s); float aa = max(max(w.x, w.y), w.z); return smoothstep(.5 - aa*1.5 - .006, .5 - .006, a)*(1. - smoothstep(.25, .5, aa)); }
+#endif
 float seams(vec3 p, vec3 n, vec3 s){ vec3 g = abs(fract(p/s) - .5); vec3 an = abs(n);
   float a = an.x > an.y && an.x > an.z ? max(g.y, g.z) : an.y > an.z ? max(g.x, g.z) : max(g.x, g.y);
   vec3 w = fwidth(p/s); float aa = max(max(w.x, w.y), w.z); return smoothstep(.5 - aa*1.5 - .012, .5 - .012, a)*(1. - smoothstep(.3, .6, aa)); }
@@ -131,16 +137,35 @@ void main(){
     if (vM.z > .5 && uStripe.w > 0. && abs(vLN.y) > .3) alb = mix(alb, pow(uStripe.rgb, vec3(2.2)), 1. - smoothstep(uStripe.w*.85, uStripe.w, abs(vL.x)));
     alb = mix(vec3(dot(alb, vec3(.3, .59, .11))), alb, .8); // weathered, film-like paint rather than toy-bright
     float fq = length(fwidth(q));
-    float s = seams(q*1.6, vLN, vec3(1.3, .55, 1.1)); /* object-space patterns pick their plane from the object-space normal (V6 fix: the world normal picked the wrong plane on any ship not heading along a world axis) */ vec3 c = floor(q*9.); float riv = step(.975, h2(c.xz + c.y))*smoothstep(.15, .1, length(fract(q*9.) - .5))*(1. - smoothstep(.04, .09, fq*9.));
+#ifdef M_RACER
+    float s = seamsR(q*1.6, vLN, vec3(1.3, .55, 1.1)); /* V29 racers: finer panel lines */
+#else
+    float s = seams(q*1.6, vLN, vec3(1.3, .55, 1.1));
+#endif
+    /* object-space patterns pick their plane from the object-space normal (V6 fix: the world normal picked the wrong plane on any ship not heading along a world axis) */ vec3 c = floor(q*9.); float riv = step(.975, h2(c.xz + c.y))*smoothstep(.15, .1, length(fract(q*9.) - .5))*(1. - smoothstep(.04, .09, fq*9.));
     // V6: inset access hatches with corner fasteners in some panels, and small stencilled marks on upper surfaces
     vec3 pq = q*1.6/vec3(1.3, .55, 1.1), cid = floor(pq), gq = fract(pq) - .5, an = abs(vLN); bool fx = an.x > an.y && an.x > an.z, fy = !fx && an.y > an.z;
     vec2 g2 = fx ? gq.yz : fy ? gq.xz : gq.xy, c2 = fx ? cid.yz : fy ? cid.xz : cid.xy; float hv = h2(c2*1.37 + cid.x*3.1 + cid.y*5.7 + cid.z*7.3 + 17.), fwq = length(fwidth(g2)), mark = 0.;
-    if (hv > .74 && fwq < .08) { vec2 hsz = vec2(.17 + .12*fract(hv*13.), .13 + .1*fract(hv*29.)), hc = (vec2(fract(hv*7.), fract(hv*11.)) - .5)*.3, dd = abs(g2 - hc) - hsz;
+#ifdef M_RACER
+    if (hv > 2. && fwq < .08) { // V29 racers: no painted-on hatches (their real ones are modelled)
+#else
+    if (hv > .74 && fwq < .08) {
+#endif
+      vec2 hsz = vec2(.17 + .12*fract(hv*13.), .13 + .1*fract(hv*29.)), hc = (vec2(fract(hv*7.), fract(hv*11.)) - .5)*.3, dd = abs(g2 - hc) - hsz;
       float hl = (1. - smoothstep(0., fwq*1.2 + .01, abs(max(dd.x, dd.y))))*(1. - smoothstep(.04, .08, fwq)); s = max(s, hl*.75);
       riv = max(riv, (1. - smoothstep(.012, .02 + fwq, length(abs(g2 - hc) - hsz + .04)))*(1. - smoothstep(.03, .06, fwq))); }
     else if (hv > .66 && fy && vLN.y > .55 && uFaction < .5) mark = (1. - smoothstep(.018 - fwq*.5, .018 + fwq*.5, abs(abs(g2.y) - .3)))*(1. - smoothstep(.22 - fwq, .22 + fwq, abs(g2.x - (hv - .7)*3.)))*(1. - smoothstep(.015, .03, fwq));
+#ifdef M_RACER
+    float gr = fbmL(q*3.1, fq*3.1, .15); float h = -riv*.15 + gr*.04; n = bump(vW/vO.w, n, h, .45/max(uDS, .01)); // V29 racers: panel lines drawn, not embossed (no bright rims)
+#else
     float gr = fbmL(q*3.1, fq*3.1, .15); float h = (1. - s)*.4 - riv*.25 + gr*.1; n = bump(vW/vO.w, n, h, .45/max(uDS, .01));
-    alb *= mix(.74, 1., 1. - s*.8)*(.9 + .2*gr); alb = mix(alb, fract(hv*31.) > .5 ? vec3(.62, .5, .2) : vec3(.6, .6, .58), mark*.75);
+#endif
+#ifdef M_RACER
+    alb *= mix(.6, 1., 1. - s*.9)*(.93 + .14*gr);
+#else
+    alb *= mix(.74, 1., 1. - s*.8)*(.9 + .2*gr);
+#endif
+    alb = mix(alb, fract(hv*31.) > .5 ? vec3(.62, .5, .2) : vec3(.6, .6, .58), mark*.75);
     // grime swept back along the hull from its seams and edges (the flow runs along local z), lighter on navy ships
     vec4 Gz = texture(uNoise, vec3(vL.x*.8, vL.y*.8, vL.z*.08) + .41); float trail = smoothstep(.48, .74, Gz.r)*(.55 + .45*s)*(1. - .5*max(vLN.y, 0.))*(uFaction > .5 ? .35 : 1.)*fTrail;
     alb *= 1. - trail*.2; rough = rough + trail*.12;
@@ -167,7 +192,11 @@ void main(){
   }
   if (det > 1.5 && det < 2.5) { // canopy: coated glass (warm at grazing angles), a centre spine and frame ribs, faint instrument glow inside
     float fwc = length(fwidth(vL)), fr = max(1. - smoothstep(.035, .05 + fwc, abs(vL.x)), smoothstep(.455 - fwc, .47, abs(fract(vL.z*1.15) - .5)));
-    fr *= 1. - smoothstep(.05, .12, fwc); rough = mix(.05, .5, fr); metal = mix(.9, .4, fr); alb = mix(mix(vec3(.04, .06, .08), vec3(.12, .085, .03), pow(1. - max(dot(n, v), 0.), 2.)), vec3(.08), fr); clear = 1. - fr;
+    fr *= 1. - smoothstep(.05, .12, fwc);
+#ifdef M_RACER
+    fr = 0.; // V29 racers: the canopy's frames are modelled
+#endif
+    rough = mix(.05, .5, fr); metal = mix(.9, .4, fr); alb = mix(mix(vec3(.04, .06, .08), vec3(.12, .085, .03), pow(1. - max(dot(n, v), 0.), 2.)), vec3(.08), fr); clear = 1. - fr;
     emi = max(emi, (1. - fr)*step(.985, h2(floor(vL.xz*24.)))*.6); alb += (1. - fr)*vec3(0., .02, .03)*step(.985, h2(floor(vL.xz*24.))); }
 #endif
 #ifdef M_ROCK
@@ -316,7 +345,13 @@ void main(){
   }
 #endif
 #ifdef M_HULL
+#ifdef M_RACER
+  // V29: the side is the surface's own (its normal), not which side of the centre it lies on: on an offset hull (the Wisp's) the
+  // race number read mirrored on one side
+  if (uDecalOn > .5 && det > .5 && det < 1.5 && vM.z > .5) { vec2 uv = (vec2(-sign(vLN.x)*(vL.z - uDecalBox.x), vL.y - uDecalBox.y)/uDecalBox.zw)*.5 + .5;
+#else
   if (uDecalOn > .5 && det > .5 && det < 1.5 && vM.z > .5) { vec2 uv = (vec2(-sign(vL.x)*(vL.z - uDecalBox.x), vL.y - uDecalBox.y)/uDecalBox.zw)*.5 + .5;
+#endif
     if (abs(vLN.x) > .45 && abs(vL.x) < uDecalX && uv.x > 0. && uv.x < 1. && uv.y > 0. && uv.y < 1.) { vec4 d = texture(uDecal, uv); alb = mix(alb, pow(d.rgb, vec3(2.2)), d.a); } }
 #endif
   float nv = max(dot(n, v), 1e-3); vec3 f0 = mix(vec3(.04), alb, metal); float a = max(rough*rough, .002);
@@ -729,7 +764,7 @@ export class GFX {
     this.cf = this.hdr ? gl.RGBA16F : gl.RGBA8; this.ct = this.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
     const P = (fs, vs = VS) => this.prog(vs, fs);
     const V = defs => PBR_FS.replace('precision highp float;', defs.split(' ').map(d => '#define ' + d).join('\n') + '\nprecision highp float;');
-    this.P = { pbr: P(V('M_HULL M_ROCK M_STRUCT M_FACADE M_CAPITAL')), pbrFade: P(V('FADE M_CAPITAL M_STRUCT')), pbrCity: P(V('M_STRUCT M_FACADE')), pbrRock: P(V('M_ROCK M_STRUCT')), pbrStruct: P(V('M_STRUCT')), pbrShip: P(V('M_HULL M_STRUCT M_CUSTOM')), planet: P(PLANET_FS), planetBake: P(PLANET_BAKE_FS, FS_TRI), ring: P(RING_FS), unlit: P(UNLIT_FS), hex: P(HEX_FS), depth: P(DEPTH_FS),
+    this.P = { pbr: P(V('M_HULL M_ROCK M_STRUCT M_FACADE M_CAPITAL')), pbrFade: P(V('FADE M_CAPITAL M_STRUCT')), pbrCity: P(V('M_STRUCT M_FACADE')), pbrRock: P(V('M_ROCK M_STRUCT')), pbrStruct: P(V('M_STRUCT')), pbrShip: P(V('M_HULL M_STRUCT M_CUSTOM')), pbrRacer: P(V('M_HULL M_STRUCT M_CUSTOM M_RACER')), planet: P(PLANET_FS), planetBake: P(PLANET_BAKE_FS, FS_TRI), ring: P(RING_FS), unlit: P(UNLIT_FS), hex: P(HEX_FS), depth: P(DEPTH_FS),
       sky: P(SKY_FS, FS_TRI), prefilter: P(PREFILTER_FS, FS_TRI), bb: P(BB_FS, BB_VS), bright: P(BRIGHT_FS, FS_TRI), down: P(DOWN_FS, FS_TRI), up: P(UP_FS, FS_TRI),
       shaft: P(SHAFT_FS, FS_TRI), ao: P(AO_FS, FS_TRI), blur: P(BLUR_FS, FS_TRI), comp: P(COMP_FS, FS_TRI), noise3: P(NOISE3_FS, FS_TRI), haze: P(HAZE_FS, HAZE_VS), hazec: P(HAZEC_FS, FS_TRI) };
     gl.vertexAttrib4f(3, 1, 0, 0, 0); gl.vertexAttrib4f(4, 0, 1, 0, 0); gl.vertexAttrib4f(5, 0, 0, 1, 0); gl.vertexAttrib4f(6, 0, 0, 0, 1); gl.vertexAttrib4f(7, 1, 1, 1, 1); gl.vertexAttrib4f(8, 0, 0.6, 1, 0);

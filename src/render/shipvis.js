@@ -6,7 +6,7 @@ import { buildShip } from './models.js';
 import { liveryDecal } from './textures.js';
 
 const tmp = new Vec3(), tmp2 = new Vec3(), tq = new Quat(), F = new Vec3();
-const rnd = s => (Math.random() * 2 - 1) * s;
+const rnd = s => (Math.random() * 2 - 1) * s, LOD_FAR = 55;
 let SHARED = null;
 function shared(gfx) {
   if (SHARED && SHARED.gfx === gfx) return SHARED;
@@ -18,8 +18,8 @@ function shared(gfx) {
 export function shipModel(gfx, def, paint, accent) {
   const S = shared(gfx), key = def.id + '|' + (paint || def.color).join() + '|' + (accent || def.accent).join();
   if (!S.models.has(key)) {
-    const m = buildShip(def, paint, accent);
-    m.mesh = gfx.mesh(m.geo); for (const f of m.flaps) f.gmesh = gfx.mesh(f.mesh);
+    const m = buildShip(def, paint, accent), lo = buildShip(def, paint, accent, 1); // V29: the full ship, and a light version for far away
+    m.mesh = gfx.mesh(m.geo); m.meshLo = gfx.mesh(lo.geo); for (const f of m.flaps) f.gmesh = gfx.mesh(f.mesh);
     S.models.set(key, m);
   }
   return S.models.get(key);
@@ -53,10 +53,10 @@ export class ShipVisual {
     const m = this.model, ds = 1 / m.scale;
     const decal = livery.number != null ? { tex: decalTex(gfx, livery, this.accent), box: m.decal.box, maxX: m.decal.maxX } : null;
     const stripe = livery.stripe || null; this.trail = livery.trail || null;
-    this.hull = { mesh: m.mesh, prog: 'pbrShip', pos: new Vec3(), quat: new Quat(), scale: 1, visible: true, cast: true, br: 2.4, ds, stripe, decal, damage: 0, rim: [0, 0, 0], cust: custFor(m, livery.custom),
+    this.hull = { mesh: m.mesh, prog: 'pbrRacer', pos: new Vec3(), quat: new Quat(), scale: 1, visible: true, cast: true, br: 2.4, ds, stripe, decal, damage: 0, rim: [0, 0, 0], cust: custFor(m, livery.custom),
       eng: (() => { const a = new Float32Array(12); m.engines.slice(0, 3).forEach((e, i) => a.set([e.x, e.y, e.z, e.r], i * 4)); return a; })(),
       faction: def.id === 'lancer' || def.id === 'halberd' ? 1 : 0, seedS: ((livery.number || 7) * 0.618) % 1 };
-    this.flaps = m.flaps.map(f => ({ f, angle: 0, it: { mesh: f.gmesh, prog: 'pbrShip', pos: new Vec3(), quat: new Quat(), scale: 1, visible: true, cast: true, br: 1.6, ds, cust: custFor(m, livery.custom, f.pivot) } }));
+    this.flaps = m.flaps.map(f => ({ f, angle: 0, it: { mesh: f.gmesh, prog: 'pbrRacer', pos: new Vec3(), quat: new Quat(), scale: 1, visible: true, cast: true, br: 1.6, ds, cust: custFor(m, livery.custom, f.pivot) } }));
     const ac = this.accent;
     this.flames = m.engines.map(e => ({ e, it: { mesh: S.cone, prog: 'unlit', blend: 'add', mode: 2, pos: new Vec3(), quat: new Quat(), sx: 1, sy: 1, sz: 1, visible: false, color: [0.55 + ac[0] * 0.6, 0.55 + ac[1] * 0.6, 0.6 + ac[2] * 0.5, 1], intensity: 2, opacity: 1, layer: 4, br: 6 } }));
     this.shield = { mesh: S.bubble, prog: 'unlit', blend: 'add', mode: 4, pos: new Vec3(), quat: new Quat(), scale: 2.65, visible: false, color: [0.35, 0.75, 1, 1], intensity: 1.05, opacity: 1, layer: 5, br: 3 };
@@ -97,6 +97,7 @@ export class ShipVisual {
     const thr = (st.stun > 0 ? 0.25 : clamp(st.throttle ?? 1, 0, 1)) * this.flick, bk = this.boostK;
     F.set(0, 0, 1).applyQuat(st.quat);
     const near = camPos ? camPos.dist(st.pos) : 0, sp = st.vel ? st.vel.len() : 0;
+    hull.mesh = near > LOD_FAR * detail ? m.meshLo : m.mesh; // V29: the light version beyond 55 m (its small parts are under a pixel there)
     m.engines.forEach((e, i) => {
       const w = this.enginesW[i]; w.set(e.x, e.y, e.z).applyQuat(st.quat).add(st.pos);
       const fl = this.flames[i].it, len = e.r * (0.9 + thr * 1.1 + bk * 4.2 * (0.85 + Math.random() * 0.3)); // short, hot exhaust rather than long glowing cones

@@ -1,0 +1,77 @@
+{
+ "note": "V29: the ship meshes as rebuilt in detail (src/render/models.js); tests/progression.test.js holds them here",
+ "ships": {
+  "kestrel": {
+   "pos": "723baf946a20fdda",
+   "nor": "ae2b408ef5b5cfa2",
+   "col": "b58ca7c4bd43cc4d",
+   "idx": "971ac51bc8949f82",
+   "tris": 21602,
+   "flaps": [
+    "269503825050bd67:53c9725befea0e97",
+    "efa7892f5f620e89:2451935a7d89463c",
+    "d6ce4a5fd4805093:53c9725befea0e97",
+    "2638b6ef79d0aa6a:2451935a7d89463c"
+   ]
+  },
+  "wisp": {
+   "pos": "e4ec9d1145f808ba",
+   "nor": "960797250c2f3247",
+   "col": "30987af5ce8de265",
+   "idx": "d8c6c9eacf7cd93c",
+   "tris": 20863,
+   "flaps": [
+    "3dde7ed0987dcc7b:2451935a7d89463c",
+    "ad294ab0e4cf2084:69752feb1167db35"
+   ]
+  },
+  "lancer": {
+   "pos": "41a764a34a6f8710",
+   "nor": "a5aff809d942d5df",
+   "col": "7b1cefd3c60c2ec5",
+   "idx": "8e05de1af4b38b02",
+   "tris": 17222,
+   "flaps": [
+    "e4e5a1bfc17489cf:53c9725befea0e97",
+    "340d5534c4e50d47:53c9725befea0e97",
+    "f7018d340f667d46:2451935a7d89463c"
+   ]
+  },
+  "halberd": {
+   "pos": "538bc812f01cc503",
+   "nor": "951daa6b7d92d133",
+   "col": "f99a601f1609417e",
+   "idx": "deba44b3103d751c",
+   "tris": 25218,
+   "flaps": [
+    "14a59264e7c4d6c9:2451935a7d89463c",
+    "2e60fca88824f245:2451935a7d89463c",
+    "645d5d3e36311a17:69752feb1167db35"
+   ]
+  },
+  "corsair": {
+   "pos": "8f0878558b265482",
+   "nor": "1f2a5b9f97589284",
+   "col": "a8e42eafebe70736",
+   "idx": "c401c76f340dde59",
+   "tris": 20740,
+   "flaps": [
+    "38a5284fd4d371d2:2451935a7d89463c",
+    "6541d161a0b3c898:69752feb1167db35"
+   ]
+  },
+  "solstice": {
+   "pos": "74600f96e8f768ba",
+   "nor": "0965f5b4444d5b62",
+   "col": "cfa5406d77c2c30c",
+   "idx": "b5cda88ad2ded6ac",
+   "tris": 22575,
+   "flaps": [
+    "7712afdf7604660f:53c9725befea0e97",
+    "e410bdacc8fc09e0:53c9725befea0e97",
+    "a87b1f4a4519e6a6:53c9725befea0e97",
+    "9c3b9edc1da0bd63:e76a599d8e7c0d29"
+   ]
+  }
+ }
+}

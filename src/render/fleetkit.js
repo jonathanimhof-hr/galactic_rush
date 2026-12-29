@@ -376,7 +376,7 @@ export function fleetShip(gfx, key, build, base, opt = {}) {
       full.visible = f > 0; full.fade = f; full.fadeInv = false; lite.visible = f < 1; lite.fade = f; lite.fadeInv = true;
       if (!fx) return;
       for (const [x, y, z, r] of info.engines || []) { tmp.set(x * sc, y * sc, z * sc).applyQuat(base.quat).add(base.pos); const c = opt.hot ? [1.6, 0.55, 0.22] : [0.4, 0.68, 1.6]; fx.bbAdd.add(tmp.x, tmp.y, tmp.z, r * 1.25 * sc, c[0], c[1], c[2], 0.45); }
-      for (let k = 0; k < (info.lights || []).length; k++) { const [x, y, z, kind] = info.lights[k]; if ((Math.floor(time * 1.2 + k * 0.37) % 3) === 0) continue; tmp.set(x * sc, y * sc, z * sc).applyQuat(base.quat).add(base.pos);
+      for (let k = 0; k < (info.lights || []).length; k++) { const [x, y, z, kind] = info.lights[k]; tmp.set(x * sc, y * sc, z * sc).applyQuat(base.quat).add(base.pos);
         const c = kind === 'red' ? [4, 0.4, 0.3] : kind === 'green' ? [0.4, 4, 0.6] : [3, 3, 3]; fx.bbAdd.add(tmp.x, tmp.y, tmp.z, 9 * sc, c[0], c[1], c[2], 1); }
     } };
 }

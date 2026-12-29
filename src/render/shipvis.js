@@ -61,7 +61,7 @@ export class ShipVisual {
     this.flames = m.engines.map(e => ({ e, it: { mesh: S.cone, prog: 'unlit', blend: 'add', mode: 2, pos: new Vec3(), quat: new Quat(), sx: 1, sy: 1, sz: 1, visible: false, color: [0.55 + ac[0] * 0.6, 0.55 + ac[1] * 0.6, 0.6 + ac[2] * 0.5, 1], intensity: 2, opacity: 1, layer: 4, br: 6 } }));
     this.shield = { mesh: S.bubble, prog: 'unlit', blend: 'add', mode: 4, pos: new Vec3(), quat: new Quat(), scale: 2.65, visible: false, color: [0.35, 0.75, 1, 1], intensity: 1.05, opacity: 1, layer: 5, br: 3 };
     this.items = [this.hull, ...this.flaps.map(f => f.it), ...this.flames.map(f => f.it), this.shield];
-    this.exh = 0; this.vap = 0; this.smk = 0; this.flick = 1; this.boostK = 0; this.navPhase = Math.random() * 3;
+    this.exh = 0; this.vap = 0; this.smk = 0; this.flick = 1; this.boostK = 0; this.navPhase = Math.random() * 3; this.far = false;
     this.enginesW = m.engines.map(() => new Vec3());
   }
   // V7: apply a new paint job to this ship without rebuilding anything (garage preview, Apply)
@@ -74,7 +74,7 @@ export class ShipVisual {
   }
   setVisible(v) { this.hull.visible = v; for (const f of this.flaps) f.it.visible = v; if (!v) { for (const f of this.flames) f.it.visible = false; this.shield.visible = false; } this.visible = v; }
 
-  // st: { pos, quat, vel, ctrl, boosting, pad, drifting, shield, stun, hull01, throttle, invulnBlink }
+  // st: { pos, quat, vel, ctrl, boosting, pad, drifting, shield, stun, hull01, throttle, guard (V31: seconds of respawn protection left) }
   update(dt, t, st, fx, camPos, detail = 1) {
     const hull = this.hull, m = this.model, ac = this.accent;
     hull.pos.copy(st.pos); hull.quat.copy(st.quat); hull.damage = clamp((0.85 - st.hull01) * 1.4, 0, 1);
@@ -93,14 +93,18 @@ export class ShipVisual {
     }
     // engines
     const boost = st.boosting || st.pad > 0; this.boostK += ((boost ? 1 : 0) - this.boostK) * damp(boost ? 9 : 4, dt);
-    const low = st.hull01 < 0.3; this.flick = low ? (Math.random() < 0.12 ? 0.15 : 0.75 + Math.random() * 0.25) : 1;
+    // V31: a badly hurt ship's engines falter in a slow, smooth swell (they cut out at random from frame to frame, a flicker)
+    const low = st.hull01 < 0.3; this.flick = low ? 0.7 + 0.3 * Math.sin(t * 2.6 + this.navPhase * 5) * Math.sin(t * 1.1 + this.navPhase) : 1;
     const thr = (st.stun > 0 ? 0.25 : clamp(st.throttle ?? 1, 0, 1)) * this.flick, bk = this.boostK;
     F.set(0, 0, 1).applyQuat(st.quat);
     const near = camPos ? camPos.dist(st.pos) : 0, sp = st.vel ? st.vel.len() : 0;
-    hull.mesh = near > LOD_FAR * detail ? m.meshLo : m.mesh; // V29: the light version beyond 55 m (its small parts are under a pixel there)
+    // V29: the light version beyond 55 m (its small parts are under a pixel there). V31: with some slack either side, so a ship
+    // holding about 55 m off does not switch back and forth (and flicker) between the two
+    if (this.far ? near < LOD_FAR * detail * 0.9 : near > LOD_FAR * detail * 1.1) this.far = !this.far;
+    hull.mesh = this.far ? m.meshLo : m.mesh;
     m.engines.forEach((e, i) => {
       const w = this.enginesW[i]; w.set(e.x, e.y, e.z).applyQuat(st.quat).add(st.pos);
-      const fl = this.flames[i].it, len = e.r * (0.9 + thr * 1.1 + bk * 4.2 * (0.85 + Math.random() * 0.3)); // short, hot exhaust rather than long glowing cones
+      const fl = this.flames[i].it, len = e.r * (0.9 + thr * 1.1 + bk * 4.2 * (0.94 + 0.06 * Math.sin(t * 5 + i * 1.9))); // short, hot exhaust rather than long glowing cones (V31: its length breathes smoothly; it jumped at random each frame)
       fl.visible = thr > 0.05; fl.pos.copy(w); fl.quat.copy(st.quat); fl.sx = fl.sy = e.r * (0.82 + bk * 0.15); fl.sz = len;
       fl.intensity = (0.35 + thr * 0.35 + bk * 2.4) * this.flick; fl.opacity = 0.55 + bk * 0.45;
       const g = (0.55 + thr * 0.45 + bk * 0.7) * this.flick;
@@ -113,12 +117,11 @@ export class ShipVisual {
             (0.3 + ac[0] * 0.7) * (1 + bk), (0.3 + ac[1] * 0.7) * (1 + bk), (0.35 + ac[2] * 0.65) * (1 + bk), 0.5, true, 2); }
       }
     });
-    // nav lights
-    const blink = (t + this.navPhase) % 1.2;
+    // nav lights (V31: the white strobes burn steadily like the others; their double flash was a flicker)
     for (const n of m.nav) {
       tmp.set(n.x, n.y, n.z).applyQuat(st.quat).add(st.pos);
-      const on = n.mode === 'strobe' ? (blink < 0.06 || (blink > 0.16 && blink < 0.21)) : true, kk = n.mode === 'strobe' ? 3.2 : 1.6;
-      if (on) fx.bbAdd.add(tmp.x, tmp.y, tmp.z, n.mode === 'strobe' ? 0.36 : 0.2, n.col[0] * kk, n.col[1] * kk, n.col[2] * kk, 1);
+      const kk = n.mode === 'strobe' ? 1.4 : 1.6;
+      fx.bbAdd.add(tmp.x, tmp.y, tmp.z, n.mode === 'strobe' ? 0.22 : 0.2, n.col[0] * kk, n.col[1] * kk, n.col[2] * kk, 1);
     }
     // vapour trails while sliding or pulling hard
     const pull = Math.abs(c.pitch || 0) + Math.abs(c.yaw || 0);
@@ -130,7 +133,9 @@ export class ShipVisual {
         fx.spawn(tmp.x, tmp.y, tmp.z, st.vel.x * 0.05, st.vel.y * 0.05, st.vel.z * 0.05, 0.55, 0.11, 0.22, tr, tg, tb, st.drifting ? 0.32 : 0.18, false, 0, 0.0); }
     }
     // shield bubble
-    this.shield.visible = st.shield > 0; if (st.shield > 0) { this.shield.pos.copy(st.pos); this.shield.quat.copy(st.quat); this.shield.opacity = (st.shield < 0.6 ? (Math.floor(t * 18) % 2 ? 0.35 : 1) : 1) * (0.85 + 0.15 * Math.sin(t * 9)); }
+    // V31: an expiring shield fades out (it blinked); the respawn protection shows as a faint bubble (the ship blinked)
+    const guard = st.guard > 0 ? 0.35 : 0, sh = st.shield > 0 ? (st.shield < 0.6 ? 0.35 + 0.65 * st.shield / 0.6 : 1) : 0;
+    this.shield.visible = sh > 0 || guard > 0; if (this.shield.visible) { this.shield.pos.copy(st.pos); this.shield.quat.copy(st.quat); this.shield.opacity = Math.max(sh, guard) * (0.9 + 0.1 * Math.sin(t * 2.2)); }
     // damage: smoke trail and sparks
     if (st.hull01 < 0.55 && near < 400 * detail) {
       this.smk += dt * (6 + (0.55 - st.hull01) * 40) * detail;
@@ -145,6 +150,5 @@ export class ShipVisual {
       for (let s = 0; s < 4; s++) { const dx = rnd(0.7), dy = rnd(0.7), dz = rnd(0.7);
         fx.bbAdd.add(x + dx / 2, y + dy / 2, z + dz / 2, 0.05, 2.4, 1.2, 3.2, 0.9, dx, dy, dz, Math.hypot(dx, dy, dz)); x += dx; y += dy; z += dz; }
     }
-    if (st.invulnBlink) { hull.visible = false; for (const f of this.flaps) f.it.visible = false; }
   }
 }

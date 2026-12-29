@@ -86,7 +86,7 @@ export function buildCryoStation(gfx, W, items) {
     update(dt, time, fx, cam) {
       for (const m of movers) { m.a += dt * m.sp; if (m.yaw) m.it.quat.setAxisAngle(0, 1, 0, m.a); else m.it.quat.setAxisAngle(0, 0, 1, m.a); }
       const c = cam.pos;
-      for (const b of blinks) { if (b.p.dist(c) > 3000) continue; const on = Math.sin(time * 3 + b.ph) > 0.6 ? 1 : 0.15; fx.bbAdd.add(b.p.x, b.p.y, b.p.z, (b.s ?? 1.6) * (0.6 + on), b.c[0], b.c[1], b.c[2], 0.4 + 0.6 * on); }
-      for (const r of route) { const d = r.p.dist(c); if (d > 900) continue; const wave = ((time * 1.4 - r.i / 40) % 1 + 1) % 1, on = wave < 0.18 ? 1 : 0.25; fx.bbAdd.add(r.p.x, r.p.y, r.p.z, 2.2 + 2.6 * on, 3, 1.4, 0.25, 0.5 + 0.5 * on); }
+      for (const b of blinks) { if (b.p.dist(c) > 3000) continue; const on = 0.7; /* V31: steady (they blinked) */ fx.bbAdd.add(b.p.x, b.p.y, b.p.z, (b.s ?? 1.6) * (0.6 + on), b.c[0], b.c[1], b.c[2], 0.4 + 0.6 * on); }
+      for (const r of route) { const d = r.p.dist(c); if (d > 900) continue; const cw = 0.5 + 0.5 * Math.cos((time * 1.4 - r.i / 40) * 6.2832), on = 0.25 + 0.75 * cw * cw * cw * cw * cw * cw; /* V31: the sequence runs as a smooth wave (lamps switched on and off) */ fx.bbAdd.add(r.p.x, r.p.y, r.p.z, 2.2 + 2.6 * on, 3, 1.4, 0.25, 0.5 + 0.5 * on); }
     } };
 }

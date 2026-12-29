@@ -63,7 +63,7 @@ test('Halo of Vashti: its obstacles lie in the corridor, leave a passage and kee
 });
 
 test('the ring\'s blocks of both routes are drawn with the guarded rock shader (attributes extrapolated out of range under MSAA turned pixels NaN)', async () => {
-  const src = readFileSync(root + 'src/render/gfx.js', 'utf8'); assert.ok(/#ifdef SAFE_ATTR[\s\S]*pow\(max\(vC\.rgb, 0\.\)[\s\S]*clamp\(rough, 0\., 1\.\)[\s\S]*#endif/.test(src), 'the guard in the PBR shader');
+  const src = readFileSync(root + 'src/render/gfx.js', 'utf8'); assert.ok(/#ifdef SAFE_ATTR[\s\S]*pow\((max|clamp)\(vC\.rgb, 0\.[\s\S]*clamp\(rough, 0\., 1\.\)[\s\S]*#endif/.test(src), 'the guard in the PBR shader'); // (V31 clamps the colour above too)
   for (const id of ['ring', 'vashti']) { const { gfx, course } = await built(id); const blocks = course.items.filter(it => it.mesh && it.mesh.inst && it.prog && /Rock/.test(it.prog));
     assert.ok(blocks.length >= 9, id); assert.ok(blocks.every(it => it.prog === 'pbrRockSafe'), `${id}: ${[...new Set(blocks.map(b => b.prog))]}`); assert.ok(/#define SAFE_ATTR/.test(gfx.P.pbrRockSafe.fs), `${id}: the variant defines SAFE_ATTR`); }
 });

@@ -153,7 +153,7 @@ export function buildCity(gfx, t) {
   const parts = { keep: [...items.slice(0, nCity), ...items.slice(nCorr).filter(it => !patrols.has(it))], podMesh, vehicle, haze };
   const ambient = (dt, time, fx, cam) => { mv.update(dt, time, fx); cap.update(gfx, cam, time, fx); const c = cam.pos;
     for (const st of blocks.stacks) { if (st.dist(c) > 2200) continue; for (let k = 0; k < 4; k++) { const ph = (time * 0.12 + k * 0.25 + st.x * 0.001) % 1; fx.bbNorm.add(st.x + ph * 12, st.y + ph * 70, st.z, 8 + ph * 30, 0.32, 0.3, 0.3, 0.16 * (1 - ph)); } }
-    for (const b of beaconsTop) if (Math.floor(time * 1.2 + b.x) % 2 && b.dist(c) < 3500) fx.bbAdd.add(b.x, b.y, b.z, 3.5, 4, 0.3, 0.2, 1);
+    for (const b of beaconsTop) if (b.dist(c) < 3500) fx.bbAdd.add(b.x, b.y, b.z, 3.5, 4, 0.3, 0.2, 1);
     for (const h of haze) { const d = h.p.dist(c); if (d < 2000) { const k = Math.max(0, (h.p.x - c.x) * sd.x + (h.p.z - c.z) * sd.z) / Math.max(1, d); fx.bbNorm.add(h.p.x, h.p.y, h.p.z, h.s, 0.1 + k * 0.05, 0.1 + k * 0.03, 0.105, 0.12); } } };
   return { items, env, blocks, parts, ambient, cull: (cam, dt) => cull(cam, Math.min(dt || 0.016, 1)), ocl, live, fr, hexState: me => { hex.state.ship.copy(me ? me.ship.pos : v3(0, 0, 0)); return hex.state; }, hexHit: (p, time) => hex.hit(p, time),
     update(dt, time, race, fx, cam) {
@@ -172,7 +172,7 @@ export function buildCity(gfx, t) {
         fx.bbAdd.add(x + hx * fl, y, z + hz2 * fl, s, 2.6, 2.5, 2.2, 0.85); fx.bbAdd.add(x - hx * fl, y, z - hz2 * fl, s, 2.8, 0.25, 0.15, 0.8); }
       VEH.forEach((mesh, T) => gfx.uploadInstances(mesh, vn[T]));
       for (const st of blocks.stacks) { if (st.dist(c) > 2200) continue; for (let k = 0; k < 4; k++) { const ph = (time * 0.12 + k * 0.25 + st.x * 0.001) % 1; fx.bbNorm.add(st.x + ph * 12, st.y + ph * 70, st.z, 8 + ph * 30, 0.32, 0.3, 0.3, 0.16 * (1 - ph)); } }
-      for (const b of beaconsTop) if (Math.floor(time * 1.2 + b.x) % 2 && b.dist(c) < 3500) fx.bbAdd.add(b.x, b.y, b.z, 3.5, 4, 0.3, 0.2, 1);
+      for (const b of beaconsTop) if (b.dist(c) < 3500) fx.bbAdd.add(b.x, b.y, b.z, 3.5, 4, 0.3, 0.2, 1);
       for (const h of haze) { const d = h.p.dist(c); if (d < 2000) { const k = Math.max(0, (h.p.x - c.x) * sd.x + (h.p.z - c.z) * sd.z) / Math.max(1, d); fx.bbNorm.add(h.p.x, h.p.y, h.p.z, h.s, 0.1 + k * 0.05, 0.1 + k * 0.03, 0.105, 0.12); } } // neutral haze, warmer toward the sun
     },
     light(me) { if (!me) return null; let best = null, bd = 160; for (const s of signs) { const d = s.pos.dist(me.ship.pos); if (d < bd) { bd = d; best = s; } } return best ? { pos: best.pos, col: best.col.map(c => c * 3), range: 90 } : null; } };

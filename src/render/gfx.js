@@ -2,6 +2,7 @@
 // MSAA, soft particles, HDR bloom, light shafts, SSAO, ACES tone mapping and a cinematic final pass.
 import { mat4, Vec3 } from '../math.js';
 import { CSHADE } from './cshade.js';
+import { separateCoplanar, workerSource, paintHash } from './depthfix.js';
 
 const NOISE = `
 float hash(vec3 p){ p = fract(p*0.3183099+.1); p *= 17.0; return fract(p.x*p.y*p.z*(p.x+p.y+p.z)); }
@@ -29,6 +30,9 @@ in vec3 vN; in vec3 vW; in vec4 vC; in vec3 vL; in vec4 vM; in vec3 vLN; flat in
 uniform highp sampler3D uNoise; /* 64^3 tiling noise: r fbm, g fbm (finer), b cellular distance, a ridged */
 uniform vec3 uCam, uSunDir, uSunCol, uFogCol, uRim; uniform vec4 uEng0, uEng1, uEng2; uniform float uFaction, uSeedS; uniform float uDS, uDecalX; uniform vec4 uStripe; uniform float uFog, uEnvInt, uTime, uOpacity, uDamage, uExpo;
 uniform samplerCube uEnv; uniform sampler2DShadow uShadow; uniform mat4 uShadowVP; uniform float uShadowOn;
+#ifdef M_RACER
+uniform sampler2DShadow uShadowN; uniform mat4 uShadowVPN; uniform float uShadowNOn; /* V31: the fine map round the player's ship */
+#endif
 uniform vec4 uPL[4]; uniform vec3 uPLc[4]; uniform int uNPL;
 uniform sampler2D uDecal; uniform vec4 uDecalBox; uniform float uDecalOn; uniform vec2 uFade, uFogH;
 #ifdef M_CUSTOM
@@ -51,18 +55,26 @@ vec3 sm3(vec3 q){ vec3 t = q*64. - .5, i = floor(t), f = fract(t); return (i + .
 // p must be in the same (world) orientation as n: object-space positions with a world normal tilt the relief the wrong way on
 // any rotated instance (V6 fix: callers pass vW/vO.w, world orientation at object scale, so relief still scales with the object)
 vec3 bumpC(vec3 p, vec3 n, float h, float k, float mx){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h)*k, hy = dFdy(h)*k; /* slope-limited: relief no finer than the pixels cannot tilt the normal past atan(mx) */
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1), ad = abs(det); vec3 g = sign(det)*(hx*r1 + hy*r2); g *= min(1., mx*ad/max(length(g), 1e-20)); return normalize(ad*n - g); }
-vec3 bump(vec3 p, vec3 n, float h, float k){ vec3 dx = dFdx(p), dy = dFdy(p); float hx = dFdx(h)*k, hy = dFdy(h)*k;
-  vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det)*(hx*r1 + hy*r2); return normalize(abs(det)*n - g); }
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1), ad = abs(det); vec3 g = sign(det)*(hx*r1 + hy*r2); g *= min(1., mx*ad/max(length(g), 1e-20)); vec3 r = ad*n - g; float l = length(r); return l > 1e-24 ? r/l : n; }
+/* V31: detail whose height changes by much within a pixel (a seam's or a rivet's edge seen from a few metres on) no longer
+   tilts the normal: its slope is taken over a 2x2 block of pixels, so it came out as stair-stepped blocks that crawled and
+   sparkled as the view moved; it still darkens the surface (each caller's own colour terms), and close up, where an edge
+   spans several pixels, it is embossed as before */
+vec3 bump(vec3 p, vec3 n, float h, float k){ vec3 dx = dFdx(p), dy = dFdy(p); float ex = dFdx(h), ey = dFdy(h), keep = 1. - smoothstep(.12, .4, max(abs(ex), abs(ey))); float hx = ex*k*keep, hy = ey*k*keep;
+  vec3 r1 = cross(dy, n), r2 = cross(n, dx); float det = dot(dx, r1); vec3 g = sign(det)*(hx*r1 + hy*r2), r = abs(det)*n - g; float l = length(r); return l > 1e-24 ? r/l : n; } /* V31: and where a part is thinner than a pixel (a nose blade's tip, a pitot tube) its pixels' slopes vanish: the normal is kept as it is (it came out NaN, drawn as a crawling line of black dots) */
+/* V31: panel lines on a grid of unit cells, each line 1/N of a cell wide and centred on the cell edges, in the two axes
+   across the face (chosen by its normal); box-filtered over the pixel's footprint along each axis, so a line under a pixel
+   wide is drawn as the share of the pixel it covers instead of a dotted, crawling line at full strength (the filtered grid
+   of I. Quilez) */
+float gridLines(vec3 q, vec3 n, float N, vec2 fade){ q += .5/N; vec3 w = fwidth(q) + 1e-4, a = q + .5*w, b = q - .5*w, an = abs(n);
+  vec3 i = clamp((floor(a) + min(fract(a)*N, 1.) - floor(b) - min(fract(b)*N, 1.))/(N*w), 0., 1.);
+  vec2 c = an.x > an.y && an.x > an.z ? i.yz : an.y > an.z ? i.xz : i.xy; float aa = max(max(w.x, w.y), w.z);
+  return (1. - (1. - c.x)*(1. - c.y))*(1. - smoothstep(fade.x, fade.y, aa)); } /* and faded out, as before, where a cell is only a few pixels across */
 #ifdef M_RACER
 // V29: the racers' panel lines, finer (half the width) than the other hulls'
-float seamsR(vec3 p, vec3 n, vec3 s){ vec3 g = abs(fract(p/s) - .5); vec3 an = abs(n);
-  float a = an.x > an.y && an.x > an.z ? max(g.y, g.z) : an.y > an.z ? max(g.x, g.z) : max(g.x, g.y);
-  vec3 w = fwidth(p/s); float aa = max(max(w.x, w.y), w.z); return smoothstep(.5 - aa*1.5 - .006, .5 - .006, a)*(1. - smoothstep(.25, .5, aa)); }
+float seamsR(vec3 p, vec3 n, vec3 s){ return gridLines(p/s, n, 83.3, vec2(.25, .5)); }
 #endif
-float seams(vec3 p, vec3 n, vec3 s){ vec3 g = abs(fract(p/s) - .5); vec3 an = abs(n);
-  float a = an.x > an.y && an.x > an.z ? max(g.y, g.z) : an.y > an.z ? max(g.x, g.z) : max(g.x, g.y);
-  vec3 w = fwidth(p/s); float aa = max(max(w.x, w.y), w.z); return smoothstep(.5 - aa*1.5 - .012, .5 - .012, a)*(1. - smoothstep(.3, .6, aa)); }
+float seams(vec3 p, vec3 n, vec3 s){ return gridLines(p/s, n, 41.7, vec2(.3, .6)); }
 #ifdef M_CUSTOM
 // V7 paint patterns in the ship's own coordinates (metres; nose +z, up +y, starboard -x), centred on the primary paint's own
 // centre line fr.x and spanning its length fr.y..fr.z. Returns how much of the secondary colour (x) and of the accent colour
@@ -96,20 +108,33 @@ vec2 envBRDF(float r, float nv){ vec4 c0 = vec4(-1., -.0275, -.572, .022), c1 = 
 ${CSHADE}
 float shadowAt0(vec3 w, vec3 n, float off); /* V30: the cloud deck's shade on top of the shadow map (cshade.js) */
 float shadowAt(vec3 w, vec3 n, float off){ return shadowAt0(w, n, off)*cloudShade(w); }
-float shadowAt0(vec3 w, vec3 n, float off){ if (uShadowOn < .5) return 1.; vec4 s = uShadowVP*vec4(w + n*off, 1.); vec3 p = s.xyz/s.w*.5 + .5;
-  float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return 1.;
+float shadowAt0(vec3 w, vec3 n, float off){ if (uShadowOn < .5) return 1.;
+#ifdef M_RACER
+  /* V31: a ship takes the world's shadows (bridges, towers, the hangar's gantry) from the wide map with a larger offset, so
+     that the map's 15-30 cm texels no longer draw its own small parts' shadows on it in dotted, crawling blocks; its own
+     and its neighbours' shadows come from a fine map round the player's ship (1-2 cm texels) */
+  float nearS = 1.; off = .9;
+  if (uShadowNOn > .5) { vec4 sn = uShadowVPN*vec4(w + n*.03, 1.); vec3 pn = sn.xyz/sn.w*.5 + .5; float en = max(abs(pn.x - .5), abs(pn.y - .5))*2.;
+    if (en < 1. && pn.z < 1. && pn.z > 0.) { vec2 tn = 1./vec2(textureSize(uShadowN, 0)); float an = 0.;
+      for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) an += texture(uShadowN, vec3(pn.xy + vec2(i, j)*tn*.75, pn.z - .0002));
+      nearS = mix(an*.25, 1., smoothstep(.8, 1., en)); } }
+#else
+  const float nearS = 1.;
+#endif
+  vec4 s = uShadowVP*vec4(w + n*off, 1.); vec3 p = s.xyz/s.w*.5 + .5;
+  float edge = max(abs(p.x - .5), abs(p.y - .5))*2.; if (edge > 1. || p.z > 1. || p.z < 0.) return nearS;
   vec2 t = 1./vec2(textureSize(uShadow, 0)); float acc = 0.;
   for (int i = -1; i <= 1; i += 2) for (int j = -1; j <= 1; j += 2) acc += texture(uShadow, vec3(p.xy + vec2(i, j)*t*.75, p.z - .00012));
-  return mix(acc*.25, 1., smoothstep(.8, 1., edge)); }
+  return mix(acc*.25, 1., smoothstep(.8, 1., edge))*nearS; }
 void main(){
 #ifdef FADE
   { float dth = fract(52.9829189*fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))); if (uFade.y > .5 ? dth < uFade.x : dth >= uFade.x) discard; } /* dithered LOD cross-fade */
 #endif
-  vec3 n = normalize(vN); vec3 v = normalize(uCam - vW); float dist = length(uCam - vW);
+  vec3 n = vN/max(length(vN), 1e-12); vec3 v = normalize(uCam - vW); float dist = length(uCam - vW);
   vec3 gn = cross(dFdx(vW), dFdy(vW)); if (dot(gn, v) < 0.) gn = -gn; if (dot(n, gn) < 0.) n = -n;
   vec3 alb = pow(vC.rgb, vec3(2.2)); float emi = vC.a, metal = vM.x, rough = vM.y, det = vM.w; float ao = 1., clear = 0., so = .3, trans = 0.;
 #ifdef SAFE_ATTR
-  alb = pow(max(vC.rgb, 0.), vec3(2.2)); metal = clamp(metal, 0., 1.); rough = clamp(rough, 0., 1.); /* V22: with MSAA a sub-pixel triangle is shaded at the pixel centre, where its attributes extrapolate out of range (a negative colour or roughness turned whole pixels NaN: black dots that bloom drew as white halos) */
+  alb = pow(clamp(vC.rgb, 0., 1.), vec3(2.2)); metal = clamp(metal, 0., 1.); rough = clamp(rough, 0., 1.); emi = clamp(emi, 0., 12.); /* V31: clamped above too: on a part thinner than a pixel the colour can extrapolate far out of range */ /* V22: with MSAA a sub-pixel triangle is shaded at the pixel centre, where its attributes extrapolate out of range (a negative colour or roughness turned whole pixels NaN: black dots that bloom drew as white halos) */
 #endif
   float occ = 1.; if (det > 24.5 && det < 29.5) { occ = (det - 25.)*.25; det = 0.; } /* baked interiors: how much sun and sky reach in through the opening */
 #ifdef M_CUSTOM
@@ -140,7 +165,7 @@ void main(){
 #endif
     if (vM.z > .5 && uStripe.w > 0. && abs(vLN.y) > .3) alb = mix(alb, pow(uStripe.rgb, vec3(2.2)), 1. - smoothstep(uStripe.w*.85, uStripe.w, abs(vL.x)));
     alb = mix(vec3(dot(alb, vec3(.3, .59, .11))), alb, .8); // weathered, film-like paint rather than toy-bright
-    float fq = length(fwidth(q));
+    float fq = max(length(fwidth(q)), 1e-6); /* V31: never 0 (a part thinner than a pixel), so no smoothstep below gets equal edges */
 #ifdef M_RACER
     float s = seamsR(q*1.6, vLN, vec3(1.3, .55, 1.1)); /* V29 racers: finer panel lines */
 #else
@@ -149,7 +174,7 @@ void main(){
     /* object-space patterns pick their plane from the object-space normal (V6 fix: the world normal picked the wrong plane on any ship not heading along a world axis) */ vec3 c = floor(q*9.); float riv = step(.975, h2(c.xz + c.y))*smoothstep(.15, .1, length(fract(q*9.) - .5))*(1. - smoothstep(.04, .09, fq*9.));
     // V6: inset access hatches with corner fasteners in some panels, and small stencilled marks on upper surfaces
     vec3 pq = q*1.6/vec3(1.3, .55, 1.1), cid = floor(pq), gq = fract(pq) - .5, an = abs(vLN); bool fx = an.x > an.y && an.x > an.z, fy = !fx && an.y > an.z;
-    vec2 g2 = fx ? gq.yz : fy ? gq.xz : gq.xy, c2 = fx ? cid.yz : fy ? cid.xz : cid.xy; float hv = h2(c2*1.37 + cid.x*3.1 + cid.y*5.7 + cid.z*7.3 + 17.), fwq = length(fwidth(g2)), mark = 0.;
+    vec2 g2 = fx ? gq.yz : fy ? gq.xz : gq.xy, c2 = fx ? cid.yz : fy ? cid.xz : cid.xy; float hv = h2(c2*1.37 + cid.x*3.1 + cid.y*5.7 + cid.z*7.3 + 17.), fwq = max(length(fwidth(g2)), 1e-6), mark = 0.;
 #ifdef M_RACER
     if (hv > 2. && fwq < .08) { // V29 racers: no painted-on hatches (their real ones are modelled)
 #else
@@ -314,7 +339,7 @@ void main(){
 #endif
 #ifdef M_CAPITAL
   if (det > 14.5 && det < 15.5) { // capital-ship plating in object space: big plates, panel seams that fade with distance, grime, rows of lit windows
-    vec3 q = vL, n0 = normalize(vLN); float fq = length(fwidth(q));
+    vec3 q = vL, n0 = normalize(vLN); float fq = max(length(fwidth(q)), 1e-6);
     float s1 = seams(q, n0, vec3(26., 9., 32.)), s2 = seams(q + vec3(3.1, 1.7, 4.3), n0, vec3(6.5, 3., 8.));
     vec3 pc = floor(q/vec3(26., 9., 32.)); float pv = h2(pc.xz + pc.y*7.13), gg = fbmL(q*.02, fq*.02, .2), gr = fbmL(q*.35, fq*.35, .3);
     vec3 sq = vec3(q.x*.09, q.y*.5, q.z*.012); float streak = fbmL(sq, length(fwidth(sq)), .3);
@@ -328,7 +353,7 @@ void main(){
   }
   if (det > 21.25 && det < 21.75) { // V23 fleet plating (src/render/fleetkit.js, Halo of Vashti; code 21.5, which nothing else uses): finer plates and seams, stronger panel-to-panel tone, grime and
     // streaks, sparse rows of small windows (a ship, not an office block)
-    vec3 q = vL, n0 = normalize(vLN); float fq = length(fwidth(q));
+    vec3 q = vL, n0 = normalize(vLN); float fq = max(length(fwidth(q)), 1e-6);
     float s1 = seams(q, n0, vec3(14., 5., 18.)), s2 = seams(q + vec3(2.1, 1.3, 3.7), n0, vec3(4.5, 2.2, 6.));
     vec3 pc = floor(q/vec3(14., 5., 18.)); float pv = h2(pc.xz + pc.y*7.13), pv2 = h2(floor(q.xz/vec2(4.5, 6.)) + floor(q.y/2.2)*3.1), gg = fbmL(q*.03, fq*.03, .2), gr = fbmL(q*.4, fq*.4, .3);
     vec3 sq = vec3(q.x*.12, q.y*.6, q.z*.016); float streak = fbmL(sq, length(fwidth(sq)), .3);
@@ -341,7 +366,7 @@ void main(){
     float e2 = mix(win, row*.05, smoothstep(.12, .45, wl)); alb = mix(alb, vec3(1., .86, .66)*.9, e2); emi = max(emi, e2*1.4);
   }
   if (det > 15.5 && det < 16.5) { // V6 cargo containers: corrugated walls, faded and patched paint, rust gathering at the edges and in streaks
-    vec3 q = vL, an = abs(vLN); float fq = length(fwidth(q)), u = an.x > an.y && an.x > an.z ? q.z : an.z > an.y ? q.x : q.x + q.z;
+    vec3 q = vL, an = abs(vLN); float fq = max(length(fwidth(q)), 1e-6), u = an.x > an.y && an.x > an.z ? q.z : an.z > an.y ? q.x : q.x + q.z;
     float cor = sin(u*2.6)*(1. - smoothstep(.25, .7, fq*2.6)); n = bump(vW/vO.w, n, cor*.5, .3);
     vec4 R = texture(uNoise, q*.021 + .17), Rs = texture(uNoise, vec3(q.x*.05, q.y*.012, q.z*.05) + .53);
     alb = mix(alb, vec3(dot(alb, vec3(.3, .59, .11))), .3)*(.82 + .3*R.g); alb = mix(alb, vec3(.26, .13, .07), max(smoothstep(.6, .78, R.r), smoothstep(.62, .8, Rs.r)*.7)*.65);
@@ -378,6 +403,10 @@ void main(){
   if (uFogH.y > 0.) { float hc = (uCam.y - uFogH.x)/uFogH.y, hp = (vW.y - uFogH.x)/uFogH.y, dh = hp - hc, od = abs(dh) > 1e-3 ? (exp(-hc) - exp(-hp))/dh : exp(-hc); /* height fog: mean density along the ray, dense in the depths, thin up high */
     fog = 1. - exp(-uFog*uFog*dist*dist*clamp(od, 0., 1.)*2.4); }
   vec3 fogC = uFogCol + uSunCol*.045*pow(max(dot(-v, uSunDir), 0.), 6.); col = mix(col, fogC, fog*(1. - min(emi, 1.)*.6));
+  /* V31: a needle-thin triangle (a nose blade's tip, an antenna, a pitot tube) can be shaded from broken values when it is
+     thinner than a pixel; its NaN or infinite colour came out as black dots and white glare that crawled as the view moved.
+     Such a pixel is dropped (what lies behind shows through). */
+  if (!(abs(col.r) + abs(col.g) + abs(col.b) < 1e20)) discard;
   o = vec4(col*uOpacity, uOpacity);
 }`;
 
@@ -391,6 +420,11 @@ const SKY_FS = `#version 300 es
 precision highp float;
 in vec2 vUv; uniform mat4 uInvVP; uniform vec3 uCam, uSunDir, uSunCol, uNebA, uNebB, uNebC, uBase; uniform float uSeed, uNeb, uStars, uStudio; uniform vec3 uZen, uHor; uniform float uAtmoSky, uEnvPass, uNebBake, uUseCube;
 uniform vec4 uCloud, uCloud2; uniform vec3 uCloudCol, uCloudAmb; uniform float uSkyT, uSky30; /* V30: the sky's cloud decks (cover, scale, softness, drift; cirrus, its scale, the deck's darkening, a second layer) */
+// V31: a star never drawn smaller than about a pixel and a half, its light kept (a sub-pixel star lit some frames and
+// missed others as the view turned: the sky sparkled); a layer whose cells are only a few pixels across fades to its
+// average glow (on = the star is there, share = how many cells hold one)
+float star(vec3 q, vec3 sp, float r0, float on, float share){ float fw = length(fwidth(q)), r = max(r0, fw*.8), vis = 1. - smoothstep(.22, .4, fw);
+  return (smoothstep(r, 0., length(q - sp))*r0*r0/(r*r)*on)*vis + (1. - vis)*share*r0*r0*.75; }
 uniform highp sampler3D uNoise; uniform samplerCube uNebCube;
 out vec4 o;
 ${NOISE}
@@ -423,16 +457,16 @@ void main(){
     if (uNebBake > .5) { o = vec4(col, lane); return; } }
   for (int l = 0; l < 2; l++) { float k = l == 0 ? 90. : 230.; vec3 q = d*k; vec3 c = floor(q);
     float h = hash(c + float(l)*17.); vec3 sp = c + .5 + (vec3(hash(c+1.), hash(c+2.), hash(c+3.)) - .5)*.7;
-    float s = smoothstep(.09 + .05*float(l), 0., length(q - sp))*step(.82 + .1*float(l), h);
+    float s = star(q, sp, .09 + .05*float(l), step(.82 + .1*float(l), h), .18 - .1*float(l));
     col += s*mix(vec3(.7,.8,1.), vec3(1.,.85,.7), hash(c+5.))*(3. - float(l)*1.2)*uStars; }
   if (uSky30 > .5) { // V30: a denser field of faint stars in their true colours (blue-white to orange) and a few bright ones with a soft glow
     vec3 q = d*360., c = floor(q); vec3 sp = c + .5 + (vec3(hash(c + 4.), hash(c + 6.), hash(c + 10.)) - .5)*.7; float tc = hash(c + 15.);
-    col += smoothstep(.06, 0., length(q - sp))*step(.86, hash(c + 53.))*mix(mix(vec3(.62, .74, 1.), vec3(1.), smoothstep(0., .5, tc)), vec3(1., .78, .55), smoothstep(.55, 1., tc))*.8*uStars;
+    col += star(q, sp, .06, step(.86, hash(c + 53.)), .14)*mix(mix(vec3(.62, .74, 1.), vec3(1.), smoothstep(0., .5, tc)), vec3(1., .78, .55), smoothstep(.55, 1., tc))*.8*uStars;
     vec3 q2 = d*34., c2 = floor(q2); if (hash(c2 + 91.) > .975) { vec3 s2 = c2 + .5 + (vec3(hash(c2 + 3.), hash(c2 + 5.), hash(c2 + 8.)) - .5)*.5; float r = length(q2 - s2);
-      col += mix(vec3(.75, .85, 1.), vec3(1., .85, .7), hash(c2 + 2.))*(smoothstep(.05, 0., r)*5. + exp(-r*30.)*.2)*uStars; } }
+      col += mix(vec3(.75, .85, 1.), vec3(1., .85, .7), hash(c2 + 2.))*(star(q2, s2, .05, 1., 0.)*5. + exp(-r*30.)*.2)*uStars; } }
   // galactic band (in col above): a soft river of unresolved stars with dark dust lanes, plus a fine star layer concentrated in it
   { vec3 q = d*520.; vec3 c = floor(q); float h = hash(c + 31.); vec3 sp = c + .5 + (vec3(hash(c+7.), hash(c+8.), hash(c+9.)) - .5)*.6;
-    col += smoothstep(.07, 0., length(q - sp))*step(.93 - band*.2, h)*(1. - lane*.7)*vec3(.8, .85, 1.)*.9*uStars; }
+    col += star(q, sp, .07, step(.93 - band*.2, h), .07 + band*.2)*(1. - lane*.7)*vec3(.8, .85, 1.)*.9*uStars; }
   float sd = max(dot(d, uSunDir), 0.); col += uSunCol*((pow(sd, 1800.)*60. + pow(sd, 200.)*2.)*(1. - uEnvPass) + pow(sd, 18.)*.25 + pow(sd, 3.)*.04); /* the lighting cubemap leaves out the disc: the sun is lit analytically, never twice */
   if (uAtmoSky > .5 && uSky30 < .5) { // planet-side sky: horizon glow under a dark zenith, sun halo, faint stars overhead
     vec3 c2 = mix(uHor, uZen, smoothstep(-.02, .5, d.y)); c2 *= smoothstep(-.35, -.02, d.y)*.75 + .25;
@@ -646,16 +680,17 @@ out vec4 o;
 float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1,311.7)))*43758.5453); }
 float hexd(vec2 p){ p = abs(p); return max(p.x, dot(p, vec2(.5, .866))); }
 float hexEdge(vec2 p){ vec2 r = vec2(1., 1.732), hr = r*.5; vec2 a = mod(p, r) - hr, b = mod(p - hr, r) - hr; vec2 g = dot(a, a) < dot(b, b) ? a : b; return smoothstep(.40, .5, hexd(g)); }
-void main(){ vec3 c = pow(vC.rgb, vec3(2.2))*uInt; float a = uOpacity; vec3 v = normalize(uCam - vW); vec3 n = normalize(vN); float fr = abs(dot(n, v));
+void main(){ vec3 c = pow(vC.rgb, vec3(2.2))*uInt; float a = uOpacity; vec3 v = normalize(uCam - vW); vec3 n = vN/max(length(vN), 1e-6); float fr = abs(dot(n, v)); /* V31: a zero normal (the tip of an exhaust cone) gave NaN, drawn as a crawling line of black dots through the flames */
   if (uTexOn > .5) { vec4 t = texture(uTex, vL.xy + .5); c *= t.rgb*1.2; a *= t.a; }
-  if (uMode > .5 && uMode < 1.5) { a *= .78 + .22*sin(vW.y*4. - uTime*12.); a *= .88 + .12*step(.5, h2(vec2(floor(uTime*24.), 1.))); }
-  else if (uMode > 1.5 && uMode < 2.5) { float z = clamp(-vL.z, 0., 1.); float sd = .62 + .38*sin(z*30. - uTime*55.); float core = pow(fr, 1.5);
+  if (uMode > .5 && uMode < 1.5) { a *= .78 + .22*sin(vW.y*4. - uTime*12.)*(1. - smoothstep(.5, 1.5, fwidth(vW.y*4.))); a *= .94; } /* V31: holograms (signs, the ghost, gate numbers, laser sheets): no random flicker, scan bands fade out where finer than a pixel */
+  else if (uMode > 1.5 && uMode < 2.5) { float z = clamp(-vL.z, 0., 1.); float sd = .84 + .16*sin(z*30. - uTime*9.)*(1. - smoothstep(.5, 1.5, fwidth(z*30.))); float core = pow(fr, 1.5); /* V31: the exhaust's bands drift slowly (they throbbed at 9 Hz) */
     a *= (1. - smoothstep(.25, 1., z))*core*sd; c = mix(c, vec3(3.2, 2.9, 2.6)*uInt*.4, (1. - z)*core*.6*clamp(uInt - .8, 0., 1.)); }
   else if (uMode > 2.5 && uMode < 3.5) { float f = sin(vW.x*.13 + uTime*1.3)*sin(vW.z*.11 - uTime*.9) + sin((vW.x + vW.z)*.37 + uTime*2.)*.4; c *= .5 + .5*f*f; }
   else if (uMode > 3.5 && uMode < 4.5) { vec3 d = normalize(vL); vec2 p = vec2(atan(d.z, d.x)*2.6, d.y*4.2)*1.5 + vec2(uTime*.1, 0.); float e = hexEdge(p);
     float rim = pow(1. - fr, 2.2); a *= rim*.85 + e*(.25 + rim*.6) + .03; }
   else if (uMode > 4.5 && uMode < 5.5) { float z = clamp(-vL.z, 0., 1.); a *= (1. - z)*(1. - z)*pow(fr, 1.2)*.6; }
   else if (uMode > 5.5 && uMode < 6.5) { float sw = sin(atan(vL.y, vL.x)*3. + uTime*6. + vL.z*4.); a *= .55 + .45*sw; c *= 1. + .5*pow(fr, 4.); }
+  if (!(abs(c.r) + abs(c.g) + abs(c.b) + abs(a) < 1e20)) { o = vec4(0.); return; } /* V31: no broken (NaN) pixel from a needle-thin triangle */
   o = vec4(c*a, a); }`;
 
 const HEX_FS = `#version 300 es
@@ -676,20 +711,23 @@ void main(){ vec2 p = vC.xy*12.; vec2 r = vec2(1., 1.732), hr = r*.5;
 
 const BB_VS = `#version 300 es
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 aCS; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aDir;
-uniform mat4 uVP, uView; uniform vec3 uCam, uRight, uUp; uniform float uTanHalf, uCap;
+uniform mat4 uVP, uView; uniform vec3 uCam, uRight, uUp; uniform float uTanHalf, uCap; uniform vec2 uRes;
 out vec2 vUv; out vec4 vCol; out float vS; out float vDepth;
 void main(){ vec3 c = aCS.xyz; float depth = -(uView*vec4(c, 1.)).z; float s = min(aCS.w, max(depth, .1)*uTanHalf*uCap); vec3 p;
+  /* V31: a sprite never narrower than about a pixel and a half, its light kept (sparks, dust and embers smaller than a
+     pixel lit some frames and missed others: they sparkled) */
+  float px = max(depth, .1)*2.*uTanHalf/max(uRes.y, 1.), sm = 1.25*px, kk = 1.; if (uRes.y > 1. && s < sm) { kk = (s*s)/(sm*sm); s = sm; }
   if (aDir.w > 0.) { vec3 d = normalize(aDir.xyz + 1e-6); vec3 side = normalize(cross(d, normalize(c - uCam)) + 1e-5); p = c + d*aCorner.y*min(aDir.w, max(depth, .1)*uTanHalf*1.2)*.5 + side*aCorner.x*s; vS = 1.; }
   else { p = c + (uRight*aCorner.x + uUp*aCorner.y)*s; vS = aDir.w < -.5 ? 2. : 0.; }
-  vUv = aCorner; vCol = aCol; vDepth = -(uView*vec4(p, 1.)).z; gl_Position = uVP*vec4(p, 1.); }`;
+  vUv = aCorner; vCol = aCol*kk; vDepth = -(uView*vec4(p, 1.)).z; gl_Position = uVP*vec4(p, 1.); }`;
 const BB_FS = `#version 300 es
 precision highp float;
-in vec2 vUv; in vec4 vCol; in float vS; in float vDepth; uniform sampler2D uDepth; uniform vec2 uRes; uniform float uNear, uFar, uSoft; out vec4 o;
+in vec2 vUv; in vec4 vCol; in float vS; in float vDepth; uniform sampler2D uDepth; uniform vec2 uRes; uniform float uNear, uFar, uSoft, uRZ; out vec4 o;
 void main(){ float r = vS > .5 && vS < 1.5 ? abs(vUv.x) : length(vUv); float a;
   if (vS > 1.5) a = smoothstep(.7, .9, r)*smoothstep(1., .9, r); else { a = smoothstep(1., 0., r); a *= a; }
   if (vS > .5 && vS < 1.5) a *= smoothstep(1., .5, abs(vUv.y));
   a *= smoothstep(.25, 2.2, vDepth);
-  if (uSoft > .5) { float z = texture(uDepth, gl_FragCoord.xy/uRes).r*2. - 1.; float sd = 2.*uNear*uFar/(uFar + uNear - z*(uFar - uNear)); a *= clamp((sd - vDepth)*.5, 0., 1.); }
+  if (uSoft > .5) { float dz = texture(uDepth, gl_FragCoord.xy/uRes).r, z = dz*2. - 1.; float sd = uRZ > .5 ? uNear*uFar/(uNear + dz*(uFar - uNear)) : 2.*uNear*uFar/(uFar + uNear - z*(uFar - uNear)); a *= clamp((sd - vDepth)*.5, 0., 1.); }
   a *= vCol.a; o = vec4(vCol.rgb*a, a); }`;
 
 const DEPTH_FS = `#version 300 es
@@ -707,13 +745,14 @@ precision highp float; in vec2 vUv; uniform sampler2D uTex; uniform vec2 uTexel;
 void main(){ vec3 c = texture(uTex, vUv).rgb*4.; c += (texture(uTex, vUv + uTexel*vec2(-1,0)).rgb + texture(uTex, vUv + uTexel*vec2(1,0)).rgb + texture(uTex, vUv + uTexel*vec2(0,-1)).rgb + texture(uTex, vUv + uTexel*vec2(0,1)).rgb)*2.;
   c += texture(uTex, vUv + uTexel*vec2(-1,-1)).rgb + texture(uTex, vUv + uTexel*vec2(1,-1)).rgb + texture(uTex, vUv + uTexel*vec2(-1,1)).rgb + texture(uTex, vUv + uTexel*vec2(1,1)).rgb; o = vec4(c/16.*uK, 1.); }`;
 const SHAFT_FS = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uScene, uDepth; uniform vec2 uSun; uniform float uK; out vec4 o;
+precision highp float; in vec2 vUv; uniform sampler2D uScene, uDepth; uniform vec2 uSun; uniform float uK, uRZ; out vec4 o;
+float isSky(float d){ return uRZ > .5 ? 1. - step(1e-7, d) : step(.99999, d); } /* V31: the far end is 0 in reversed depth */
 void main(){ vec2 d = (uSun - vUv)/40.; vec2 p = vUv; vec3 acc = vec3(0.); float w = 1.;
-  for (int i = 0; i < 40; i++) { float sky = step(.99999, texture(uDepth, p).r); vec3 c = texture(uScene, p).rgb; acc += min(c, vec3(6.))*sky*w; w *= .965; p += d; }
+  for (int i = 0; i < 40; i++) { float sky = isSky(texture(uDepth, p).r); vec3 c = texture(uScene, p).rgb; acc += min(c, vec3(6.))*sky*w; w *= .965; p += d; }
   o = vec4(acc/40.*uK, 1.); }`;
 const AO_FS = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInvP, uP; uniform vec2 uTexel; out vec4 o;
-vec3 vp(vec2 uv){ float z = texture(uDepth, uv).r*2. - 1.; vec4 p = uInvP*vec4(uv*2. - 1., z, 1.); return p.xyz/p.w; }
+precision highp float; in vec2 vUv; uniform sampler2D uDepth; uniform mat4 uInvP, uP; uniform vec2 uTexel; uniform float uRZ; out vec4 o;
+vec3 vp(vec2 uv){ float z = uRZ > .5 ? texture(uDepth, uv).r : texture(uDepth, uv).r*2. - 1.; vec4 p = uInvP*vec4(uv*2. - 1., z, 1.); return p.xyz/p.w; }
 void main(){ vec3 p = vp(vUv); if (-p.z > 400.) { o = vec4(1.); return; } vec3 n = normalize(cross(dFdx(p), dFdy(p)));
   float occ = 0., ang = fract(sin(dot(vUv, vec2(12.9898, 78.233)))*43758.5)*6.283; float rad = 2.2;
   for (int i = 0; i < 12; i++) { float fi = float(i); float a = ang + fi*2.39996; float rr = (fi + 1.)/12.;
@@ -726,21 +765,21 @@ void main(){ vec3 c = texture(uTex, vUv).rgb*.227; c += (texture(uTex, vUv + uDi
   c += (texture(uTex, vUv + uDir*3.231).rgb + texture(uTex, vUv - uDir*3.231).rgb)*.07; o = vec4(c, 1.); }`;
 const COMP_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform sampler2D uScene, uBloom, uShaft, uAO, uDepthC, uStreak, uDirt; uniform float uStreakK, uDirtK, uBars; uniform vec4 uHeat[2]; uniform vec4 uFlare; uniform vec3 uFlareCol; uniform float uAspect;
-uniform float uBloomK, uRadial, uVig, uFlash, uExpo, uGrain, uCA, uTime, uSat, uContrast, uAOOn, uShaftOn; uniform vec3 uFlashCol, uLift, uGain; uniform float uCon30; /* V30: a map's contrast, pivoting on mid-grey as the eye sees it (1: none) */
+uniform float uBloomK, uRadial, uVig, uFlash, uExpo, uGrain, uCA, uTime, uSat, uContrast, uAOOn, uShaftOn, uRZ; /* V31 uRZ: the depth buffer runs far 0 .. near 1 */ uniform vec3 uFlashCol, uLift, uGain; uniform float uCon30; /* V30: a map's contrast, pivoting on mid-grey as the eye sees it (1: none) */
 out vec4 o;
 const mat3 AIN = mat3(vec3(.59719, .07600, .02840), vec3(.35458, .90834, .13383), vec3(.04823, .01566, .83777));
 const mat3 AOUT = mat3(vec3(1.60475, -.10208, -.00327), vec3(-.53108, 1.10813, -.07276), vec3(-.07367, -.00605, 1.07602));
 vec3 aces(vec3 c){ c = AIN*c; vec3 a = c*(c + .0245786) - .000090537; vec3 b = c*(.983729*c + .4329510) + .238081; return clamp(AOUT*(a/b), 0., 1.); }
 void main(){ vec2 d = vUv - .5; float dl = length(d); vec2 uv = vUv;
   for (int i = 0; i < 2; i++) { vec4 h = uHeat[i]; if (h.w <= 0.) continue; vec2 q = (vUv - h.xy)/h.z; float k = smoothstep(1., 0., length(q))*h.w;
-    uv += vec2(sin(vUv.y*170. + uTime*42.), cos(vUv.x*150. - uTime*37.))*.004*k; }
+    uv += vec2(sin(vUv.y*170. + uTime*9.), cos(vUv.x*150. - uTime*8.))*.004*k; } /* V31: the heat haze wavers slowly (it shimmered at 6-7 Hz) */
   vec3 c;
   if (uCA > .001) { vec2 off = d*uCA*.012; c = vec3(texture(uScene, uv - off).r, texture(uScene, uv).g, texture(uScene, uv + off).b); } else c = texture(uScene, uv).rgb;
   if (uRadial > .001) { vec3 acc = c; for (int i = 1; i < 8; i++) acc += texture(uScene, uv - d*uRadial*float(i)*.0065).rgb; c = mix(c, acc/8., smoothstep(.1, .5, dl)); }
   if (uAOOn > .5) c *= texture(uAO, vUv).r;
   vec3 bl = texture(uBloom, vUv).rgb*uBloomK; c += bl*(1. + texture(uDirt, vUv).r*uDirtK) + texture(uStreak, vUv).rgb*uStreakK*vec3(.45, .68, 1.);
   if (uShaftOn > .5) c += texture(uShaft, vUv).rgb;
-  if (uFlare.z > .001) { float vis = 0.; for (int i = 0; i < 5; i++) { vec2 o = vec2(float(i % 3) - 1., float(i / 3) - .5)*.006; vis += step(.99999, texture(uDepthC, uFlare.xy + o).r); } vis /= 5.;
+  if (uFlare.z > .001) { float vis = 0.; for (int i = 0; i < 5; i++) { vec2 o = vec2(float(i % 3) - 1., float(i / 3) - .5)*.006; float dc = texture(uDepthC, uFlare.xy + o).r; vis += uRZ > .5 ? 1. - step(1e-7, dc) : step(.99999, dc); } vis /= 5.;
     vec2 sv = uFlare.xy, ax = vec2(.5) - sv; vec3 fl = vec3(0.);
     for (int i = 0; i < 5; i++) { float t = float(i)*.42 + .3; vec2 p = sv + ax*t*2.; float r = .02 + .035*fract(float(i)*.37); vec2 dd = (vUv - p)*vec2(uAspect, 1.);
       fl += mix(uFlareCol, vec3(.4, .7, 1.), fract(float(i)*.61))*smoothstep(r, r*.4, length(dd))*.12; }
@@ -783,13 +822,13 @@ void main(){ vec3 c = aCS.xyz; float s = aCS.w, ca = cos(aDir.x), sa = sin(aDir.
   vec3 p = c + (uRight*q.x + uUp*q.y)*s; vUv = aCorner; vCol = aCol; vSeed = aDir.yzw; vSize = s;
   vDepth = -(uView*vec4(p, 1.)).z; gl_Position = uVP*vec4(p, 1.); }`;
 const HAZE_FS = `#version 300 es
-precision highp float; uniform highp sampler3D uNoise; uniform sampler2D uDepth; uniform vec2 uRes; uniform float uNear, uFar, uSoft;
+precision highp float; uniform highp sampler3D uNoise; uniform sampler2D uDepth; uniform vec2 uRes; uniform float uNear, uFar, uSoft, uRZ;
 in vec2 vUv; in vec4 vCol; in float vDepth; in vec3 vSeed; in float vSize; out vec4 o;
 void main(){ float r = length(vUv); if (r > 1.) discard;
   vec4 N = texture(uNoise, vec3(vUv*.3, 0.) + vSeed); /* one fetch: r billows, g finer billows, a wisps */
   float d = N.r*.62 + N.g*.42 + N.a*.12 - r*r*.62 - .21, a = smoothstep(0., .26, d)*smoothstep(1., .6, r);
   a *= smoothstep(vSize*.6, vSize*1.3, vDepth); /* fade out as the camera closes in (nearer clouds are not even drawn) */
-  if (uSoft > .5) { float z = texture(uDepth, gl_FragCoord.xy/uRes).r*2. - 1.; float sd = 2.*uNear*uFar/(uFar + uNear - z*(uFar - uNear)); a *= clamp((sd - vDepth)/(vSize*.3), 0., 1.); }
+  if (uSoft > .5) { float dz = texture(uDepth, gl_FragCoord.xy/uRes).r, z = dz*2. - 1.; float sd = uRZ > .5 ? uNear*uFar/(uNear + dz*(uFar - uNear)) : 2.*uNear*uFar/(uFar + uNear - z*(uFar - uNear)); a *= clamp((sd - vDepth)/(vSize*.3), 0., 1.); }
   a *= vCol.a; if (a < .002) discard; o = vec4(vCol.rgb*a*(.75 + .5*N.g), a); }`;
 const HAZEC_FS = `#version 300 es
 precision highp float; in vec2 vUv; uniform sampler2D uTex; out vec4 o;
@@ -812,6 +851,15 @@ export class GFX {
     this.gl = gl; this.canvas = canvas;
     this.hdr = !!gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
     this.cf = this.hdr ? gl.RGBA16F : gl.RGBA8; this.ct = this.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
+    // V31: reversed depth. With a 24-bit depth buffer and the near plane 0.3 m in, two surfaces 2 km away had to be about
+    // a metre apart to be told apart, so the layered hulls of distant ships, satellites and buildings fought over their
+    // pixels and flickered as the camera moved. Where the browser offers EXT_clip_control the scene is drawn with a 32-bit
+    // float depth buffer that runs from 1 at the near plane to 0 at the far one: the float's own precision then grows with
+    // distance and cancels the projection's loss (better than a millimetre at 2 km). ?revz=0 keeps the old way (tests).
+    this.clipExt = gl.getExtension('EXT_clip_control');
+    this.rz = !!this.clipExt && !(typeof location !== 'undefined' && /[?&]revz=0\b/.test(location.search));
+    this.noDepthFix = typeof location !== 'undefined' && /[?&]depthfix=0\b/.test(location.search);
+    this.zf = this.rz ? gl.GEQUAL : gl.LEQUAL;
     const P = (fs, vs = VS) => this.prog(vs, fs);
     const V = defs => PBR_FS.replace('precision highp float;', defs.split(' ').map(d => '#define ' + d).join('\n') + '\nprecision highp float;');
     this.P = { pbr: P(V('M_HULL M_ROCK M_STRUCT M_FACADE M_CAPITAL')), pbrFade: P(V('FADE M_CAPITAL M_STRUCT')), pbrCity: P(V('M_STRUCT M_FACADE')), pbrRock: P(V('M_ROCK M_STRUCT')), pbrStruct: P(V('M_STRUCT')), pbrShip: P(V('M_HULL M_STRUCT M_CUSTOM')), pbrRacer: P(V('M_HULL M_STRUCT M_CUSTOM M_RACER')), planet: P(PLANET_FS), planetBake: P(PLANET_BAKE_FS, FS_TRI), ring: P(RING_FS), unlit: P(UNLIT_FS), hex: P(HEX_FS), depth: P(DEPTH_FS),
@@ -822,7 +870,7 @@ export class GFX {
     const tb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     this.view = mat4.create(); this.proj = mat4.create(); this.vp = mat4.create(); this.ivp = mat4.create(); this.m = mat4.create(); this.iproj = mat4.create();
-    this.svp = mat4.create(); this.sv = mat4.create(); this.sp = mat4.create();
+    this.svp = mat4.create(); this.sv = mat4.create(); this.sp = mat4.create(); this.svpN = mat4.create(); this.svN = mat4.create(); this.spN = mat4.create(); this.shadowNOn = false;
     this.cfg = { ...PRESETS.high }; this.res = 1; this.w = 0; this.h = 0; this.time = 0;
     this.post = { radial: 0, vig: 0.6, flash: 0, flashCol: [1, 1, 1], bloom: 0.55, th: 1.4, expo: 1, grain: 0.035, ca: 0, sat: 1.05, contrast: 1.04, lift: [0, 0, 0], gain: [1, 1, 1], shafts: 1, flare: 1, streak: 0.45, dirt: 0.55, bars: 0 };
     this.white = this.texture(null); this.noise3 = this.makeNoise3D(64);
@@ -835,11 +883,16 @@ export class GFX {
     this.lodBias = 1; /* >1 pushes every LOD switch nearer (test hook: 0 = always full detail) */ this.envTex = null; this.stats = { draws: 0, culled: 0, shadowDraws: 0, tris: 0 }; this.pl = new Float32Array(24);
   }
   // frustum planes from the view-projection matrix
+  // V31: the scene's projection: OpenGL's, or with reversed depth (near 1, far 0, the clip range 0..w)
+  persp(out, fovy, aspect, near, far) {
+    if (!this.rz) return mat4.perspective(out, fovy, aspect, near, far);
+    const f = 1 / Math.tan(fovy / 2); out.fill(0); out[0] = f / aspect; out[5] = f; out[10] = near / (far - near); out[11] = -1; out[14] = far * near / (far - near); return out;
+  }
   planes() { const m = this.vp, p = this.pl;
     const set = (k, a, b, c, d) => { const l = Math.hypot(a, b, c); p[k] = a / l; p[k + 1] = b / l; p[k + 2] = c / l; p[k + 3] = d / l; };
     set(0, m[3] + m[0], m[7] + m[4], m[11] + m[8], m[15] + m[12]); set(4, m[3] - m[0], m[7] - m[4], m[11] - m[8], m[15] - m[12]);
     set(8, m[3] + m[1], m[7] + m[5], m[11] + m[9], m[15] + m[13]); set(12, m[3] - m[1], m[7] - m[5], m[11] - m[9], m[15] - m[13]);
-    set(16, m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]); set(20, m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]); }
+    if (this.rz) set(16, m[2], m[6], m[10], m[14]); else set(16, m[3] + m[2], m[7] + m[6], m[11] + m[10], m[15] + m[14]); set(20, m[3] - m[2], m[7] - m[6], m[11] - m[10], m[15] - m[14]); }
   sphereOf(it) { if (it.bs) return it.bs; if (it.pos && it.br) { const s = it.scale ?? Math.max(it.sx ?? 1, it.sy ?? 1, it.sz ?? 1); TMPS.x = it.pos.x; TMPS.y = it.pos.y; TMPS.z = it.pos.z; TMPS.r = it.br * s; return TMPS; } return null; }
   inView(it) { const s = this.sphereOf(it); if (!s) return true; const p = this.pl;
     for (let k = 0; k < 24; k += 4) if (p[k] * s.x + p[k + 1] * s.y + p[k + 2] * s.z + p[k + 3] < -s.r) return false;
@@ -905,6 +958,11 @@ export class GFX {
   }
   updateTexture(t, canvas) { const gl = this.gl; gl.bindTexture(gl.TEXTURE_2D, t.tex); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, canvas); gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, false); gl.generateMipmap(gl.TEXTURE_2D); }
   mesh(geo, instances = 0) {
+    // V31: no two faces of a model fight for the same pixels (depthfix.js; the model itself is left as built; ?depthfix=0
+    // skips it, for comparison). On a worker thread where the browser has one (the moved corners arrive a moment later),
+    // else here; fixMs: the time it took, fixPending: models still waiting
+    const fix = !this.noDepthFix && !geo.noDepthFix && geo.pos && geo.idx && geo.idx.length >= 6, wk = fix ? this.fixWorkerGet() : null;
+    if (fix && !wk) { const t0 = performance.now(); geo = separateCoplanar(geo); this.fixMs = (this.fixMs || 0) + performance.now() - t0; }
     const gl = this.gl, vao = gl.createVertexArray(); gl.bindVertexArray(vao);
     const bufs = [], buf = (data, loc, size) => { const b = gl.createBuffer(); bufs.push(b); gl.bindBuffer(gl.ARRAY_BUFFER, b); gl.bufferData(gl.ARRAY_BUFFER, data, gl.STATIC_DRAW); gl.enableVertexAttribArray(loc); gl.vertexAttribPointer(loc, size, gl.FLOAT, false, 0, 0); };
     buf(geo.pos, 0, 3); buf(geo.nor, 1, 3); buf(geo.col, 2, 4); if (geo.mat) buf(geo.mat, 8, 4);
@@ -916,8 +974,24 @@ export class GFX {
       m.data = new Float32Array(instances * 20); m.cap = instances;
     }
     gl.bindVertexArray(null);
+    if (wk) { const id = this.fixNext = (this.fixNext || 0) + 1; this.fixWait.set(id, m); wk.postMessage({ id, pos: geo.pos, idx: geo.idx, ph: paintHash(geo) }); } // (copied, not moved: the caller keeps its model; the paint as a hash, a quarter of the size)
     return m;
   }
+  // V31: the worker for depthfix.js, made once (null where the browser has none, or will not start one from a blob)
+  fixWorkerGet() {
+    if (this.fixWorker !== undefined) return this.fixWorker;
+    this.fixWorker = null; this.fixWait = new Map(); this.fixMs = this.fixMs || 0;
+    try {
+      if (typeof Worker === 'undefined' || typeof Blob === 'undefined' || typeof URL === 'undefined') return null;
+      const w = new Worker(URL.createObjectURL(new Blob([workerSource()], { type: 'text/javascript' })));
+      w.onmessage = e => { const { id, pos, ms } = e.data, m = this.fixWait.get(id); this.fixWait.delete(id); this.fixMs += ms;
+        if (pos && m && m.count > 0) { const gl = this.gl; gl.bindBuffer(gl.ARRAY_BUFFER, m.bufs[0]); gl.bufferSubData(gl.ARRAY_BUFFER, 0, pos); } };
+      w.onerror = () => { this.fixWorker = null; }; // (models sent after this are fixed here, as before)
+      this.fixWorker = w;
+    } catch (e) { this.fixWorker = null; }
+    return this.fixWorker;
+  }
+  get fixPending() { return this.fixWait ? this.fixWait.size : 0; }
   freeMesh(m) { const gl = this.gl; for (const b of m.bufs || []) gl.deleteBuffer(b); if (m.inst) gl.deleteBuffer(m.inst); gl.deleteVertexArray(m.vao); m.count = 0; m.n = 0; }
   setInstance(m, k, mat, r = 1, g = 1, b = 1, a = 1) { m.data.set(mat, k * 20); m.data[k * 20 + 16] = r; m.data[k * 20 + 17] = g; m.data[k * 20 + 18] = b; m.data[k * 20 + 19] = a; }
   uploadInstances(m, n) { const gl = this.gl; m.n = n; gl.bindBuffer(gl.ARRAY_BUFFER, m.inst); gl.bufferSubData(gl.ARRAY_BUFFER, 0, m.data, 0, n * 20); }
@@ -944,7 +1018,7 @@ export class GFX {
     for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
     const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0);
     let d = null;
-    if (depthTex) { d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+    if (depthTex) { d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texImage2D(gl.TEXTURE_2D, 0, this.rz ? gl.DEPTH_COMPONENT32F : gl.DEPTH_COMPONENT24, w, h, 0, gl.DEPTH_COMPONENT, this.rz ? gl.FLOAT : gl.UNSIGNED_INT, null);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.NEAREST], [gl.TEXTURE_MAG_FILTER, gl.NEAREST], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
       gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d, 0); }
     return { t, f, w, h, d };
@@ -960,7 +1034,7 @@ export class GFX {
     this.w = w; this.h = h; this.canvas.width = w; this.canvas.height = h;
     const scene = this.target(w, h, null, true);
     const mkRB = samples => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f);
-      for (const [fmt, att] of [[this.cf, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
+      for (const [fmt, att] of [[this.cf, gl.COLOR_ATTACHMENT0], [this.rz ? gl.DEPTH_COMPONENT32F : gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]]) {
         const rb = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, rb);
         if (samples > 1) gl.renderbufferStorageMultisample(gl.RENDERBUFFER, samples, fmt, w, h); else gl.renderbufferStorage(gl.RENDERBUFFER, fmt, w, h);
         gl.framebufferRenderbuffer(gl.FRAMEBUFFER, att, gl.RENDERBUFFER, rb); }
@@ -978,6 +1052,14 @@ export class GFX {
       const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d, 0);
       gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
       this.sfb = { f, d, size: c.shadow };
+    }
+    const nsz = Math.min(c.shadow || 0, 2048); // V31: the fine map round the player's ship (as fine as the wide map's setting, 2048 at most)
+    if (nsz && (!this.sfbN || this.sfbN.size !== nsz)) {
+      const d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, nsz, nsz, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
+      for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
+      const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, d, 0);
+      gl.drawBuffers([gl.NONE]); gl.readBuffer(gl.NONE);
+      this.sfbN = { f, d, size: nsz };
     }
     gl.bindFramebuffer(gl.FRAMEBUFFER, null);
   }
@@ -1031,13 +1113,14 @@ export class GFX {
     if (env.sunMul) { const k = env.sunMul, sc = this.sunC || (this.sunC = new Float32Array(3)); sc[0] = env.sunCol[0] * k; sc[1] = env.sunCol[1] * k; sc[2] = env.sunCol[2] * k; } // V30
     if (!this.fb) return;
     const near = cam.near || 0.5, far = cam.far || 60000, fb = this.fb;
-    mat4.perspective(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far); mat4.invert(this.iproj, this.proj);
+    this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far); mat4.invert(this.iproj, this.proj);
     mat4.view(this.view, cam.pos, cam.fwd, cam.up); mat4.multiply(this.vp, this.proj, this.view); mat4.invert(this.ivp, this.vp); this.camRef = cam;
-    // shadow map fitted around the focus point
+    // shadow map fitted around the focus point (V31: over the scene's own shadowR when it sets one: the hangar's 14 m, which
+    // until V30 was never read, so the ship's shadows there came out in blocks of 15 cm that crawled as it turned)
     this.stats.shadowDraws = 0;
     const shadowOn = c.shadow && this.sfb && scene.shadowCenter && env.shadows !== false;
     if (shadowOn) {
-      const sc = scene.shadowCenter, r = c.shadowR || 150, L = env.sunDir, eye = new Vec3().copy(sc).addScaled(L, 1000);
+      const sc = scene.shadowCenter, r = env.shadowR || c.shadowR || 150, L = env.sunDir, eye = new Vec3().copy(sc).addScaled(L, 1000);
       mat4.view(this.sv, eye, new Vec3().copy(L).scale(-1), Math.abs(L.y) > 0.95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0));
       const o = this.sp; o.fill(0); o[0] = 1 / r; o[5] = 1 / r; o[10] = -2 / 2000; o[14] = -1; o[15] = 1;
       mat4.multiply(this.svp, this.sp, this.sv);
@@ -1048,13 +1131,30 @@ export class GFX {
       for (const it of scene.items) { if (!it.visible || !it.cast) continue; if (!this.nearSphere(it, sc, r * 1.5)) continue; this.drawMesh(it, P.u); this.stats.shadowDraws++; }
       gl.disable(gl.POLYGON_OFFSET_FILL);
     }
+    // V31: the fine map round the player's ship: only the ships cast into it (they take the world's shadows from the wide
+    // map), over scene.shadowNear metres, 200 m deep
+    const nearOn = !!(shadowOn && this.sfbN && scene.shadowNear > 0);
+    if (nearOn) {
+      const sc = scene.shadowCenter, r = scene.shadowNear, L = env.sunDir, eye = new Vec3().copy(sc).addScaled(L, 100), N = this.sfbN.size;
+      mat4.view(this.svN, eye, new Vec3().copy(L).scale(-1), Math.abs(L.y) > 0.95 ? new Vec3(1, 0, 0) : new Vec3(0, 1, 0));
+      const o = this.spN; o.fill(0); o[0] = 1 / r; o[5] = 1 / r; o[10] = -2 / 200; o[14] = -1; o[15] = 1;
+      mat4.multiply(this.svpN, this.spN, this.svN);
+      const half = N / 2; this.svpN[12] = Math.round(this.svpN[12] * half) / half; this.svpN[13] = Math.round(this.svpN[13] * half) / half;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, this.sfbN.f); gl.viewport(0, 0, N, N); gl.depthMask(true); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+      gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.enable(gl.POLYGON_OFFSET_FILL); gl.polygonOffset(1.5, 2);
+      const P = this.P.depth; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uVP, false, this.svpN); gl.uniform4f(P.u.uColor, 1, 1, 1, 1);
+      for (const it of scene.items) { if (!it.visible || !it.cast || it.prog !== 'pbrRacer') continue; if (!this.nearSphere(it, sc, r * 1.6)) continue; this.drawMesh(it, P.u); this.stats.shadowDraws++; }
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+    }
+    this.shadowNOn = nearOn;
+    if (this.rz) { this.clipExt.clipControlEXT(this.clipExt.LOWER_LEFT_EXT, this.clipExt.ZERO_TO_ONE_EXT); gl.clearDepth(0); } // V31: the scene in reversed depth (the shadow map and the bakes keep OpenGL's)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb.ms); gl.viewport(0, 0, this.w, this.h);
     gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); if (env._ibl) this.envTex = env._ibl.pre;
     let P = this.P.sky; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uInvVP, false, this.ivp); this.skyUniforms(P, env, cam.pos);
     { const nb = env._ibl && env._ibl.neb; gl.uniform1f(P.u.uNebBake, 0); gl.uniform1f(P.u.uUseCube, nb ? 1 : 0); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_CUBE_MAP, nb || this.dummyCube.tex); gl.uniform1i(P.u.uNebCube, 3); }
     gl.bindVertexArray(this.tri); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL);
+    gl.enable(gl.DEPTH_TEST); gl.depthFunc(this.zf);
     const opaque = [], trans = [];
     this.planes(); this.stats.draws = 0; this.stats.culled = 0; this.stats.tris = 0;
     for (const it of scene.items) { if (!it.visible) continue; if (!this.inView(it)) { this.stats.culled++; continue; } (it.blend ? trans : opaque).push(it); }
@@ -1074,11 +1174,11 @@ export class GFX {
     const hz = scene.bbHaze;
     const direct = this.hazeDirect === true; // V6: the clouds go into a quarter-resolution target that is composited once (measured faster than drawing them at full resolution); true is a test hook
     if (hz && hz.n) { // V6: big soft clouds, one noise fetch per pixel
-      if (direct) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); } else { gl.bindFramebuffer(gl.FRAMEBUFFER, fb.haze.f); gl.viewport(0, 0, fb.haze.w, fb.haze.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 1); gl.disable(gl.DEPTH_TEST); }
+      if (direct) { gl.enable(gl.DEPTH_TEST); gl.depthFunc(this.zf); } else { gl.bindFramebuffer(gl.FRAMEBUFFER, fb.haze.f); gl.viewport(0, 0, fb.haze.w, fb.haze.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 1); gl.disable(gl.DEPTH_TEST); }
       gl.disable(gl.CULL_FACE); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
       const H = this.P.haze, hu = H.u; gl.useProgram(H.p); gl.uniformMatrix4fv(hu.uVP, false, this.vp); gl.uniformMatrix4fv(hu.uView, false, this.view);
       gl.uniform3f(hu.uRight, this.view[0], this.view[4], this.view[8]); gl.uniform3f(hu.uUp, this.view[1], this.view[5], this.view[9]);
-      gl.uniform1f(hu.uSoft, needDepth ? 1 : 0); gl.uniform2f(hu.uRes, direct ? this.w : fb.haze.w, direct ? this.h : fb.haze.h); gl.uniform1f(hu.uNear, near); gl.uniform1f(hu.uFar, far);
+      gl.uniform1f(hu.uSoft, needDepth ? 1 : 0); gl.uniform1f(hu.uRZ, this.rz ? 1 : 0); gl.uniform2f(hu.uRes, direct ? this.w : fb.haze.w, direct ? this.h : fb.haze.h); gl.uniform1f(hu.uNear, near); gl.uniform1f(hu.uFar, far);
       gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, needDepth ? fb.scene.d : this.white.tex); gl.uniform1i(hu.uDepth, 0);
       gl.activeTexture(gl.TEXTURE7); gl.bindTexture(gl.TEXTURE_3D, this.noise3); gl.uniform1i(hu.uNoise, 7);
       gl.bindBuffer(gl.ARRAY_BUFFER, hz.ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, hz.data, 0, hz.n * 12); gl.bindVertexArray(hz.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 6, hz.n);
@@ -1093,7 +1193,7 @@ export class GFX {
     gl.uniformMatrix4fv(P.u.uVP, false, this.vp); gl.uniformMatrix4fv(P.u.uView, false, this.view); gl.uniform3f(P.u.uCam, cam.pos.x, cam.pos.y, cam.pos.z);
     gl.uniform3f(P.u.uRight, this.view[0], this.view[4], this.view[8]); gl.uniform3f(P.u.uUp, this.view[1], this.view[5], this.view[9]);
     gl.uniform1f(P.u.uTanHalf, Math.tan(cam.fov * Math.PI / 360)); gl.uniform1f(P.u.uCap, 0.35);
-    const soft = !!c.soft; gl.uniform1f(P.u.uSoft, soft ? 1 : 0); gl.uniform2f(P.u.uRes, this.w, this.h); gl.uniform1f(P.u.uNear, near); gl.uniform1f(P.u.uFar, far);
+    const soft = !!c.soft; gl.uniform1f(P.u.uSoft, soft ? 1 : 0); gl.uniform1f(P.u.uRZ, this.rz ? 1 : 0); gl.uniform2f(P.u.uRes, this.w, this.h); gl.uniform1f(P.u.uNear, near); gl.uniform1f(P.u.uFar, far);
     gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, soft ? fb.scene.d : this.white.tex); gl.uniform1i(P.u.uDepth, 0);
     for (const [bb, add] of [[scene.bbNorm, false], [scene.bbAdd, true]]) {
       if (!bb || !bb.n) continue;
@@ -1103,13 +1203,14 @@ export class GFX {
     }
     // overlay (cockpit) after a depth clear
     if (scene.overlay && scene.overlay.length) {
-      const saveVP = this.vp.slice(); mat4.perspective(this.proj, cam.fov * Math.PI / 180, this.w / this.h, 0.02, 60); mat4.multiply(this.vp, this.proj, this.view);
+      const saveVP = this.vp.slice(); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, 0.02, 60); mat4.multiply(this.vp, this.proj, this.view);
       gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); this.cur = null;
       for (const it of scene.overlay) if (it.visible && !it.blend) this.draw(it);
       gl.enable(gl.BLEND); gl.depthMask(false); for (const it of scene.overlay) if (it.visible && it.blend) { gl.blendFunc(gl.ONE, it.blend === 'normal' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); this.draw(it); }
-      this.vp.set(saveVP); mat4.perspective(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far);
+      this.vp.set(saveVP); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far);
     }
     gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    if (this.rz) { this.clipExt.clipControlEXT(this.clipExt.LOWER_LEFT_EXT, this.clipExt.NEGATIVE_ONE_TO_ONE_EXT); gl.clearDepth(1); gl.depthFunc(gl.LEQUAL); }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb.scene.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     this.postProcess(cam, env, near, far);
   }
@@ -1139,18 +1240,18 @@ export class GFX {
       const s = new Vec3().copy(cam.pos).addScaled(env.sunDir, 1000), x = this.vp, w = x[3] * s.x + x[7] * s.y + x[11] * s.z + x[15];
       if (w > 0) { const sx = ((x[0] * s.x + x[4] * s.y + x[8] * s.z + x[12]) / w) * 0.5 + 0.5, sy = ((x[1] * s.x + x[5] * s.y + x[9] * s.z + x[13]) / w) * 0.5 + 0.5;
         const k = Math.max(0, 1 - Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) * 1.2) * po.shafts * (env.shafts ?? 0.35);
-        if (k > 0.01) { shaftOn = true; pass(this.P.shaft, fb.shaft, u => { bind(0, fb.scene.t, u.uScene); bind(1, fb.scene.d, u.uDepth); gl.uniform2f(u.uSun, sx, sy); gl.uniform1f(u.uK, k); }); } }
+        if (k > 0.01) { shaftOn = true; pass(this.P.shaft, fb.shaft, u => { bind(0, fb.scene.t, u.uScene); bind(1, fb.scene.d, u.uDepth); gl.uniform1f(u.uRZ, this.rz ? 1 : 0); gl.uniform2f(u.uSun, sx, sy); gl.uniform1f(u.uK, k); }); } }
     }
     const aoOn = c.ao && fb.scene.d;
     if (aoOn) {
-      pass(this.P.ao, fb.ao, u => { bind(0, fb.scene.d, u.uDepth); gl.uniformMatrix4fv(u.uInvP, false, this.iproj); gl.uniformMatrix4fv(u.uP, false, this.proj); gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h); });
+      pass(this.P.ao, fb.ao, u => { bind(0, fb.scene.d, u.uDepth); gl.uniform1f(u.uRZ, this.rz ? 1 : 0); gl.uniformMatrix4fv(u.uInvP, false, this.iproj); gl.uniformMatrix4fv(u.uP, false, this.proj); gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h); });
       pass(this.P.blur, fb.aob, u => { bind(0, fb.ao.t, u.uTex); gl.uniform2f(u.uDir, 1.5 / fb.ao.w, 0); });
       pass(this.P.blur, fb.ao, u => { bind(0, fb.aob.t, u.uTex); gl.uniform2f(u.uDir, 0, 1.5 / fb.ao.h); });
     }
     pass(this.P.comp, null, u => {
       bind(0, fb.scene.t, u.uScene); bind(1, bloomOn ? ch[0].t : this.white.tex, u.uBloom); bind(2, fb.shaft.t, u.uShaft); bind(3, fb.ao.t, u.uAO);
       gl.uniform1f(u.uBloomK, bloomOn ? po.bloom : 0); const stOn = bloomOn && this.streakT; bind(5, stOn ? this.streakT : this.white.tex, u.uStreak); gl.uniform1f(u.uStreakK, stOn ? po.streak * (env.streak ?? 1) : 0);
-      bind(6, this.dirt.tex, u.uDirt); gl.uniform1f(u.uDirtK, po.dirt * (env.dirt ?? 1)); gl.uniform1f(u.uBars, po.bars || 0); bind(4, this.depthReady ? fb.scene.d : this.white.tex, u.uDepthC); gl.uniform1f(u.uAspect, this.w / this.h);
+      bind(6, this.dirt.tex, u.uDirt); gl.uniform1f(u.uDirtK, po.dirt * (env.dirt ?? 1)); gl.uniform1f(u.uBars, po.bars || 0); bind(4, this.depthReady ? fb.scene.d : this.white.tex, u.uDepthC); gl.uniform1f(u.uRZ, this.rz && this.depthReady ? 1 : 0); gl.uniform1f(u.uAspect, this.w / this.h);
       const fp = this.flarePos; gl.uniform4f(u.uFlare, fp ? fp[0] : 0, fp ? fp[1] : 0, fp && po.flare ? fp[2] * po.flare * (env.flare ?? 1) : 0, 0); gl.uniform3fv(u.uFlareCol, env.sunCol.map(c => c / 3)); gl.uniform1f(u.uShaftOn, shaftOn ? 1 : 0); gl.uniform1f(u.uAOOn, aoOn ? 1 : 0);
       gl.uniform1f(u.uRadial, po.radial); gl.uniform1f(u.uVig, po.vig); gl.uniform1f(u.uFlash, Math.min(0.5, po.flash)); gl.uniform3fv(u.uFlashCol, po.flashCol);
       gl.uniform1f(u.uExpo, po.expo * (env.expo || 1) * (env.expoMul || 1)); gl.uniform1f(u.uGrain, po.grain); gl.uniform1f(u.uCA, po.ca); gl.uniform1f(u.uTime, this.time);
@@ -1205,7 +1306,8 @@ export class GFX {
       if (u.uCShade) { const k = env.cloudShade, w = env.cloudWind; gl.uniform4f(u.uCShade, k ? k[0] : 0, k ? k[1] : 0, k ? k[2] : 0, k ? k[3] : 0); gl.uniform2f(u.uCWind, w ? w[0] : 0, w ? w[1] : 0); } // V30: cloud shadows
       if (u.uEnvInt) { gl.uniform1f(u.uEnvInt, (env.envInt ?? 1) * (env.envMul ?? 1)); gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_CUBE_MAP, this.envTex); gl.uniform1i(u.uEnv, 1);
         gl.uniform1f(u.uShadowOn, this.shadowOn ? 1 : 0); gl.uniformMatrix4fv(u.uShadowVP, false, this.svp);
-        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sfb ? this.sfb.d : null); gl.uniform1i(u.uShadow, 2); }
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, this.sfb ? this.sfb.d : null); gl.uniform1i(u.uShadow, 2);
+        if (u.uShadowVPN) { gl.uniform1f(u.uShadowNOn, this.shadowNOn ? 1 : 0); gl.uniformMatrix4fv(u.uShadowVPN, false, this.svpN); gl.activeTexture(gl.TEXTURE8); gl.bindTexture(gl.TEXTURE_2D, this.sfbN ? this.sfbN.d : null); gl.uniform1i(u.uShadowN, 8); } }
       const L = this.scene.lights || [], n = Math.min(4, L.length); if (u.uNPL) { gl.uniform1i(u.uNPL, n); for (let i = 0; i < n; i++) { gl.uniform4f(u.PL[i], L[i].pos.x, L[i].pos.y, L[i].pos.z, L[i].range); gl.uniform3fv(u.PLc[i], L[i].col); } }
     }
     if (u.uShip && this.scene.hex) { const h = this.scene.hex; this.u3(u.uShip, h.ship); for (let i = 0; i < 4; i++) { const k = h.hits[i]; gl.uniform4f(u.Hits[i], k ? k.x : 0, k ? k.y : 0, k ? k.z : 0, k ? k.t : -9); } gl.uniform3fv(u.uTint, h.tint); }

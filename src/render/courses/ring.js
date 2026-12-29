@@ -72,7 +72,7 @@ export function buildRing(gfx, t) {
         for (const c of clouds) { const dx = c.p.x - cp.x, dy = c.p.y - cp.y, dz = c.p.z - cp.z, dd = Math.hypot(dx, dy, dz); if (dd > R || dd < c.s * 0.6 || nc >= hcap || !fr.sphere(c.p.x, c.p.y, c.p.z, c.s)) continue; /* a cloud the camera is inside or right next to is faded out: skip it */
           const fwd = Math.max(0, (dx * L.x + dy * L.y + dz * L.z) / dd), glow = 0.55 + 1.6 * fwd ** 4, a = 0.2 * Math.min(1, (R - dd) / (R * 0.28));
           fx.bbHaze.add(c.p.x, c.p.y, c.p.z, c.s, 0.3 * glow + 0.03, 0.22 * glow + 0.05, 0.12 * glow + 0.055, a, c.rot, c.sd[0], c.sd[1], c.sd[2]); nc++; } }
-      for (let k = 0; k < carrierLights.length; k++) { if ((Math.floor(time * 2 + k * 0.37) % 4) === 0) continue; const p = carrierLights[k]; fx.bbAdd.add(p.x, p.y, p.z, 7, 3, 2.4, 1.6, 1); }
+      for (let k = 0; k < carrierLights.length; k++) { const p = carrierLights[k]; fx.bbAdd.add(p.x, p.y, p.z, 7, 3, 2.4, 1.6, 1); }
       if ((fireT -= dt) < 0) { fireT = 0.12; for (const h of hulks) if (h.p.dist(cam.pos) < 5000) { const p = h.p.clone().add(v3((Math.random() - 0.5) * h.s, (Math.random() - 0.3) * h.s * 0.5, (Math.random() - 0.5) * h.s));
         fx.spawn(p.x, p.y, p.z, 0, 3, 0, 1.2, h.s * 0.08, h.s * 0.02, 3, 1.3, 0.4, 0.9, true, 0); fx.spawn(p.x, p.y, p.z, 0, 6, 0, 5, h.s * 0.1, h.s * 0.5, 0.08, 0.075, 0.07, 0.45, false, 0.2); } }
     } };

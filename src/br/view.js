@@ -98,7 +98,9 @@ export class ArenaView {
     if (this.ocean) this.ambientOcean(dt, t, round, fx, cam); else this.course.ambient(dt, t, fx, cam, time);
     if (this.fw && (this.smokeT -= dt) < 0) { this.smokeT = 0.1; for (const s of A.flay.stacks) if (s.distSq(c) < 4e6 && Math.random() < 0.3) fx.spawn(s.x + (Math.random() - 0.5) * 6, s.y, s.z + (Math.random() - 0.5) * 6, 3, 8 + Math.random() * 5, 3, 5, 18, 70, 0.09, 0.075, 0.07, 0.5, false, 0.05); }
     for (const g of this.gates) { const live = round.state === 'fighting', on = live && A.laserOn(g.L, time), warn = live && !on && A.laserOn(g.L, time + 0.6); g.b.visible = on; g.s.visible = on || warn;
-      g.s.intensity = on ? 0.5 + Math.random() * 0.2 : (Math.floor(t * 14) % 2 ? 0.25 : 0); if ((on || warn) && c.dist(g.strobe) < 500 && Math.floor(t * 8) % 2) fx.bbAdd.add(g.strobe.x, g.strobe.y, g.strobe.z, 3, 4, 0.5, 0.2, 1); }
+      // V31: steady while on, fading in over the warning (it flickered at random and strobed)
+      let ramp = 0; if (warn) for (let k = 1; k <= 6; k++) if (A.laserOn(g.L, time + k * 0.1)) { ramp = 1 - (k - 1) / 6; break; }
+      g.s.intensity = on ? 0.6 : 0.3 * ramp; if ((on || warn) && c.dist(g.strobe) < 500) fx.bbAdd.add(g.strobe.x, g.strobe.y, g.strobe.z, 3, 4, 0.5, 0.2, on ? 0.8 : 0.8 * ramp); }
     for (const p of this.pods) A.podPos(p.L, p.k, time, p.it.pos);
     for (const s of this.structs) { if (s.s.kind === 'ring') { const wave = 0.5 + 0.5 * Math.sin(s.s.s * 0.035 - t * 9); s.it.intensity = 0.6 + 3.4 * Math.pow(wave, 6); } else if (s.s.kind === 'energy') s.it.intensity = 1.8 + Math.sin(t * 7) * 0.6; }
     // vehicles, with head and tail lights
@@ -126,16 +128,16 @@ export class ArenaView {
     zi.bs = { x: z.x, y: (b.y0 + b.y1) / 2, z: z.z, r: z.r + 600 };
   }
   // Pelagos: the course's ambient life (the ships that skim the waves throw spray), the foam of the field's installations
-  // with the course's own, the flare flames and their smoke, the warning beacons blinking
+  // with the course's own, the flare flames and their smoke, the warning beacons (V31: burning steadily; they blinked)
   ambientOcean(dt, t, round, fx, cam) {
     const A = this.arena, c = cam.pos, L = A.play, ships = []; for (const r of round.racers) if (!r.wrecked) ships.push(r.ship);
     // the round's clock (the swell, the buoys and the movers collide on it); in the countdown, when nothing flies, it runs up to 0 so the sea is not still
     this.course.ambient(dt, t, fx, cam, round.state === 'countdown' ? -Math.max(0, round.countdown) : round.time, ships, this.foam);
     if ((this.flameT -= dt) < 0) { this.flameT = 0.05; for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 2e7) continue; const s = f.s;
       fx.spawn(f.x, f.y, f.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6); if (Math.random() < 0.5) fx.spawn(f.x, f.y + 8 * s, f.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
-    for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 8.1e7) continue; const fl = 0.75 + 0.25 * Math.sin(t * 23 + f.x) * Math.sin(t * 7.1 + f.z), s = f.s;
+    for (const f of L.flames) { const dx = f.x - c.x, dz = f.z - c.z; if (dx * dx + dz * dz > 8.1e7) continue; const fl = 0.92 + 0.08 * Math.sin(t * 1.7 + f.x) /* V31: a slow sway, not a flicker */, s = f.s;
       fx.bbAdd.add(f.x, f.y + 1, f.z, 3.2 * s, 3.4, 2.2, 0.9, fl); fx.bbAdd.add(f.x + 2 * s, f.y + 9 * s, f.z + s, 4 * s, 2.8, 1.1, 0.25, 0.8 * fl, 0.22, 1, 0.1, 20 * s * (0.8 + 0.3 * fl)); fx.bbAdd.add(f.x, f.y + 4, f.z, 22 * s, 0.5, 0.22, 0.06, 0.4 * fl); }
-    for (const l of L.beacons) { if (l.blink && Math.floor((t + l.x * 0.001) / l.blink) % 2) continue; const dx = l.x - c.x, dz = l.z - c.z; if (dx * dx + dz * dz > 3.6e7) continue; fx.bbAdd.add(l.x, l.y, l.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+    for (const l of L.beacons) { const dx = l.x - c.x, dz = l.z - c.z; if (dx * dx + dz * dz > 3.6e7) continue; fx.bbAdd.add(l.x, l.y, l.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
   }
   // ion bolts: a white-hot core, a glow and a long trail in the shooter's accent colour, never smaller than a few
   // pixels on screen; muzzle flashes are effects (see game.js)

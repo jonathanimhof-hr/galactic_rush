@@ -411,7 +411,7 @@ export function buildNexus(gfx, t) {
         if (arc) { arc.t += dt; for (let k = 0; k < arc.pts.length - 1; k++) { const a = arc.pts[k], b = arc.pts[k + 1], d = new Vec3().subVectors(b, a), L = d.len(); d.scale(1 / L); const f = Math.max(0, 1 - arc.t / 0.2);
             fx.bbAdd.add((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 1.2, 2.2 * f, 2.6 * f, 4 * f, 1, d.x, d.y, d.z, L * 1.05); fx.bbAdd.add((a.x + b.x) / 2, (a.y + b.y) / 2, (a.z + b.z) / 2, 6, 0.3 * f, 0.45 * f, 1.2 * f, 0.6, d.x, d.y, d.z, L * 1.1); }
           if (arc.t > 0.2) arc = null; } }
-      for (const l of lights) { if (l.blink && Math.floor((time + (l.ph || 0)) / l.blink) % 2) continue; if (l.p.dist(c) > 6000) continue; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+      for (const l of lights) { if (l.p.dist(c) > 6000) continue; /* V31: steady (they blinked) */ fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
     },
     light(me, cam) { const c = cam ? cam.pos : null; if (c && coreC.dist(c) < RC + 60) return { pos: coreC.clone(), col: [3, 3.6, 7], range: RC * 1.6 }; return null; } };
 }

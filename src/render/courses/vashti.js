@@ -265,8 +265,10 @@ export function buildVashti(gfx, t) {
           const fwd = Math.max(0, (dx * L.x + dy * L.y + dz * L.z) / dd), glow = 0.5 + 0.9 * fwd ** 4, a = 0.065 * Math.min(1, (Rr - dd) / (Rr * 0.28));
           fx.bbHaze.add(c.p.x, c.p.y, c.p.z, c.s, 0.26 * glow + 0.03, 0.25 * glow + 0.04, 0.24 * glow + 0.06, a, c.rot, c.sd[0], c.sd[1], c.sd[2]); nc++; } }
       if (cam && cam.pos.dist(carrierPos) < 1400) for (let k = 0; k < hangarLights.length; k++) { const p = hangarLights[k]; fx.bbAdd.add(p.x, p.y, p.z, 5, 2.4, 2.1, 1.6, 0.7); }
-      for (let k = 0; k < lamps.length; k++) { const p = lamps[k]; if (cam && cam.pos.dist(p) > 900) continue; const on = (Math.floor(time * 1.5 + k * 0.29) % 5) !== 0; if (on) fx.bbAdd.add(p.x, p.y, p.z, 4.5, 2.6, 1.9, 1.2, 0.8); }
-      if (cam && (weldT -= dt) < 0) { weldT = 0.05; const w = welds[Math.floor(Math.random() * welds.length)]; if (w && cam.pos.dist(w) < 1200) { fx.bbAdd.add(w.x, w.y, w.z, 6, 3, 3.4, 4, 1);
+      for (let k = 0; k < lamps.length; k++) { const p = lamps[k]; if (cam && cam.pos.dist(p) > 900) continue; fx.bbAdd.add(p.x, p.y, p.z, 4.5, 2.6, 1.9, 1.2, 0.8); } // V31: steady (one in five went dark in turn)
+      // V31: the welding torches glow steadily, softly swelling and fading (each flashed for a single frame at random, a flicker)
+      if (cam) for (let k = 0; k < welds.length; k++) { const w = welds[k]; if (cam.pos.dist(w) > 1200) continue; const s = 0.6 + 0.4 * Math.sin(time * 0.9 + k * 2.4); fx.bbAdd.add(w.x, w.y, w.z, 4.5, 3, 3.4, 4, 0.55 * s); }
+      if (cam && (weldT -= dt) < 0) { weldT = 0.05; const w = welds[Math.floor(Math.random() * welds.length)]; if (w && cam.pos.dist(w) < 1200) {
         for (let k = 0; k < 3; k++) fx.spawn(w.x, w.y, w.z, (Math.random() - 0.5) * 14, (Math.random() - 0.2) * 10, (Math.random() - 0.5) * 14, 1.2, 0.25, 0.1, 3.2, 2.2, 1.2, 1, true, 0.4, 0.05, 9.8); } }
       if (cam && (fireT -= dt) < 0) { fireT = 0.12; for (const h of hulks) if (h.p.dist(cam.pos) < 5000) { const p = h.p.clone().add(v3((Math.random() - 0.5) * h.s, (Math.random() - 0.3) * h.s * 0.5, (Math.random() - 0.5) * h.s));
         fx.spawn(p.x, p.y, p.z, 0, 3, 0, 1.2, h.s * 0.08, h.s * 0.02, 3, 1.3, 0.4, 0.9, true, 0); fx.spawn(p.x, p.y, p.z, 0, 6, 0, 5, h.s * 0.1, h.s * 0.5, 0.08, 0.075, 0.07, 0.45, false, 0.2); } }

@@ -94,7 +94,7 @@ export function gates(gfx, t, o = {}) {
     lamps.forEach((l, k) => {
       if (mode === 'count') { l.color = [1, 0.08, 0.04, 1]; l.intensity = k < lit ? 7 : 0.15; }
       else if (mode === 'go') { l.color = [0.15, 1, 0.3, 1]; l.intensity = 7; }
-      else { l.color = [1, 0.55, 0.1, 1]; l.intensity = (Math.floor(time * 3) % 5) === k ? 4 : 0.4; }
+      else { l.color = [1, 0.55, 0.1, 1]; const w = 0.5 + 0.5 * Math.cos((time * 3 / 5 - k / 5) * 6.2832); l.intensity = 0.4 + 3.6 * w * w * w * w; } // V31: the idle chase runs as a smooth wave (it stepped from lamp to lamp)
     });
   } };
 }
@@ -120,6 +120,8 @@ export function pickups(gfx, t, o = {}) {
       const p = k.it.pos, ion = k.c.ion; fx.bbAdd.add(p.x, p.y, p.z, 3.4, ion ? 0.9 : 0.15, ion ? 0.2 : 0.75, 1, 0.35); fx.bbAdd.add(p.x, p.y, p.z, 5.4, ion ? 0.5 : 0.1, ion ? 0.1 : 0.4, 0.6, 0.6, 0, 0, 0, -1); }
   } };
 }
+// V31: how far a laser gate's warning has run (0 just begun .. 1 about to fire): the gate is probed ahead of the race clock
+export function laserRamp(race, gt) { for (let k = 1; k <= 6; k++) if (race.laserActive(gt, race.time + k * 0.1)) return 1 - (k - 1) / 6; return 0; }
 // Girders and pillars sized to their collision radius (within 5%), laser gates with armoured emitters
 export function hazards(gfx, t, o = {}) {
   const items = [], g = new Geo(), lit = new Geo().mat(0, 0.4, 4, 0), HZ = [[0.95, 0.68, 0.08, 0], [0.07, 0.07, 0.08, 0]];
@@ -159,8 +161,10 @@ export function hazards(gfx, t, o = {}) {
   return { items, update(dt, time, race, fx, cam) {
     for (const v of gatesV) {
       const on = race.laserActive(v.gt, race.time), warn = !on && race.state === 'racing' && race.laserActive(v.gt, race.time + 0.6);
-      v.bIt.visible = on; v.sIt.visible = on || warn; v.sIt.intensity = on ? 0.5 + Math.random() * 0.2 : (Math.floor(time * 14) % 2 ? 0.25 : 0);
-      if ((on || warn) && cam.pos.dist(v.strobe) < 500 && Math.floor(time * 8) % 2) fx.bbAdd.add(v.strobe.x, v.strobe.y, v.strobe.z, 3, 4, 0.5, 0.2, 1);
+      // V31: the sheet burns steadily while on, and fades in over the warning (it flickered at random and strobed)
+      const ramp = warn ? laserRamp(race, v.gt) : 0;
+      v.bIt.visible = on; v.sIt.visible = on || warn; v.sIt.intensity = on ? 0.6 : 0.3 * ramp;
+      if ((on || warn) && cam.pos.dist(v.strobe) < 500) fx.bbAdd.add(v.strobe.x, v.strobe.y, v.strobe.z, 3, 4, 0.5, 0.2, on ? 0.8 : 0.8 * ramp);
     }
     // sparks raining off girders near the camera
     for (const s of sparks) { const ob = s.ob, p = P(t, ob.i, ob.type === 'hbeam' ? (Math.random() - 0.5) * 2 * t.w[ob.i] : ob.x, ob.type === 'hbeam' ? ob.y - ob.r : (Math.random() - 0.5) * 2 * t.h[ob.i]);
@@ -236,12 +240,12 @@ export function routeGuides(gfx, t, o) {
     }
   } };
 }
-// Background movers: meshes on parametric paths with blinking running lights
+// Background movers: meshes on parametric paths with running lights (V31: burning steadily; they blinked)
 export function movers(list) {
   const items = list.map(m => { m.it = { mesh: m.mesh, pos: new Vec3(), quat: new Quat(), scale: m.scale || 1, visible: true, br: m.br || 200, cast: false }; return m.it; });
   return { items, update(dt, time, fx) {
     for (const m of list) { m.path(time, m.it.pos, m.it.quat);
-      if (m.lights) for (const l of m.lights) { if (l.blink && Math.floor((time + l.ph) * l.blink) % 2) continue; const p = new Vec3(l.x, l.y, l.z).scale(m.scale || 1).applyQuat(m.it.quat).add(m.it.pos); fx.bbAdd.add(p.x, p.y, p.z, l.s, l.c[0], l.c[1], l.c[2], 1); } }
+      if (m.lights) for (const l of m.lights) { const p = new Vec3(l.x, l.y, l.z).scale(m.scale || 1).applyQuat(m.it.quat).add(m.it.pos); fx.bbAdd.add(p.x, p.y, p.z, l.s, l.c[0], l.c[1], l.c[2], 1); } }
   } };
 }
 // Distant fleet skirmish: fighters, tracer fire, flak and the odd explosion. Never near the racing line.

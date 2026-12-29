@@ -532,7 +532,7 @@ export function buildPelagos(gfx, t, o = {}) {
       if (f.t > f.life) flash = null; }
     if ((flameT -= dt) < 0) { flameT = 0.05; for (const f of flares) if (f.p.dist(c) < 4500) { const s = f.s; fx.spawn(f.p.x, f.p.y, f.p.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6);
       if (Math.random() < 0.5) fx.spawn(f.p.x, f.p.y + 8 * s, f.p.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
-    for (const f of flares) if (f.p.dist(c) < 9000) { const fl = 0.75 + 0.25 * Math.sin(time * 23 + f.p.x) * Math.sin(time * 7.1 + f.p.z); fx.bbAdd.add(f.p.x, f.p.y + 1, f.p.z, 3.2 * f.s, 3.4, 2.2, 0.9, fl);
+    for (const f of flares) if (f.p.dist(c) < 9000) { const fl = 0.92 + 0.08 * Math.sin(time * 1.7 + f.p.x) /* V31: a slow sway, not a flicker */; fx.bbAdd.add(f.p.x, f.p.y + 1, f.p.z, 3.2 * f.s, 3.4, 2.2, 0.9, fl);
       fx.bbAdd.add(f.p.x + 2 * f.s, f.p.y + 9 * f.s, f.p.z + 1 * f.s, 4 * f.s, 2.8, 1.1, 0.25, 0.8 * fl, 0.22, 1, 0.1, 20 * f.s * (0.8 + 0.3 * fl)); fx.bbAdd.add(f.p.x, f.p.y + 4, f.p.z, 22 * f.s, 0.5, 0.22, 0.06, 0.4 * fl); }
     if ((sprayT -= dt) < 0) { sprayT = 0.03; for (const s of ships || []) { const p = s.pos, alt = p.y - SEA; if (alt > 13 || p.dist(c) > 600) continue;
       const v = s.vel, sp = v.len(); if (sp < 40) continue; const k = (13 - alt) / 13;
@@ -551,7 +551,7 @@ export function buildPelagos(gfx, t, o = {}) {
       if (p.dist(c) < 5000 && Math.random() < dt * 8) { const st = p.clone().addScaled(dir, -88); fx.spawn(st.x + (Math.random() - 0.5) * 20, SEA + 1, st.z + (Math.random() - 0.5) * 20, 0, 1, 0, 6, 10, 40, 0.5, 0.55, 0.58, 0.25, false, 0.3); }
       if (p.dist(c) < 5000 && Math.random() < dt * 6) { const bw = p.clone().addScaled(dir, 92); fx.spawn(bw.x + (Math.random() - 0.5) * 10, SEA + 1.5, bw.z + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6, 2.5, 4, 16, 0.6, 0.64, 0.68, 0.3, false, 0.5); } }
     for (const it of rotors) it.quat.setAxisAngle(0, 0, 1, time * 0.8 + it.ph);
-    for (const l of lights) { if (l.blink && Math.floor((time + (l.ph || 0)) / l.blink) % 2) continue; if (l.p.dist(c) > 9000) continue; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+    for (const l of lights) { if (l.p.dist(c) > 9000) continue; /* V31: steady (they blinked) */ fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
     if (beacon.p) { const a = time * 1.6, d = v3(Math.cos(a), -0.04, Math.sin(a)); fx.bbAdd.add(beacon.p.x, beacon.p.y, beacon.p.z, 9, 3, 2.8, 2.2, 1); fx.bbAdd.add(beacon.p.x + d.x * 600, beacon.p.y + d.y * 600, beacon.p.z + d.z * 600, 22, 0.5, 0.48, 0.4, 0.5, d.x, d.y, d.z, 1200); }
   };
   return { items, env, parts, ambient, cull(cam) { fr.set(cam, gfx);
@@ -573,7 +573,7 @@ export function buildPelagos(gfx, t, o = {}) {
       // flare stacks: a roaring flame and a dark smoke trail bent by the wind
       if ((flameT -= dt) < 0) { flameT = 0.05; for (const f of flares) if (f.p.dist(c) < 4500) { const s = f.s; fx.spawn(f.p.x, f.p.y, f.p.z, 2 + Math.random() * 2, 6 + Math.random() * 6, 1, 0.5, 4 * s, 9 * s, 3.4, 1.4, 0.35, 0.9, true, 0.6);
         if (Math.random() < 0.5) fx.spawn(f.p.x, f.p.y + 8 * s, f.p.z, 6, 7, 2, 5, 8 * s, 40 * s, 0.07, 0.065, 0.06, 0.5, false, 0.15); } }
-      for (const f of flares) if (f.p.dist(c) < 9000) { const fl = 0.75 + 0.25 * Math.sin(time * 23 + f.p.x) * Math.sin(time * 7.1 + f.p.z); fx.bbAdd.add(f.p.x, f.p.y + 1, f.p.z, 3.2 * f.s, 3.4, 2.2, 0.9, fl); // core and the flame tongue bending downwind
+      for (const f of flares) if (f.p.dist(c) < 9000) { const fl = 0.92 + 0.08 * Math.sin(time * 1.7 + f.p.x) /* V31: a slow sway, not a flicker */; fx.bbAdd.add(f.p.x, f.p.y + 1, f.p.z, 3.2 * f.s, 3.4, 2.2, 0.9, fl); // core and the flame tongue bending downwind
         fx.bbAdd.add(f.p.x + 2 * f.s, f.p.y + 9 * f.s, f.p.z + 1 * f.s, 4 * f.s, 2.8, 1.1, 0.25, 0.8 * fl, 0.22, 1, 0.1, 20 * f.s * (0.8 + 0.3 * fl)); fx.bbAdd.add(f.p.x, f.p.y + 4, f.p.z, 22 * f.s, 0.5, 0.22, 0.06, 0.4 * fl); }
       // spray where any ship skims the waves
       if ((sprayT -= dt) < 0 && race) { sprayT = 0.03; for (const r of race.racers) { const s = r.ship, p = s.pos, alt = p.y - SEA; if (r.wrecked || alt > 13 || p.dist(c) > 600) continue;
@@ -598,7 +598,7 @@ export function buildPelagos(gfx, t, o = {}) {
         if (p.dist(c) < 5000 && Math.random() < dt * 6) { const bw = p.clone().addScaled(dir, 92); fx.spawn(bw.x + (Math.random() - 0.5) * 10, SEA + 1.5, bw.z + (Math.random() - 0.5) * 10, (Math.random() - 0.5) * 6, 4, (Math.random() - 0.5) * 6, 2.5, 4, 16, 0.6, 0.64, 0.68, 0.3, false, 0.5); } }
       for (const it of rotors) it.quat.setAxisAngle(0, 0, 1, time * 0.8 + it.ph);
       // lights: navigation and warning lamps, the lighthouse beam sweeping the sea
-      for (const l of lights) { if (l.blink && Math.floor((time + (l.ph || 0)) / l.blink) % 2) continue; if (l.p.dist(c) > 9000) continue; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+      for (const l of lights) { if (l.p.dist(c) > 9000) continue; /* V31: steady (they blinked) */ fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
       if (beacon.p) { const a = time * 1.6, d = v3(Math.cos(a), -0.04, Math.sin(a)); fx.bbAdd.add(beacon.p.x, beacon.p.y, beacon.p.z, 9, 3, 2.8, 2.2, 1); fx.bbAdd.add(beacon.p.x + d.x * 600, beacon.p.y + d.y * 600, beacon.p.z + d.z * 600, 22, 0.5, 0.48, 0.4, 0.5, d.x, d.y, d.z, 1200); }
     },
     light(me) { if (!flash || U.uFlash[2] < 0.5) return null; return { pos: v3(flash.x, 700, flash.z), col: [3.2, 3.5, 4.2].map(v => v * U.uFlash[2]), range: 5200 }; } };

@@ -335,6 +335,6 @@ export function buildEdenWorks(gfx, W, items) {
   let fT = 0;
   return { cull() {},
     update(dt, time, fx, cam) { mv.update(dt, time, fx); const c = cam.pos;
-      for (const l of lamps) { const d = l.p.dist(c); if (d > 1800) continue; if (l.flame) fx.bbAdd.add(l.p.x, l.p.y + Math.sin(time * 9 + l.p.x) * 0.2, l.p.z, l.s * (0.9 + 0.1 * Math.sin(time * 13 + l.p.z)), 2.2, 1.1, 0.35, 0.9); else fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.cold ? 0.8 : 1.6, l.cold ? 1.2 : 1.2, l.cold ? 1.6 : 0.7, 0.5); }
+      for (const l of lamps) { const d = l.p.dist(c); if (d > 1800) continue; if (l.flame) fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s * (0.95 + 0.05 * Math.sin(time * 1.7 + l.p.z)), 2.2, 1.1, 0.35, 0.9); /* V31: the torches burn steadily (they flickered) */ else fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.cold ? 0.8 : 1.6, l.cold ? 1.2 : 1.2, l.cold ? 1.6 : 0.7, 0.5); }
       if ((fT -= dt) < 0) { fT = 0.05; for (const f of fountains) { if (f.dist(c) > 900) continue; for (let k = 0; k < 3; k++) fx.spawn(f.x, f.y, f.z, (Math.random() - 0.5) * 3, 10 + Math.random() * 4, (Math.random() - 0.5) * 3, 1.6, 0.5, 1.4, 0.8, 0.86, 0.92, 0.6, false, 0.05, 0, 9.8); } } } };
 }

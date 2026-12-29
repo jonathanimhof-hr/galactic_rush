@@ -37,7 +37,7 @@ export class RaceView {
       v.it = v.it || new Quat(); v.it.copy(v.q).multiply(tq.setAxisAngle(0, 0, 1, v.bank));
       const visible = !r.wrecked && !(hideMe && r.isPlayer);
       v.sv.update(dt, t, { pos: v.p, quat: v.it, vel: s.vel, ctrl: r.ctrl, boosting: s.boosting, pad: s.padTimer, drifting: s.drifting, shield: s.shield, stun: s.stun,
-        hull01: Math.max(0, s.hull / s.def.hull), throttle: s.throttle, visible, invulnBlink: s.invuln > 0 && Math.floor(t * 12) % 2 === 0 }, fx, camPos, r.isPlayer ? 1.4 : detail);
+        hull01: Math.max(0, s.hull / s.def.hull), throttle: s.throttle, visible, guard: s.invuln }, fx, camPos, r.isPlayer ? 1.4 : detail);
     }
   }
 }

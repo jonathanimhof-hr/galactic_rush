@@ -17,6 +17,7 @@ import { ARENAS } from '../src/br/arena.js';
 import { LOOK, patchEnv, applyLook } from '../src/render/courses/look30.js';
 import { Ambient, KINDS, ambientScale } from '../src/render/ambient.js';
 import { Vec3 } from '../src/math.js';
+import { v31toV30 } from './v31-pbr.mjs';
 
 const root = fileURLToPath(new URL('..', import.meta.url));
 const read = f => readFileSync(root + f, 'utf8');
@@ -45,7 +46,7 @@ test('a planet-side sky becomes the lit atmosphere, with decks lit by the course
 });
 
 test('the renderer: map-only changes; the ships\' shader, the hangar\'s sky and the menus as V29 had them', () => {
-  const src = read('src/render/gfx.js');
+  const src = v31toV30(read('src/render/gfx.js')); // V31 changes the ships' shadow lookup, panel lines and bump (tests/v31.test.js): undone here
   // the shader the ships are drawn with: V29's, apart from the towers' window lighting (facades, which no ship uses) and the
   // cloud deck's shade multiplied into the shadow lookup (the world's light: the ships fly through it too)
   const a = src.indexOf('const PBR_FS = `'), b = src.indexOf('`;', a);
@@ -90,10 +91,8 @@ test('the streamed building relief frees a dropped mesh a frame later (no draw o
   assert.match(c, /freeQ\.push\(worst\.it\.mesh\)/); assert.match(c, /for \(const m of freeQ\) gfx\.freeMesh\(m\); freeQ\.length = 0;/);
 });
 
-test('V30 beside V29: its own saves, title and files; V29 kept byte for byte under /v29/', () => {
-  const build = read('build.mjs'), keys = read('src/savekeys.js'), pages = read('.github/workflows/pages.yml');
-  assert.match(build, /Galacticus V30/); assert.match(build, /galacticus-v30\.html/);
-  assert.match(keys, /galactic-rush\.v30/); assert.match(read('src/input.js'), /'galactic-rush\.v30'/);
+test('V29 kept byte for byte under /v29/ (V30 added it; since V31 the title, the save keys and the root are V31\'s: tests/v31.test.js)', () => {
+  const pages = read('.github/workflows/pages.yml');
   assert.match(pages, /dist\/site-v29/);
   const h = f => createHash('sha256').update(readFileSync(root + f)).digest('hex').slice(0, 16);
   assert.equal(h('dist/site-v29/index.html'), '388d9d0a4f57ed28'); assert.equal(h('dist/site-v29/config.js'), '219e01a2b6b22959');

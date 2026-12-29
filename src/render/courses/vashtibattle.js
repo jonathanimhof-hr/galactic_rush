@@ -2,8 +2,8 @@
 // collide (src/sim/front.js, the system of Frontline, placed by src/sim/tracks-v22.js):
 //   the bolts: a gun's muzzle glows while it charges, then the bolt crosses the corridor where the simulation has it
 //     (its core is its collision sphere; the streak behind it is light) and sparks where it strikes the far side;
-//   the flak: a shell bursting in the corridor. While it is coming, a red glow pulses at the site and a fuse light
-//     blinks at its centre, faster as it nears; then the burst's fireball, growing to the blast's radius;
+//   the flak: a shell bursting in the corridor. While it is coming, a red glow swells at the site and a fuse light at its
+//     centre brightens as it nears (V31: they pulsed and blinked ever faster); then the burst's fireball, growing to the blast's radius;
 //   the fighters shot down: a fighter tumbles through the corridor trailing fire and bursts (the simulation's wreckage);
 //   round the course: fighters of both sides wheeling in pairs and firing at each other, now and then one blowing up;
 //     the capital ships' turbolasers, beams between the fleets with flashes where they strike; explosions on the enemy
@@ -75,10 +75,10 @@ export function buildVashtiBattle(gfx, t, items, { R, allies, foes, burning = []
           beam(b.it.pos, tail, 0.7, b.col, 0.8); if (fx) fx.bbAdd.add(b.it.pos.x, b.it.pos.y, b.it.pos.z, 8, b.col[0], b.col[1], b.col[2], 0.5);
           const cyc = Math.floor((rt + o.phase) / o.period); if (cyc !== b.last) { b.last = cyc; if (cam && cam.pos.dist(b.mz) < 700) sfx.push({ kind: 'blast', pos: b.mz.clone(), k: 0.35 }); if (fx) fx.explosion(b.mz, null, 1.2); }
           if (st.k > 0.93 && fx) { const hit = frame(o.i, -o.side * (t.w[o.i] + 2), o.y, 0, tmp); fx.burst(hit, 10, 18, 1.2, 2, [b.col[0], b.col[1], b.col[2], 1], { add: true, drag: 1.4, s1: 3 }); } } }
-      // ---- the flak: a pulsing glow while the shell comes, a fuse light blinking faster; the burst
+      // ---- the flak: a glow swelling while the shell comes (V31: no longer pulsing ever faster); the burst
       for (const f of flaks) { const o = f.o, st = inRace ? shellAt(o, rt) : { state: 0 }, p = f.it.pos;
         f.it.visible = st.state === 1;
-        if (st.state === 1) { const k = st.k, pulse = 0.5 + 0.5 * Math.sin(rt * (8 + 26 * k)); f.it.scale = o.r * (1.6 - 0.6 * k); f.it.opacity = (0.05 + 0.12 * k) * (0.6 + 0.4 * pulse);
+        if (st.state === 1) { const k = st.k, pulse = 0.55 + 0.45 * k; /* V31: the glow swells steadily as the shell comes (it pulsed ever faster, a flicker) */ f.it.scale = o.r * (1.6 - 0.6 * k); f.it.opacity = (0.05 + 0.12 * k) * (0.6 + 0.4 * pulse);
           if (fx) { fx.bbAdd.add(p.x, p.y, p.z, 2 + 3 * k, 3 * pulse, 0.5 * pulse, 0.2 * pulse, 1); if (Math.random() < dt * 30 * k) { const a = Math.random() * 6.28, e = Math.random() * 2 - 1, rr = o.r * 1.4, s = Math.sqrt(1 - e * e);
             fx.spawn(p.x + Math.cos(a) * s * rr, p.y + e * rr, p.z + Math.sin(a) * s * rr, -Math.cos(a) * s * rr * 2.2, -e * rr * 2.2, -Math.sin(a) * s * rr * 2.2, 0.4, 0.5, 0.1, 3, 0.8, 0.3, 1, true); } } }
         if (st.state === 2) { fireball(p, st.rad, st.k, 1.6); const cyc = Math.floor((rt + o.phase) / o.period);

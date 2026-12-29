@@ -152,7 +152,7 @@ class Game {
       this.gfx.render({ items: course.items, env: course.env, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, lights: [], shadowCenter: cam.pos, overlay: this.cockpit.items }, cam, 0);
     }
     const hc = this.hangar.camera(0); cam.pos.copy(hc.pos); cam.fwd.subVectors(hc.at, hc.pos).normalize();
-    this.gfx.render({ items: this.hangar.items, env: this.hangar.env, lights: this.hangar.lights, shadowCenter: new Vec3(0, 1, 0) }, cam, 0);
+    this.gfx.render({ items: this.hangar.items, env: this.hangar.env, lights: this.hangar.lights, shadowCenter: new Vec3(0, 1, 0), shadowNear: 6 }, cam, 0);
     this.fx.begin(); this.gfx.gl.finish();
   }
 
@@ -357,12 +357,12 @@ class Game {
     if (this.bench) this.benchFrame(realDt); else this.dynamicRes(realDt);
     this.input.pollPad(); this.handleInput();
     this.fx.begin();
-    let items, lights = [], overlay = null, env, shadowCenter, hex = null, r = null;
+    let items, lights = [], overlay = null, env, shadowCenter, shadowNear = 0, hex = null, r = null;
     this.rig.cam.near = 0.3; // V27: every camera starts each frame with the near plane in close; only the Battlecruiser's reveal and outside shots move it out
     if (this.scene.kind === 'course') r = this.updateCourse(raw);
     else if (this.scene.kind === 'br') r = this.br.update(raw); // V13
-    if (r) ({ items, lights, overlay, env, shadowCenter, hex } = r);
-    else { const H = this.hangar, hc = H.camera(this.t); this.rig.set(hc.pos, hc.at, null, hc.fov); items = H.items.concat(H.update(raw, this.t, this.fx, this.rig.cam)); lights = H.lights; env = H.env; shadowCenter = new Vec3(0, 1.8, 0); this.gfx.post.radial = 0; this.gfx.post.ca = 0; }
+    if (r) ({ items, lights, overlay, env, shadowCenter, shadowNear = 0, hex } = r);
+    else { const H = this.hangar, hc = H.camera(this.t); this.rig.set(hc.pos, hc.at, null, hc.fov); items = H.items.concat(H.update(raw, this.t, this.fx, this.rig.cam)); lights = H.lights; env = H.env; shadowCenter = new Vec3(0, 1.8, 0); shadowNear = H.mode === 'podium' ? 10 : 6; this.gfx.post.radial = 0; this.gfx.post.ca = 0; }
     { const po = this.gfx.post, want = this.state === 'intro' || this.state === 'finishing' || this.state === 'title' ? 0.105 : 0; po.bars += (want - po.bars) * Math.min(1, raw * 2.5); } // cinematic letterbox
     this.fx.update(this.state === 'paused' ? 0 : raw);
     this.gfx.post.flash = Math.max(0, this.gfx.post.flash - raw * 3);
@@ -370,7 +370,7 @@ class Game {
     this.gfx.resize(innerWidth, innerHeight);
     VIS.reset(); if (r && this.scene.course.cull) this.scene.course.cull(this.rig.cam, raw); // culling and LOD with the frame's final camera
     if (this.shotCam && this.shotShadow) shadowCenter = new Vec3(...this.shotCam.at); // test hook: sun shadows around what a test view looks at
-    this.gfx.render({ items, overlay, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, env, lights, shadowCenter, hex }, this.rig.cam, raw);
+    this.gfx.render({ items, overlay, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, env, lights, shadowCenter, shadowNear, hex }, this.rig.cam, raw); // V31: shadowNear, the fine shadow map round the player's ship
     if (this.scene.kind === 'course' && !this.scene.attract && (this.state === 'race' || this.state === 'finishing')) this.racefx.hud(raw);
     else if (this.scene.kind === 'br') this.br.drawHud(raw); // V13
     this.input.endFrame();
@@ -414,7 +414,7 @@ class Game {
     }
     const overlay = cockpit ? this.cockpitItems(sc, me) : null;
     const items = sc.course.items.concat(sc.view.items(), this.racefx.items());
-    return { items, lights: this.racefx.lights(me), overlay, env: sc.course.env, shadowCenter: me && !sc.attract ? sc.view.visOf(me).p : this.rig.cam.pos.clone().addScaled(this.rig.cam.fwd, 40), hex: sc.course.hexState ? sc.course.hexState(me) : null };
+    return { items, lights: this.racefx.lights(me), overlay, env: sc.course.env, shadowCenter: me && !sc.attract ? sc.view.visOf(me).p : this.rig.cam.pos.clone().addScaled(this.rig.cam.fwd, 40), shadowNear: me && !sc.attract ? 9 : 0, hex: sc.course.hexState ? sc.course.hexState(me) : null };
   }
   cockpitItems(sc, me) {
     const v = sc.view.visOf(me), c = this.cockpit, s = me.ship;

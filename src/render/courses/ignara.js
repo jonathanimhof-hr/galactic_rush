@@ -354,7 +354,7 @@ export function buildIgnara(gfx, t) {
       if (erupting > 0) { erupting -= dt; for (let k = 0; k < 6; k++) { const a = Math.random() * 6.283, sp = 120 + Math.random() * 200; fx.spawn(crater.x, crater.y + 40, crater.z, Math.cos(a) * sp * 0.5, sp, Math.sin(a) * sp * 0.5, 6 + Math.random() * 3, 18, 8, 3.4, 1.4, 0.3, 1, true, 0, 0, 40); }
         if (Math.random() < dt * 10) fx.spawn(crater.x, crater.y + 100, crater.z, 0, 80, 0, 14, 200, 900, 0.06, 0.045, 0.04, 0.6, false, 0.03);
         fx.bbAdd.add(crater.x, crater.y + 120, crater.z, 900, 2.2, 0.7, 0.15, Math.min(1, erupting)); }
-      for (const l of lights) { if (l.blink && Math.floor((time + (l.ph || 0)) / l.blink) % 2) continue; if (l.p.dist(c) > 7000) continue; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
+      for (const l of lights) { if (l.p.dist(c) > 7000) continue; /* V31: steady (they blinked) */ fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.s, l.c[0], l.c[1], l.c[2], 1); }
       for (const h of hz) if (h.o.kind === 'basalt' && h.p.dist(c) < 400 && Math.random() < dt * 3) { const p = h.p; fx.spawn(p.x, p.y - t.h[h.o.i], p.z, 0, 4, 0, 3, 2, 12, 0.2, 0.09, 0.05, 0.3, false, 0.1); }
     },
     // the lava lights the ship's underside wherever it flies over it

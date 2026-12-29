@@ -191,13 +191,13 @@ export function buildFrontBattle(gfx, t, W, items) {
           const x = cxk + Math.cos(a) * r0, z = czk + Math.sin(a * 1.3) * r0, y = 380 + (k % 4) * 150 + Math.sin(a * 2) * 60, vx = -Math.sin(a) * r0 * 0.3, vz = Math.cos(a * 1.3) * r0 * 0.39;
           fx.bbAdd.add(x, y, z, 2.2, k % 3 ? 3 : 1, k % 3 ? 1.2 : 2, k % 3 ? 0.4 : 3, 1, vx, 0, vz, 3); } }
       // ---- fires flicker; embers and smoke near the camera
-      if (fx && cam) { for (const f of W.fires) { const d = Math.hypot(f.p.x - cam.pos.x, f.p.z - cam.pos.z); if (d > 1800) continue; const fl = 0.7 + 0.3 * Math.sin(time * 9 + f.p.x) * Math.sin(time * 13 + f.p.z);
+      if (fx && cam) { for (const f of W.fires) { const d = Math.hypot(f.p.x - cam.pos.x, f.p.z - cam.pos.z); if (d > 1800) continue; const fl = 0.9 + 0.1 * Math.sin(time * 1.7 + f.p.x); /* V31: a slow sway, not a flicker */
           fx.bbAdd.add(f.p.x, f.p.y + 2 * f.k, f.p.z, 4 * f.k * fl, 3.2, 1.3, 0.35, 1, 0, 2, 0, 0); fx.bbAdd.add(f.p.x, f.p.y + 4 * f.k, f.p.z, 2.4 * f.k, 2.4, 0.8, 0.2, 0.8 * fl, 0, 3, 0, 0); }
         if ((emberT -= dt) <= 0) { emberT = 0.08; for (const f of W.fires) { if (Math.hypot(f.p.x - cam.pos.x, f.p.z - cam.pos.z) > 500 || R() > 0.3) continue; fx.spawn(f.p.x + (R() - 0.5) * 3, f.p.y + 2, f.p.z + (R() - 0.5) * 3, (R() - 0.5) * 3, 6 + R() * 5, (R() - 0.5) * 3, 1.2, 0.18, 0.05, 3, 1.4, 0.4, 1, true, 0.5);
             fx.smoke(v3(f.p.x, f.p.y + 4 * f.k, f.p.z), v3(WIND[0] * 8, 3, WIND[1] * 8), 3 * f.k, 4, 0.08); } } }
       // ---- the invasion zone's hazards, where the simulation has them
       for (const s of shells) { const st = shellAt(s.o, rt), o = s.o, inRace = race && race.state === 'racing';
-        s.it.visible = inRace && st.state === 1; if (s.it.visible) { const pulse = 0.5 + 0.5 * Math.sin(rt * (8 + st.k * 22)); s.it.intensity = 2 + 5 * st.k * pulse; s.it.scale = o.r * (1.2 - 0.2 * st.k);
+        s.it.visible = inRace && st.state === 1; if (s.it.visible) { const pulse = 0.55 + 0.45 * st.k; /* V31: swells steadily (it pulsed ever faster, a flicker) */ s.it.intensity = 2 + 5 * st.k * pulse; s.it.scale = o.r * (1.2 - 0.2 * st.k);
           if (st.k > 0.35 && o.strafe == null) { const c = frame(o.i, o.x, o.y, 0, new Vec3()); beam(c.clone().add(v3(0, 900, 0)), c, 0.25, [1, 0.1, 0.05, 1], 0.5 + 0.5 * st.k); } // V22: a strafing run's impacts come from the fighter (frontair.js)
           if (st.k > 0.86 && fx && o.strafe == null) { const c = frame(o.i, o.x, o.y, 0, new Vec3()), k = (st.k - 0.86) / 0.14; fx.spawn(c.x, c.y + 260 * (1 - k), c.z, 0, -600, 0, 0.05, 1.2, 0.6, 4, 2.4, 1, 1, true, 0, 0.06); } }
         if (inRace && st.state === 2) { const c = frame(o.i, o.x, o.y, 0, new Vec3()); fireball(c, st.rad, st.k, 1.4);

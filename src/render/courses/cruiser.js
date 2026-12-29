@@ -273,14 +273,14 @@ export function buildCruiser(gfx, t) {
       if (fx && cam && (!insideHull(cam.pos, 2) || inRoom(cam.pos))) { for (const e of HULL.engines) fx.bbAdd.add(e.p.x, e.p.y, e.p.z, e.r * 1.7, 0.3, 0.5, 1.3, 0.7);
         const on = time % 1.7 < 0.2; for (const l of HULL.lights) { if (l.kind !== 'amber' && !on) continue; const c = LIGHTC[l.kind]; fx.bbAdd.add(l.p.x, l.p.y, l.p.z, l.kind === 'amber' ? 5 : 16, c[0], c[1], c[2], 1); } }
       // fires and sparks in the starboard hangar and the damaged corridors
-      if (fx && cam && W.fires) { for (const f of W.fires) { const d = cam.pos.dist(f.p); if (d > 700) continue; const fl = 0.7 + 0.3 * Math.sin(time * 9 + f.p.x) * Math.sin(time * 13 + f.p.z);
+      if (fx && cam && W.fires) { for (const f of W.fires) { const d = cam.pos.dist(f.p); if (d > 700) continue; const fl = 0.9 + 0.1 * Math.sin(time * 1.7 + f.p.x); /* V31: a slow sway, not a flicker */
           fx.bbAdd.add(f.p.x, f.p.y + 2 * f.k, f.p.z, 4 * f.k * fl, 3.2, 1.3, 0.35, 1); fx.bbAdd.add(f.p.x, f.p.y + 4 * f.k, f.p.z, 2.4 * f.k, 2.4, 0.8, 0.2, 0.8 * fl);
           if (Math.random() < dt * 3) fx.smoke(v3(f.p.x, f.p.y + 4 * f.k, f.p.z), v3(0, 4, 0), 3 * f.k, 4, 0.08); } }
       if (fx && cam && race && (sparkT -= dt) < 0) { sparkT = 0.06; const me = race.player || race.racers[0]; if (me) { const i = t.wrapIdx(me.ti + 6 + Math.floor(Math.random() * 30)), d = dmgOf(i);
           if (d > 0.3 && Math.random() < d) { const side = Math.random() < 0.5 ? -1 : 1, p = FP(i, side * (wE(i) + 0.4), 2 * hE(i) * Math.random()); for (let k = 0; k < 6; k++) fx.spawn(p.x, p.y, p.z, (Math.random() - 0.5) * 16 - t.bin[i].x * side * 8, Math.random() * 10, (Math.random() - 0.5) * 16 - t.bin[i].z * side * 8, 0.5 + Math.random() * 0.4, 0.25, 0.05, 3, 1.8, 0.6, 1, true, 0.5, 0.04, 18); } } }
       // the hazards, where the simulation has them: a conduit glows and spits sparks, then bursts; wreckage falls and bursts
       for (const s of shells) { const st = inRace ? shellAt(s.o, rt) : { state: 0 }, o = s.o;
-        if (st.state === 1 && fx && cam && cam.pos.dist(s.c) < 500) { const k = st.k, pulse = 0.5 + 0.5 * Math.sin(rt * (8 + k * 24)); fx.bbAdd.add(s.wall.x, s.wall.y, s.wall.z, 2 + 4 * k * pulse, 2.5, 1.2, 0.4, 1);
+        if (st.state === 1 && fx && cam && cam.pos.dist(s.c) < 500) { const k = st.k, pulse = 0.55 + 0.45 * k; /* V31: swells steadily (it pulsed ever faster, a flicker) */ fx.bbAdd.add(s.wall.x, s.wall.y, s.wall.z, 2 + 4 * k * pulse, 2.5, 1.2, 0.4, 1);
           if (Math.random() < 0.5) fx.spawn(s.wall.x, s.wall.y, s.wall.z, (Math.random() - 0.5) * 14, Math.random() * 8, (Math.random() - 0.5) * 14, 0.4, 0.2, 0.05, 3, 1.6, 0.5, 1, true, 0.3, 0.04, 14); }
         if (st.state === 2) { fireball(s.c, st.rad, st.k, 1.4); const cyc = Math.floor((rt + o.phase) / o.period); if (cyc !== s.last) { s.last = cyc; if (fx) fx.explosion(s.c, null, 2.6); sfx.push({ kind: 'blast', pos: s.c.clone(), k: 1 }); } } }
       for (const w of wreckIts) { const o = w.o, st = inRace ? wreckAt(t, o, rt) : { state: 0 };

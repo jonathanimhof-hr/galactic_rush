@@ -12,7 +12,7 @@ import { brPilots } from './field.js';
 import { ArenaView } from './view.js';
 import { BRHud } from './hud.js';
 
-const STATS_KEY = 'galactic-rush.v30.br'; // V30's own key (V29's statistics, else V28's, V27's, V26's, V25's, V24's, V23's, V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
+const STATS_KEY = 'galactic-rush.v31.br'; // V31's own key (V30's statistics, else V29's, V28's, V27's, V26's, V25's, V24's, V23's, V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
 const LEVEL_IDS = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.', pro: 'Steadier aim, some evasion.', ace: 'Leads its shots, dodges, uses cover.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };
@@ -205,7 +205,7 @@ export class BattleRoyale {
     g.audio.rivals(rd.racers.filter(r => r !== me && !r.wrecked).map(r => ({ id: r.id, pos: r.ship.pos, vel: r.ship.vel })), g.rig.cam.pos, me && !me.wrecked ? me.ship.vel : new Vec3());
     const overlay = cockpit ? this.cockpit(v, me) : null;
     const items = sc.view.items().concat(sc.rv.items());
-    return { items, lights: sc.view.lights(focus, v, g.rig.cam, rd, this.flashes, r => this.accentOf(r)), overlay, env: sc.view.env, shadowCenter: v ? v.p : g.rig.cam.pos, hex: null };
+    return { items, lights: sc.view.lights(focus, v, g.rig.cam, rd, this.flashes, r => this.accentOf(r)), overlay, env: sc.view.env, shadowCenter: v ? v.p : g.rig.cam.pos, shadowNear: v ? 9 : 0, hex: null };
   }
   // the cockpit's glass and its instrument screen (speed, boost, hull, ships left)
   cockpit(v, me) { const g = this.g, c = g.cockpit, s = me.ship; for (const it of c.items) { it.pos.copy(g.rig.cam.pos); it.quat.copy(v.q); }

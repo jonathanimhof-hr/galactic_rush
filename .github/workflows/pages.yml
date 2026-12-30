@@ -1,5 +1,6 @@
-# Galacticus V31 (formerly Galactic Rush): builds the game and publishes it to GitHub Pages on every push to main.
-#   /       the V31 game, Galacticus (the flicker removed: no surface fights another for its pixels, no star or particle sparkles; every map's graphics reworked; every ship rebuilt in detail; the special races Paradox and Hyperdrive; the main menu in three sections; Season Points and the Season 1 pass; sixteen courses with Eden Prime, Cryost, Skyreach, Ascension, Frontline, Halo of Vashti, Dune Expanse, Atlantis and the battlecruiser, all raced online too; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+# Galacticus V32 (formerly Galactic Rush): builds the game and publishes it to GitHub Pages on every push to main.
+#   /       the V32 game, Galacticus (temporal anti-aliasing; faster loading: each course is built when it is first needed; the flicker removed: no surface fights another for its pixels, no star or particle sparkles; every map's graphics reworked; every ship rebuilt in detail; the special races Paradox and Hyperdrive; the main menu in three sections; Season Points and the Season 1 pass; sixteen courses with Eden Prime, Cryost, Skyreach, Ascension, Frontline, Halo of Vashti, Dune Expanse, Atlantis and the battlecruiser, all raced online too; Battle Royale on Neon Spire, Foundry Trench and Pelagos; multiplayer and accounts through the same server as V12)
+#   /v31/   the V31 game, exactly as published before V32 (dist/site-v31); it keeps its own saves
 #   /v30/   the V30 game, exactly as published before V31 (dist/site-v30); it keeps its own saves
 #   /v29/   the V29 game, exactly as published before V30 (dist/site-v29); it keeps its own saves
 #   /v28/   the V28 game, exactly as published before V29 (dist/site-v28); it keeps its own saves
@@ -59,9 +60,10 @@ jobs:
           GR_FIREBASE_API_KEY: ${{ vars.GR_FIREBASE_API_KEY }}
           GR_FIREBASE_PROJECT_ID: ${{ vars.GR_FIREBASE_PROJECT_ID }}
         run: node build.mjs --require-online
-      - name: Keep the V30 game at /v30/, the V29 game at /v29/, the V28 game at /v28/, the V27 game at /v27/, the V26 game at /v26/, the V25 game at /v25/, the V24 game at /v24/, the V23 game at /v23/, the V22 game at /v22/, the V21 game at /v21/, the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
+      - name: Keep the V31 game at /v31/, the V30 game at /v30/, the V29 game at /v29/, the V28 game at /v28/, the V27 game at /v27/, the V26 game at /v26/, the V25 game at /v25/, the V24 game at /v24/, the V23 game at /v23/, the V22 game at /v22/, the V21 game at /v21/, the V20 game at /v20/, the V19 game at /v19/, the V18 game at /v18/, the V17 game at /v17/, the V16 game at /v16/, the V15 game at /v15/, the V14 game at /v14/, the V13 game at /v13/, the V12 game at /v12/ and the V11 game at /v11/
         run: |
-          mkdir -p dist/site/v30 dist/site/v29 dist/site/v28 dist/site/v27 dist/site/v26 dist/site/v25 dist/site/v24 dist/site/v23 dist/site/v22 dist/site/v21 dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          mkdir -p dist/site/v31 dist/site/v30 dist/site/v29 dist/site/v28 dist/site/v27 dist/site/v26 dist/site/v25 dist/site/v24 dist/site/v23 dist/site/v22 dist/site/v21 dist/site/v20 dist/site/v19 dist/site/v18 dist/site/v17 dist/site/v16 dist/site/v15 dist/site/v14 dist/site/v13 dist/site/v12 dist/site/v11
+          cp dist/site-v31/index.html dist/site-v31/config.js dist/site/v31/
           cp dist/site-v30/index.html dist/site-v30/config.js dist/site/v30/
           cp dist/site-v29/index.html dist/site-v29/config.js dist/site/v29/
           cp dist/site-v28/index.html dist/site-v28/config.js dist/site/v28/

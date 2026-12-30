@@ -12,7 +12,7 @@ import { brPilots } from './field.js';
 import { ArenaView } from './view.js';
 import { BRHud } from './hud.js';
 
-const STATS_KEY = 'galactic-rush.v31.br'; // V31's own key (V30's statistics, else V29's, V28's, V27's, V26's, V25's, V24's, V23's, V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
+const STATS_KEY = 'galactic-rush.v32.br'; // V32's own key (V31's statistics, else V30's, V29's, V28's, V27's, V26's, V25's, V24's, V23's, V22's, V21's, V20's, V19's, V18's, V17's, V16's, V15's, V14's, V13's, are copied once by src/savekeys.js) (local statistics of this mode only: no credits, no career change)
 const LEVEL_IDS = ['rookie', 'pro', 'ace', 'elite', 'master', 'legend'];
 const LEVEL_NOTE = { rookie: 'Slow to react, wide of the mark, rarely shields.', pro: 'Steadier aim, some evasion.', ace: 'Leads its shots, dodges, uses cover.',
   elite: 'Accurate, quick to shield, hard to pin down.', master: 'Near-perfect aim in ships upgraded one level.', legend: 'Perfect lead, instant reactions, ships upgraded three levels.' };
@@ -120,7 +120,7 @@ export class BattleRoyale {
 
   // ---------- a round ----------
   start() {
-    const g = this.g, arena = getArena(this.sel.arena), course = g.courses.get(arena.def.track);
+    const g = this.g, arena = getArena(this.sel.arena), course = g.courseOf(arena.def.track); // V32: built on first use
     let view = this.views.get(arena.id); if (!view) { view = new ArenaView(g.gfx, course, arena); this.views.set(arena.id, view); } view.release(); this.view = view;
     const shipId = SHIPS[g.opts.ship].id, player = { shipId, def: g.progress.effectiveDef(shipId), livery: g.progress.livery(shipId) };
     const seed = g.autotest && g.brSeed ? g.brSeed : (Math.random() * 2 ** 31) >>> 0;
@@ -291,7 +291,7 @@ export class BattleRoyale {
   // the HUD, after the frame is drawn (it uses the frame's projection)
   drawHud(raw) {
     const g = this.g, sc = this.scene; if (!sc || !(g.state === 'brPlay' || g.state === 'brPaused')) return;
-    const rd = sc.round, me = rd.player, focus = this.focus && !this.focus.wrecked ? this.focus : me, W = innerWidth, H = innerHeight, m = g.gfx.vp, cam = g.rig.cam;
+    const rd = sc.round, me = rd.player, focus = this.focus && !this.focus.wrecked ? this.focus : me, W = innerWidth, H = innerHeight, m = g.gfx.vpU, cam = g.rig.cam; // V32: without the TAA jitter
     const project = p => { const x = m[0] * p.x + m[4] * p.y + m[8] * p.z + m[12], y = m[1] * p.x + m[5] * p.y + m[9] * p.z + m[13], w = m[3] * p.x + m[7] * p.y + m[11] * p.z + m[15];
       if (w <= 0.1) return { behind: true, x: (x / Math.max(1e-3, Math.abs(w)) * 0.5 + 0.5) * W, y: (1 - (y / Math.max(1e-3, Math.abs(w)) * 0.5 + 0.5)) * H }; return { x: (x / w * 0.5 + 0.5) * W, y: (1 - (y / w * 0.5 + 0.5)) * H }; };
     // who is in sight of the ship the camera follows (10 times a second): a free line, within 1.3 km

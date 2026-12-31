@@ -4,7 +4,7 @@
 import { installSaveKeys } from './savekeys.js';
 import { Vec3, Quat, clamp, wrapDelta, makeRng } from './math.js';
 import { SHIPS, AI_ROSTER, DIFFICULTY, CHAMPIONSHIP, CHAMPIONSHIP_ROUNDS, SIM_DT, shipById } from './config.js';
-import { getTrack, TRACK_DEFS, SOLO_DEFS, SPECIAL_DEFS, ALL_DEFS, courseLabel } from './sim/tracks.js';
+import { getTrack, TRACK_DEFS, SOLO_DEFS, SPECIAL_DEFS, courseLabel } from './sim/tracks.js';
 import { Race } from './sim/race.js';
 import { Championship } from './sim/championship.js';
 import { GFX, PRESETS } from './render/gfx.js';
@@ -43,7 +43,7 @@ import { BattleRoyale } from './br/game.js';
 const COURSES_V12 = new Set(['pelagos', 'nexus']); // courses whose layout V12 changed (new obstacles)
 const $ = s => document.querySelector(s);
 const DEFAULTS = { handling: 'relaxed', sound: 'on', master: 0.8, music: 0.55, sfx: 0.9, sens: 1, padSens: 1, invert: 'false', assist: '0.3', cam: 'chase', preset: '',
-  shadows: 'on', ao: 'on', volumetrics: 'on', motionBlur: 'on', grain: 'on', ca: 'on', flare: 'on', taa: 'on' /* V32: temporal anti-aliasing */, resScale: 1, dynRes: 'on', fov: 72, shake: 1, hudScale: 1,
+  shadows: 'on', ao: 'on', volumetrics: 'on', motionBlur: 'on', grain: 'on', ca: 'on', flare: 'on', resScale: 1, dynRes: 'on', fov: 72, shake: 1, hudScale: 1,
   reducedMotion: 'off', fpsCounter: 'off', rumble: 'on' };
 const PRESET_TOGGLES = { low: { shadows: 'off', ao: 'off', volumetrics: 'off', motionBlur: 'on', grain: 'off', ca: 'off' }, medium: { shadows: 'on', ao: 'off', volumetrics: 'on', motionBlur: 'on', grain: 'on', ca: 'off' },
   high: { shadows: 'on', ao: 'on', volumetrics: 'on', motionBlur: 'on', grain: 'on', ca: 'on' }, ultra: { shadows: 'on', ao: 'on', volumetrics: 'on', motionBlur: 'on', grain: 'on', ca: 'on' } };
@@ -52,7 +52,6 @@ const params = new URLSearchParams(location.search);
 // the artifact viewer drops query strings but passes a plain #anchor, so #bench / #bench-short also start the benchmark
 if (/^#bench(-short)?$/.test(location.hash)) params.set('bench', location.hash === '#bench-short' ? 'short' : '1');
 const nextFrame = () => new Promise(r => requestAnimationFrame(() => r()));
-const ALL_IDS = new Set(ALL_DEFS.map(d => d.id)); // V32
 const tmp = new Vec3(), loc = {};
 
 class Game {
@@ -75,30 +74,26 @@ class Game {
     this.opts = { mode: params.get('mode') || 'quick', track: params.get('track') || 'foundry', laps: +(params.get('laps') || 3), diff: params.get('diff') || 'pro', ship: params.has('ship') ? +params.get('ship') : Math.max(0, SHIPS.findIndex(s => s.id === this.progress.profile.selectedShip)) };
     this.timeScale = +(params.get('ts') || 1); this.autotest = params.has('autotest'); this.camMode = this.settings.cam;
     this.state = 'loading'; this.acc = 0; this.t = 0; this.fps = 60; this.frames = 0; this.fpsT = 0; this.res = 1; this.ftAcc = 0; this.ftN = 0; this.slowmo = 0;
-    this.courses = new Map(); this.maps = new Map(); this.loadLog = []; this.courseLoad = null; // V32: courses built on first use
+    this.courses = new Map(); this.maps = new Map();
     this.applySettings(false);
     addEventListener('resize', () => this.gfx.resize(innerWidth, innerHeight));
     const unlock = () => { this.audio.init(); this.audio.configure(this.settings); };
     addEventListener('pointerdown', unlock); addEventListener('keydown', unlock);
     this.touch = matchMedia('(pointer: coarse)').matches && !matchMedia('(pointer: fine)').matches;
     // loading with real progress
-    // V32: only the course the title flies over is built now (or the one a test link asks for); every other course is built
-    // the first time it is needed (courseOf), behind a loading screen of its own, and kept for the rest of the session
-    const first = this.firstCourse();
     const steps = [['Generating liveries and textures', () => { for (const a of AI_ROSTER) new ShipVisual(this.gfx, shipById(a.ship), liveryFor({ name: a.name, paint: a.paint, id: 0, ship: { def: shipById(a.ship) } })); for (const d of SHIPS) new ShipVisual(this.gfx, d, liveryFor({ isPlayer: true, ship: { def: d } })); }],
-      ...(first ? [[`Building ${this.courseName(first)}`, () => this.prepCourse(first)]] : []),
+      ...TRACK_DEFS.map(d => [`Building ${courseLabel(d)}`, () => this.prepCourse(d.id)]), ...SPECIAL_DEFS.map(d => [`Building ${d.name}`, () => this.prepCourse(d.id)]), // V28: and the special races
       ['Lighting the hangar', () => { this.hangar = buildHangar(this.gfx); this.gfx.buildEnv(this.hangar.env); }],
       ['Building ships', () => { for (const s of SHIPS) shipModel(this.gfx, s); for (const a of AI_ROSTER) shipModel(this.gfx, shipById(a.ship), a.paint); this.cockpit = this.makeCockpit(); }],
-      ['Compiling shaders', () => this.programsReady()], // V32: the browser compiles them meanwhile; the loading screen goes on
-      ['Warming up shaders', () => { this.warmup(); this.gfx.finishPrograms(); }]];
-    for (let k = 0; k < steps.length; k++) { this.loadProgress(k / steps.length, steps[k][0]); await nextFrame(); await nextFrame(); await steps[k][1](); }
+      ['Warming up shaders', () => this.warmup()]];
+    for (let k = 0; k < steps.length; k++) { this.loadProgress(k / steps.length, steps[k][0]); await nextFrame(); await nextFrame(); steps[k][1](); }
     this.loadProgress(1, 'Ready'); $('#loading').classList.add('done'); this.ready = true;
     this.ff = secs => { const n = Math.round(secs / SIM_DT), sc = this.scene; if (this.state === 'intro') this.endIntro(); for (let k = 0; k < n; k++) { sc.race.step(SIM_DT, null); if (k % 60 === 0) this.racefx.events(sc.race, true); } this.racefx.events(sc.race, true); this.rig.snap = true; return sc.race.time; };
     if (params.has('bench')) this.runBench();
     else if (params.has('skipmenu') && params.get('mode') === 'br') { this.br.sel.diff = params.get('diff') || 'pro'; this.br.sel.arena = ['foundry', 'pelagos'].includes(params.get('arena')) ? params.get('arena') : 'spire'; this.brSeed = +params.get('seed') || 0; this.br.start(); } // V13: straight into a Battle Royale round (tests)
-    else if (params.has('skipmenu')) { this.opts.mode = params.get('mode') || 'quick'; this.startRace(false); }
+    else if (params.has('skipmenu')) { this.opts.mode = params.get('mode') || 'quick'; this.startRace(); }
     else if (params.get('view') === 'hangar') { this.toShipSelect(); }
-    else { this.startAttract(first); this.state = 'title'; this.ui.title(this.touch); }
+    else { this.startAttract(); this.state = 'title'; this.ui.title(this.touch); }
     this.last = performance.now();
     requestAnimationFrame(t => this.frame(t));
   }
@@ -117,7 +112,6 @@ class Game {
     const cfg = { ...base, shadow: on('shadows') ? (base.shadow || 1024) : 0, ao: on('ao'), shafts: on('volumetrics') };
     this.gfx.configure(cfg); this.gfx.lodBias = cfg.lod ?? 1; this.res = 1; this.gfx.setRes(+s.resScale); this.gfx.resize(innerWidth, innerHeight);
     const rm = on('reducedMotion'); this.gfx.post.grain = on('grain') ? 0.03 : 0; this.gfx.post.flare = on('flare') ? 1 : 0; this.reduced = rm;
-    this.gfx.taaOn = s.taa !== 'off'; // V32
     document.documentElement.style.setProperty('--hud', String(s.hudScale));
     $('#fps').hidden = !on('fpsCounter');
     this.audio.configure(s);
@@ -142,54 +136,21 @@ class Game {
   }
   trackLen(id) { const t = getTrack(id); return t.sprint ? t.sprint.dist : t.length; } // V28: a special race's length is its start to its finish
   prepCourse(id) {
-    const t0 = performance.now(), track = getTrack(id), course = buildCourse(this.gfx, track); this.gfx.buildEnv(course.env);
-    this.courses.set(id, course); this.loadLog.push({ id, ms: Math.round(performance.now() - t0) });
-  }
-  // V32: the course the title shows first: a test link's course (skipmenu, bench, a Battle Royale round's arena), else one at
-  // random as before; null when the first screen needs none (the hangar)
-  firstCourse() {
-    if (params.has('bench') || params.has('skipmenu')) { const id = params.get('mode') === 'br' ? (['foundry', 'pelagos'].includes(params.get('arena')) ? params.get('arena') : 'spire') : params.get('track') || 'foundry'; return ALL_IDS.has(id) ? id : null; }
-    if (params.get('view') === 'hangar') return null;
-    return SOLO_DEFS[Math.floor(Math.random() * SOLO_DEFS.length)].id;
-  }
-  courseName(id) { const d = SPECIAL_DEFS.find(e => e.id === id); return d ? d.name : courseLabel(TRACK_DEFS.find(e => e.id === id) || { id, name: id }); }
-  // V32: a course, built the first time it is asked for (at once: a caller that can wait uses loadCourse for the loading screen)
-  courseOf(id) { if (!this.courses.has(id)) { this.prepCourse(id); this.warmNew(id); } return this.courses.get(id); }
-  warmNew(id) { const t0 = performance.now(); this.warmCourse(id); this.gfx.finishPrograms(); this.loadLog[this.loadLog.length - 1].warm = Math.round(performance.now() - t0); }
-  // V32: wait (frame by frame, the page alive) until the browser has compiled the programs asked for so far (at most 30 s)
-  async programsReady(limit = 30000) { const t0 = performance.now(); while (this.gfx.programsPending && performance.now() - t0 < limit) await nextFrame(); }
-  // V32: a course's map for the track list, drawn the first time it is shown
-  mapOf(id) { let m = this.maps.get(id); if (!m) { m = courseMap(getTrack(id)); this.maps.set(id, m); } return m; }
-  // V32: build a course behind the loading screen, then go on (at once when it is built already); a later request replaces an
-  // earlier one still waiting
-  loadCourse(id, then) {
-    if (this.courses.has(id) && !this.courseLoad) { then(); return; }
-    if (this.courseLoad) { this.courseLoad.id = id; this.courseLoad.then = then; return; }
-    const L = this.courseLoad = { id, then }, el = $('#loading');
-    el.style.transition = 'none'; el.classList.remove('done'); void el.offsetWidth; el.style.transition = '';
-    this.loadProgress(0, `Building ${this.courseName(id)}`);
-    nextFrame().then(nextFrame).then(async () => {
-      try { while (!this.courses.has(L.id)) { const id = L.id; this.prepCourse(id); this.loadProgress(0.6, `Building ${this.courseName(id)}`); const t0 = performance.now(); await this.programsReady(); this.warmNew(id); this.loadLog[this.loadLog.length - 1].wait = Math.round(performance.now() - t0); } }
-      catch (e) { this.courseLoad = null; this.fatal(e); return; }
-      this.loadProgress(1, 'Ready'); el.classList.add('done'); this.courseLoad = null; L.then();
-    });
+    const track = getTrack(id), course = buildCourse(this.gfx, track); this.gfx.buildEnv(course.env);
+    this.courses.set(id, course); this.maps.set(id, courseMap(track));
   }
   makeCockpit() {
     const c = buildCockpit(), g = this.gfx, inst = makeInstruments(), tex = g.texture(inst.canvas);
     const mk = (geo, o) => ({ mesh: g.mesh(geo), pos: new Vec3(), quat: new Quat(), scale: 1, visible: true, ds: 2, ...o });
     return { inst, tex, items: [mk(c.body, {}), mk(c.screen, { prog: 'unlit', tex, intensity: 1.4 }), mk(c.glass, { blend: 'add', opacity: 0.22 })] };
   }
-  // the first frame of a scene compiles its shaders and uploads its buffers: done here, behind the loading screen, not in the race
-  warmCourse(id, finish = true) {
-    const cam = { pos: new Vec3(), fwd: new Vec3(0, 0, 1), up: new Vec3(0, 1, 0), fov: 70, near: 0.3, far: 60000 }, course = this.courses.get(id);
-    const t = getTrack(id); t.pointAt(10, 0, 0, cam.pos).addScaled(t.nrm[10], 4); cam.fwd.copy(t.tan[10]);
-    this.fx.begin(); const p = t.pointAt(20, 0, 0); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01, 1, 0, 0, 2); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01, 0, 0, 0, -1); this.fx.bbNorm.add(p.x, p.y, p.z, 1, 0, 0, 0, 0.01);
-    this.gfx.render({ items: course.items, env: course.env, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, lights: [], shadowCenter: cam.pos, overlay: this.cockpit ? this.cockpit.items : [] }, cam, 0);
-    this.fx.begin(); if (finish) this.gfx.gl.finish();
-  }
   warmup() {
     const cam = { pos: new Vec3(), fwd: new Vec3(0, 0, 1), up: new Vec3(0, 1, 0), fov: 70, near: 0.3, far: 60000 };
-    for (const id of this.courses.keys()) this.warmCourse(id, false);
+    for (const [id, course] of this.courses) {
+      const t = getTrack(id); t.pointAt(10, 0, 0, cam.pos).addScaled(t.nrm[10], 4); cam.fwd.copy(t.tan[10]);
+      this.fx.begin(); const p = t.pointAt(20, 0, 0); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01, 1, 0, 0, 2); this.fx.bbAdd.add(p.x, p.y, p.z, 1, 1, 1, 1, 0.01, 0, 0, 0, -1); this.fx.bbNorm.add(p.x, p.y, p.z, 1, 0, 0, 0, 0.01);
+      this.gfx.render({ items: course.items, env: course.env, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, lights: [], shadowCenter: cam.pos, overlay: this.cockpit.items }, cam, 0);
+    }
     const hc = this.hangar.camera(0); cam.pos.copy(hc.pos); cam.fwd.subVectors(hc.at, hc.pos).normalize();
     this.gfx.render({ items: this.hangar.items, env: this.hangar.env, lights: this.hangar.lights, shadowCenter: new Vec3(0, 1, 0), shadowNear: 6 }, cam, 0);
     this.fx.begin(); this.gfx.gl.finish();
@@ -206,7 +167,7 @@ class Game {
     return [...ai, { name: 'YOU', shipId: id, isPlayer: true, def: this.progress.effectiveDef(id), livery: this.progress.livery(id) }];
   }
   courseScene(id, race, attract) {
-    const course = this.courseOf(id), view = new RaceView(this.gfx, race);
+    const course = this.courses.get(id), view = new RaceView(this.gfx, race);
     race.racers.forEach(r => { r.paintCss = css(r.paint || r.ship.def.color); });
     this.fx.clear(); this.racefx.reset(course, race);
     if (course.reset) course.reset();
@@ -215,10 +176,7 @@ class Game {
     this.audio.setEnv(course.env.reverb || 'open');
   }
   startAttract(id) {
-    // V32: without a choice, one of the courses built so far (each new course is built when it is first needed); an unbuilt one
-    // is built behind the loading screen first
-    if (!id) { const built = SOLO_DEFS.filter(d => this.courses.has(d.id)); id = built.length ? built[Math.floor(Math.random() * built.length)].id : SOLO_DEFS[Math.floor(Math.random() * SOLO_DEFS.length)].id; }
-    if (!this.courses.has(id) || this.courseLoad) { const st = this.state; this.loadCourse(id, () => { if (this.state === st) this.startAttract(id); }); return; }
+    id = id || SOLO_DEFS[Math.floor(Math.random() * SOLO_DEFS.length)].id;
     const diff = this.opts.diff; this.opts.diff = 'ace';
     const race = new Race({ track: getTrack(id), laps: 99, racers: this.makeRacers('attract'), seed: (Math.random() * 1e6) | 0, countdown: 0 });
     this.opts.diff = diff;
@@ -247,7 +205,7 @@ class Game {
     this.opts.mode = 'champ'; this.champ = this.champFromRun(run); this.champDone = null; this.opts.diff = run.diff; this.opts.laps = run.laps; this.opts.ship = Math.max(0, SHIPS.findIndex(s => s.id === run.ship));
     this.showChampHub(); return true;
   }
-  startRace(gate = true) {
+  startRace() {
     const o = this.opts;
     if (o.mode === 'champ' && !this.champ) { // V7: start (or pick up) a championship run; locked difficulties fall back to the highest unlocked one
       let run = this.progress.activeRun();
@@ -255,8 +213,6 @@ class Game {
       this.champ = this.champFromRun(run); this.champDone = null;
     }
     if (o.mode === 'champ') { o.diff = this.champ.diff; o.laps = this.champ.laps; o.ship = Math.max(0, SHIPS.findIndex(s => s.id === this.champ.ship)); }
-    { const id = o.mode === 'champ' ? this.champ.tracks[this.champ.round] : o.track; // V32: a course not built yet is built behind the loading screen first
-      if (gate && (!this.courses.has(id) || this.courseLoad)) { this.loadCourse(id, () => this.startRace(false)); return; } }
     this.raceId = this.progress.newRaceId(); // every started race is a new reward event, even on the same course and settings
     const id = o.mode === 'champ' ? this.champ.tracks[this.champ.round] : o.track, track = getTrack(id);
     const laps = o.mode === 'special' ? 1 : o.laps; // V28: a special race is raced once, start to finish
@@ -288,7 +244,7 @@ class Game {
       case 'shipOk': if (!this.progress.shipOk(SHIPS[o.ship].id)) { this.garage.say(this.progress.shipLock(SHIPS[o.ship].id), 'warn'); this.garage.render(true); break; } // V26: a season pass ship flies once claimed
         if (o.mode === 'br') { this.garage.leave(() => this.br.act('ship')); break; } // V13: the garage ship flies the Battle Royale
         if (o.mode === 'champ' && !o.champTracks) o.champTracks = []; // V10: the player picks the championship's six courses next
-        this.garage.leave(() => { this.state = 'track'; this.startAttract(o.mode === 'champ' ? o.champTracks[0] || CHAMPIONSHIP[0] : o.track); this.ui.trackSelect(o, this.save, id => this.mapOf(id)); this.audio.music('menu'); }); break;
+        this.garage.leave(() => { this.state = 'track'; this.startAttract(o.mode === 'champ' ? o.champTracks[0] || CHAMPIONSHIP[0] : o.track); this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.audio.music('menu'); }); break;
       case 'g': this.garage.act(arg); break;
       case 'garage': this.champ = null; this.champDone = null; this.garage.open(false); break;
       case 'career': this.state = 'career'; this.ui.show(careerHTML(this.progress.career()), 'full'); break;
@@ -297,17 +253,17 @@ class Game {
       case 'special': if (!SPECIAL_DEFS.some(d => d.id === arg)) break; o.mode = 'special'; o.track = arg; this.champ = null; this.champDone = null; this.toShipSelect(); break; // V28: a special race: its course, then the ship
       case 'champContinue': this.resumeChamp(); break;
       case 'champAbandon': if (arg === 'confirm') { const run = this.progress.activeRun(); if (run) this.progress.abandonRun(run.runId); this.toMenu(); } else this.showChampHub(true); break;
-      case 'track': o.track = arg; this.ui.trackSelect(o, this.save, id => this.mapOf(id)); this.previewCourse(arg, true); break;
+      case 'track': o.track = arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(arg, true); break;
       case 'hoverTrack': this.previewCourse(arg); break;
-      case 'laps': o.laps = +arg; this.ui.trackSelect(o, this.save, id => this.mapOf(id)); break;
-      case 'diff': if (o.mode === 'champ' && !this.progress.champUnlocked(arg)) break; o.diff = arg; this.ui.trackSelect(o, this.save, id => this.mapOf(id)); break;
+      case 'laps': o.laps = +arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); break;
+      case 'diff': if (o.mode === 'champ' && !this.progress.champUnlocked(arg)) break; o.diff = arg; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); break;
       case 'start': if (o.mode === 'champ' && (!this.progress.champUnlocked(o.diff) || (o.champTracks && o.champTracks.length !== CHAMPIONSHIP_ROUNDS))) break; this.startRace(); break;
       // V10: picking the championship calendar (the order of the picks is the order of the rounds)
       case 'champPick': { const L = o.champTracks || (o.champTracks = []), k = L.indexOf(arg); this.ui.focusArg = arg; if (k >= 0) L.splice(k, 1); else if (L.length < CHAMPIONSHIP_ROUNDS && TRACK_DEFS.some(d => d.id === arg)) L.push(arg);
-        this.ui.trackSelect(o, this.save, id => this.mapOf(id)); if (k < 0) this.previewCourse(arg, true); break; }
+        this.ui.trackSelect(o, this.save, id => this.maps.get(id)); if (k < 0) this.previewCourse(arg, true); break; }
       case 'champRandom': { const ids = SOLO_DEFS.map(d => d.id); for (let k = ids.length - 1; k > 0; k--) { const j = Math.floor(Math.random() * (k + 1)); [ids[k], ids[j]] = [ids[j], ids[k]]; }
-        o.champTracks = ids.slice(0, CHAMPIONSHIP_ROUNDS); this.ui.trackSelect(o, this.save, id => this.mapOf(id)); this.previewCourse(o.champTracks[0], true); break; }
-      case 'champClear': o.champTracks = []; this.ui.trackSelect(o, this.save, id => this.mapOf(id)); break;
+        o.champTracks = ids.slice(0, CHAMPIONSHIP_ROUNDS); this.ui.trackSelect(o, this.save, id => this.maps.get(id)); this.previewCourse(o.champTracks[0], true); break; }
+      case 'champClear': o.champTracks = []; this.ui.trackSelect(o, this.save, id => this.maps.get(id)); break;
       case 'skip': if (this.state === 'intro') this.endIntro(); break;
       case 'mp': this.mp.act(arg); break; // V8: online screens
       case 'acct': if (arg && arg.startsWith('open')) { this.state = 'account'; } this.account.act(arg); break; // V12: account screens
@@ -362,7 +318,7 @@ class Game {
     this.ui.show(passHTML(this.progress.passView(), { wallet: this.progress.wallet(), opened: this.passOpened || [], note: this.passNote || null, ships: SHIPS }), 'full', !keep, keep);
     this.passNote = null;
   }
-  previewCourse(id, now) { if (this.state !== 'track' || (this.scene.kind === 'course' && this.scene.id === id)) return; clearTimeout(this.pvT); if (!now && !this.courses.has(id)) return; this.pvT = setTimeout(() => { if (this.state === 'track') this.startAttract(id); }, now ? 0 : 280); } // V32: hovering shows built courses only
+  previewCourse(id, now) { if (this.state !== 'track' || (this.scene.kind === 'course' && this.scene.id === id)) return; clearTimeout(this.pvT); this.pvT = setTimeout(() => { if (this.state === 'track') this.startAttract(id); }, now ? 0 : 280); }
   undoChampPoints() { const last = this.champ.c.rounds.pop(); if (last) { for (const a of last) this.champ.c.points[a.name] -= a.pts; this.champ.c.wins[last[0].name]--; } }
 
   // records and ghosts are kept per handling profile; Classic uses V1's plain keys so V1 ghosts still load. V12: Pelagos
@@ -414,8 +370,7 @@ class Game {
     this.gfx.resize(innerWidth, innerHeight);
     VIS.reset(); if (r && this.scene.course.cull) this.scene.course.cull(this.rig.cam, raw); // culling and LOD with the frame's final camera
     if (this.shotCam && this.shotShadow) shadowCenter = new Vec3(...this.shotCam.at); // test hook: sun shadows around what a test view looks at
-    if (this.scene !== this.taaScene) { this.taaScene = this.scene; this.gfx.taaReset = true; } // V32: a new scene starts TAA afresh
-    if (!this.courseLoad) this.gfx.render({ items, overlay, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, env, lights, shadowCenter, shadowNear, hex }, this.rig.cam, raw); // V31: shadowNear, the fine shadow map round the player's ship (V32: not while a course loads behind the loading screen)
+    this.gfx.render({ items, overlay, bbAdd: this.fx.bbAdd, bbNorm: this.fx.bbNorm, bbHaze: this.fx.bbHaze, env, lights, shadowCenter, shadowNear, hex }, this.rig.cam, raw); // V31: shadowNear, the fine shadow map round the player's ship
     if (this.scene.kind === 'course' && !this.scene.attract && (this.state === 'race' || this.state === 'finishing')) this.racefx.hud(raw);
     else if (this.scene.kind === 'br') this.br.drawHud(raw); // V13
     this.input.endFrame();
@@ -453,7 +408,7 @@ class Game {
     pm.ca = this.reduced || this.settings.ca !== 'on' ? 0 : clamp((fr - 0.6) * 1.5, 0, 0.8) + (boost ? 0.4 : 0);
     pm.heat = null;
     if (me && !sc.attract && boost && !this.reduced && !cockpit && this.state === 'race') {
-      const v = sc.view.byRacer.get(me), m = this.gfx.vpU; // V32: without the TAA jitter
+      const v = sc.view.byRacer.get(me), m = this.gfx.vp;
       pm.heat = v.sv.enginesW.slice(0, 2).map(w => { const x = m[0] * w.x + m[4] * w.y + m[8] * w.z + m[12], y = m[1] * w.x + m[5] * w.y + m[9] * w.z + m[13], ww = m[3] * w.x + m[7] * w.y + m[11] * w.z + m[15];
         return ww > 0.5 ? [x / ww * 0.5 + 0.5, y / ww * 0.5 + 0.5, Math.min(0.2, 1.2 / ww), 1] : null; }).filter(Boolean);
     }
@@ -523,7 +478,7 @@ class Game {
     const b = this.bench; b.k++; b.times = []; b.t = 0;
     if (b.k >= b.list.length) { this.benchReport(); return; }
     this.settings.preset = b.list[b.k]; Object.assign(this.settings, PRESET_TOGGLES[b.list[b.k]]); this.applySettings(false);
-    this.opts.track = params.get('track') || 'foundry'; this.opts.laps = 1; this.opts.mode = 'quick'; this.startRace(false);
+    this.opts.track = params.get('track') || 'foundry'; this.opts.laps = 1; this.opts.mode = 'quick'; this.startRace();
   }
   benchFrame(dt) {
     const b = this.bench; if (!b || b.k >= b.list.length || this.state === 'loading') return;

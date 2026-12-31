@@ -72,8 +72,7 @@ test('the renderer draws every model through depthfix, and the depth buffer is r
   assert.match(src, /this\.rz \? gl\.DEPTH_COMPONENT32F : gl\.DEPTH_COMPONENT24/);
   assert.match(src, /clipControlEXT\(this\.clipExt\.LOWER_LEFT_EXT, this\.clipExt\.ZERO_TO_ONE_EXT\); gl\.clearDepth\(0\);/);
   assert.match(src, /clipControlEXT\(this\.clipExt\.LOWER_LEFT_EXT, this\.clipExt\.NEGATIVE_ONE_TO_ONE_EXT\); gl\.clearDepth\(1\); gl\.depthFunc\(gl\.LEQUAL\)/);
-  { const t0 = src.indexOf('const TAA_FS'), t1 = src.indexOf('const HALTON'), noTaa = src.slice(0, t0) + src.slice(t1); // V32's TAA pass reads it too (tests/v32.test.js)
-    assert.equal((noTaa.match(/uRZ/g) || []).length - (noTaa.match(/uRZ: TAA/g) || []).length, 17, 'every pass that reads the depth buffer knows which way it runs'); }
+  assert.equal((src.match(/uRZ/g) || []).length, 16, 'every pass that reads the depth buffer knows which way it runs');
   // the projection: the near plane at depth 1, the far plane at 0 (reversed); the old one unchanged without the extension
   const m = new Float32Array(16), z = (M, d) => (M[10] * -d + M[14]) / d; // window depth of a point d in front of the eye (clip-control 0..1)
   GFX.prototype.persp.call({ rz: true }, m, 1.2, 16 / 9, 0.3, 60000);
@@ -149,8 +148,10 @@ test('no light blinks or flickers: beacons, running lights, strobes, holograms a
   assert.ok(!/h2\(|floor/.test(m1), 'the holograms (the ghost ship, the hangar sign) without their random flicker');
 });
 
-test('V30 kept byte for byte under /v30/ (V31 added it; since V32 the title, the save keys and the root are V32\'s: tests/v32.test.js)', () => {
-  const pages = read('.github/workflows/pages.yml');
+test('V31 beside V30: its own saves, title and files; V30 kept byte for byte under /v30/', () => {
+  const build = read('build.mjs'), keys = read('src/savekeys.js'), pages = read('.github/workflows/pages.yml');
+  assert.match(build, /Galacticus V31/); assert.match(build, /galacticus-v31\.html/);
+  assert.match(keys, /galactic-rush\.v31/); assert.match(read('src/input.js'), /'galactic-rush\.v31'/); assert.match(read('src/br/game.js'), /'galactic-rush\.v31\.br'/);
   assert.match(pages, /dist\/site-v30/);
   const h = f => createHash('sha256').update(readFileSync(root + f)).digest('hex').slice(0, 16);
   assert.equal(h('dist/site-v30/index.html'), 'a553740c81cddc68'); assert.equal(h('dist/site-v30/config.js'), 'e27459ecb885a27c');

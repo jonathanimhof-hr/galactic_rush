@@ -217,7 +217,7 @@ export class UI {
     const tabs = [['graphics', 'Graphics'], ['display', 'Display'], ['audio', 'Audio'], ['controls', 'Controls'], ['data', 'Save data']];
     let body = '';
     if (this.tab === 'graphics') body = opt('preset', 'Quality preset', [['low', 'Low'], ['medium', 'Medium'], ['high', 'High'], ['ultra', 'Ultra']]) + onoff('shadows', 'Shadows') + onoff('ao', 'Ambient occlusion') + onoff('volumetrics', 'Light shafts')
-      + onoff('motionBlur', 'Speed blur') + onoff('grain', 'Film grain') + onoff('ca', 'Chromatic aberration') + onoff('flare', 'Lens flare') + onoff('taa', 'Temporal anti-aliasing (TAA)') + range('resScale', 0.5, 1, 0.05, 'Resolution scale') + onoff('dynRes', 'Dynamic resolution');
+      + onoff('motionBlur', 'Speed blur') + onoff('grain', 'Film grain') + onoff('ca', 'Chromatic aberration') + onoff('flare', 'Lens flare') + range('resScale', 0.5, 1, 0.05, 'Resolution scale') + onoff('dynRes', 'Dynamic resolution');
     else if (this.tab === 'display') body = range('fov', 60, 90, 1, 'Field of view') + range('shake', 0, 1.5, 0.05, 'Camera shake') + range('hudScale', 0.8, 1.3, 0.05, 'HUD scale')
       + onoff('reducedMotion', 'Reduced motion (no shake, blur or flashes)') + opt('cam', 'Default camera', [['chase', 'Chase'], ['far', 'Far'], ['cockpit', 'Cockpit']]) + onoff('fpsCounter', 'FPS counter');
     else if (this.tab === 'audio') body = opt('sound', 'Sound', [['on', 'On'], ['off', 'Off']]) + range('master', 0, 1, 0.05, 'Master volume') + range('music', 0, 1, 0.05, 'Music volume') + range('sfx', 0, 1, 0.05, 'Effects volume');

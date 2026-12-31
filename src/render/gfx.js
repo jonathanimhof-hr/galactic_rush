@@ -814,71 +814,6 @@ void main(){ vec3 u = vec3(vUv, uZ); float rid = 1. - abs(2.*pfbm(u + .71, 6., 4
 // V6 haze: big soft dust clouds, drawn into a quarter-resolution target (a sixteenth of the pixels, no multisampling) and
 // composited once. Each cloud is a rotated quad whose shape is eaten out of its own region of the noise volume, so no
 // two clouds repeat; it fades when the camera is inside or right next to it and softly where it meets geometry.
-// V32: temporal anti-aliasing (TAA). Each frame the projection is shifted by a different fraction of a pixel (8 offsets in
-// turn), and every pixel is blended with what it showed before: over a few frames each pixel becomes the average of
-// samples spread over its area, so edges, thin lines and fine highlights stop crawling and shimmering. Where the pixel's
-// content came from in the last frame is found from the depth (the camera's motion) or, for things that moved themselves
-// (the ships, moving traffic, the turntable), from a motion pass; the cockpit moves with the camera (no motion). The old
-// colour is first pulled into the range of the new pixel's neighbourhood (variance clipping), so that nothing that has
-// moved away leaves a trail; particles and other glowing additive effects mark themselves (the alpha channel) and take
-// more of the new frame. Blending is done on colours squashed into 0..1 (and stretched back), so bright highlights do not
-// outweigh their surroundings. Off: Settings -> Graphics, or ?taa=0.
-const VEL_VS = `#version 300 es
-layout(location=0) in vec3 aPos; layout(location=3) in vec4 aI0; layout(location=4) in vec4 aI1; layout(location=5) in vec4 aI2; layout(location=6) in vec4 aI3;
-uniform mat4 uModel, uPrevModel, uVP, uVPc, uVPp; out vec4 vCur; out vec4 vPrev;
-void main(){ mat4 I = mat4(aI0, aI1, aI2, aI3); vec4 p = vec4(aPos, 1.), w = uModel*I*p; vCur = uVPc*w; vPrev = uVPp*(uPrevModel*I*p); gl_Position = uVP*w; }`;
-const VEL_FS = `#version 300 es
-precision highp float; in vec4 vCur; in vec4 vPrev; out vec4 o;
-void main(){ vec2 c = vCur.xy/vCur.w, q = vPrev.w > 1e-6 ? vPrev.xy/vPrev.w : vec2(9.); o = vec4((c - q)*.5, vPrev.w, 1.); } /* b: its distance from the camera in the last frame */`;
-const TAA_FS = `#version 300 es
-precision highp float; in vec2 vUv; uniform sampler2D uCur, uHist, uDepth, uVel; uniform mat4 uRe; uniform vec2 uTexel, uJit; uniform float uRZ, uReset, uNear, uFar; out vec4 o;
-float lin(float d){ return uRZ > .5 ? uNear*uFar/(uNear + d*(uFar - uNear)) : 2.*uNear*uFar/(uFar + uNear - (d*2. - 1.)*(uFar - uNear)); }
-bool fin(vec3 c){ return abs(c.r) + abs(c.g) + abs(c.b) < 1e20; } /* false for NaN and infinity */
-vec3 sq(vec3 c){ return c/(1. + max(c.r, max(c.g, c.b))); }
-vec3 unsq(vec3 c){ return c/max(1. - max(c.r, max(c.g, c.b)), 1e-3); }
-vec3 ycc(vec3 c){ return vec3(.25*c.r + .5*c.g + .25*c.b, .5*c.r - .5*c.b, -.25*c.r + .5*c.g - .25*c.b); }
-vec3 rgb(vec3 y){ return vec3(y.x + y.y - y.z, y.x + y.z, y.x - y.y - y.z); }
-vec3 hist(vec2 uv){ /* Catmull-Rom from 5 bilinear taps: the old frame read back without blurring it (at its own size: after a
-  change of resolution the history is resampled, not dropped) */
-  vec2 ht = 1./vec2(textureSize(uHist, 0)), sp = uv/ht, tc = floor(sp - .5) + .5, f = sp - tc, w0 = f*(-.5 + f*(1. - .5*f)), w1 = 1. + f*f*(-2.5 + 1.5*f), w2 = f*(.5 + f*(2. - 1.5*f)), w3 = f*f*(-.5 + .5*f);
-  vec2 w12 = w1 + w2, t0 = (tc - 1.)*ht, t3 = (tc + 2.)*ht, t12 = (tc + w2/w12)*ht;
-  vec3 r = texture(uHist, vec2(t12.x, t0.y)).rgb*(w12.x*w0.y) + texture(uHist, vec2(t0.x, t12.y)).rgb*(w0.x*w12.y) + texture(uHist, t12).rgb*(w12.x*w12.y)
-    + texture(uHist, vec2(t3.x, t12.y)).rgb*(w3.x*w12.y) + texture(uHist, vec2(t12.x, t3.y)).rgb*(w12.x*w3.y);
-  return max(r/(w12.x*w0.y + w0.x*w12.y + w12.x*w12.y + w3.x*w12.y + w12.x*w3.y), 0.); }
-void main(){
-  vec4 c0 = texture(uCur, vUv); vec3 m1 = vec3(0.), m2 = vec3(0.), lo = vec3(1e9), hi = vec3(-1e9), fc = vec3(0.); float best = uRZ > .5 ? -1. : 2., fw = 0., nn = 0.; vec2 bo = vec2(0.);
-  /* a broken sample (NaN or infinite: a shader dividing by nothing somewhere) is left out: kept, it would poison the
-     history and fade out as a dark blot over the next frames */
-  for (int y = -1; y <= 1; y++) for (int x = -1; x <= 1; x++) { vec2 off = vec2(x, y), q = vUv + off*uTexel; vec3 rw = texture(uCur, q).rgb;
-    float d = texture(uDepth, q).r; if (uRZ > .5 ? d > best : d < best) { best = d; bo = off; }
-    if (!fin(rw)) continue; vec3 c = ycc(sq(max(rw, 0.))); m1 += c; m2 += c*c; lo = min(lo, c); hi = max(hi, c); nn += 1.;
-    /* this frame's colour at the pixel's centre, rebuilt from its 3x3 samples by where each really fell (the jitter moved
-       them): it then changes smoothly as the jitter turns, instead of jumping with whichever sample landed in the pixel */
-    vec2 dv = off - uJit; float w = exp(-2.29*dot(dv, dv)); fc += c*w; fw += w; }
-  if (nn < .5) { o = vec4(0., 0., 0., 1.); return; }
-  vec3 cur = fc/fw; if (!fin(c0.rgb)) c0.rgb = unsq(rgb(cur)); if (!(abs(c0.a) < 1e20)) c0.a = 0.;
-  /* where the nearest surface round the pixel was in the last frame: its own motion if it moved, else the camera's */
-  vec2 du = vUv + bo*uTexel; vec4 vel = texture(uVel, du), pc = uRe*vec4(du*2. - 1., uRZ > .5 ? best : best*2. - 1., 1.);
-  vec2 mv = vel.a > .5 ? vel.rg : du - (pc.xy/max(pc.w, 1e-6))*.5 - .5, pu = vUv - mv;
-  float dl = lin(best); /* kept in the result's alpha: the next frame checks that the surface it reprojects onto is the same */
-  if (uReset > .5 || pc.w <= 0. && vel.a < .5 || any(lessThan(pu, vec2(0.))) || any(greaterThan(pu, vec2(1.)))) { o = vec4(c0.rgb, dl); return; }
-  /* trust: the old pixel showed the same surface (its stored distance matches where this one was then; the best of the
-     four texels round the spot), and no particle or glow is drawn over it */
-  float ep = vel.a > .5 ? vel.b : pc.w*dl, err = 1e9; /* (the reprojection gives the old clip position over the new w: times the new distance) */ ivec2 sz = textureSize(uHist, 0) - 1, b0 = ivec2(floor(pu*vec2(sz + 1) - .5));
-  for (int k = 0; k < 4; k++) { float hd = texelFetch(uHist, clamp(b0 + ivec2(k & 1, k >> 1), ivec2(0), sz), 0).a; err = min(err, abs(hd - ep)/max(ep, 1e-3)); }
-  float px = length(mv/uTexel), mo = clamp(px*.5, 0., 1.), trust = step(err, .015 + .02/max(ep, 1e-3))*(1. - clamp(c0.a*4., 0., 1.));
-  /* the old colour is held to the range round this frame's (no trails of what moved away or what was uncovered), except
-     on a trusted surface that is not moving on the screen: there a thin line or highlight that some jitter offsets miss
-     would otherwise be thrown out and come back in turn (the shimmer TAA is there to remove) */
-  m1 /= nn; vec3 sd = sqrt(max(m2/nn - m1*m1, 0.)), bl = max(lo, m1 - 1.25*sd), bh = min(hi, m1 + 1.25*sd), hr = hist(pu);
-  if (!fin(hr)) { o = vec4(c0.rgb, dl); return; }
-  vec3 h0 = ycc(sq(hr)), h = h0, cen = .5*(bl + bh), ext = .5*(bh - bl) + 1e-5, v = h - cen, u = abs(v/ext); float k = max(u.x, max(u.y, u.z)); if (k > 1.) h = cen + v/k;
-  h = mix(h, h0, trust*(1. - mo));
-  float a = mix(.05, .2, clamp(px/12., 0., 1.)); a = max(a, clamp(c0.a, 0., 1.)*.3);
-  float wc = a/(1. + cur.x), wh = (1. - a)/(1. + h.x);
-  vec3 r = unsq(rgb((cur*wc + h*wh)/(wc + wh))); o = vec4(fin(r) ? r : c0.rgb, dl); }`;
-const HALTON = [1, 2, 3, 4, 5, 6, 7, 8].map(i => { const hal = (k, b) => { let f = 1, r = 0; while (k > 0) { f /= b; r += f * (k % b); k = Math.floor(k / b); } return r; }; return [hal(i, 2) - 0.5, hal(i, 3) - 0.5]; });
-
 const HAZE_VS = `#version 300 es
 layout(location=0) in vec2 aCorner; layout(location=1) in vec4 aCS; layout(location=2) in vec4 aCol; layout(location=3) in vec4 aDir;
 uniform mat4 uVP, uView; uniform vec3 uRight, uUp;
@@ -914,7 +849,6 @@ export class GFX {
     const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, depth: false, powerPreference: 'high-performance' });
     if (!gl) throw new Error('WebGL2 is not available in this browser.');
     this.gl = gl; this.canvas = canvas;
-    this.parallel = gl.getExtension('KHR_parallel_shader_compile'); // V32: programs compile while the game goes on building
     this.hdr = !!gl.getExtension('EXT_color_buffer_float'); gl.getExtension('OES_texture_float_linear');
     this.cf = this.hdr ? gl.RGBA16F : gl.RGBA8; this.ct = this.hdr ? gl.HALF_FLOAT : gl.UNSIGNED_BYTE;
     // V31: reversed depth. With a 24-bit depth buffer and the near plane 0.3 m in, two surfaces 2 km away had to be about
@@ -930,18 +864,12 @@ export class GFX {
     const V = defs => PBR_FS.replace('precision highp float;', defs.split(' ').map(d => '#define ' + d).join('\n') + '\nprecision highp float;');
     this.P = { pbr: P(V('M_HULL M_ROCK M_STRUCT M_FACADE M_CAPITAL')), pbrFade: P(V('FADE M_CAPITAL M_STRUCT')), pbrCity: P(V('M_STRUCT M_FACADE')), pbrRock: P(V('M_ROCK M_STRUCT')), pbrStruct: P(V('M_STRUCT')), pbrShip: P(V('M_HULL M_STRUCT M_CUSTOM')), pbrRacer: P(V('M_HULL M_STRUCT M_CUSTOM M_RACER')), planet: P(PLANET_FS), planetBake: P(PLANET_BAKE_FS, FS_TRI), ring: P(RING_FS), unlit: P(UNLIT_FS), hex: P(HEX_FS), depth: P(DEPTH_FS),
       sky: P(SKY_FS, FS_TRI), prefilter: P(PREFILTER_FS, FS_TRI), bb: P(BB_FS, BB_VS), bright: P(BRIGHT_FS, FS_TRI), down: P(DOWN_FS, FS_TRI), up: P(UP_FS, FS_TRI),
-      shaft: P(SHAFT_FS, FS_TRI), ao: P(AO_FS, FS_TRI), blur: P(BLUR_FS, FS_TRI), comp: P(COMP_FS, FS_TRI), noise3: P(NOISE3_FS, FS_TRI), haze: P(HAZE_FS, HAZE_VS), hazec: P(HAZEC_FS, FS_TRI),
-      vel: P(VEL_FS, VEL_VS), taa: P(TAA_FS, FS_TRI) }; // V32
+      shaft: P(SHAFT_FS, FS_TRI), ao: P(AO_FS, FS_TRI), blur: P(BLUR_FS, FS_TRI), comp: P(COMP_FS, FS_TRI), noise3: P(NOISE3_FS, FS_TRI), haze: P(HAZE_FS, HAZE_VS), hazec: P(HAZEC_FS, FS_TRI) };
     gl.vertexAttrib4f(3, 1, 0, 0, 0); gl.vertexAttrib4f(4, 0, 1, 0, 0); gl.vertexAttrib4f(5, 0, 0, 1, 0); gl.vertexAttrib4f(6, 0, 0, 0, 1); gl.vertexAttrib4f(7, 1, 1, 1, 1); gl.vertexAttrib4f(8, 0, 0.6, 1, 0);
     this.tri = gl.createVertexArray(); gl.bindVertexArray(this.tri);
     const tb = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, tb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 3, -1, -1, 3]), gl.STATIC_DRAW);
     gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0); gl.bindVertexArray(null);
     this.view = mat4.create(); this.proj = mat4.create(); this.vp = mat4.create(); this.ivp = mat4.create(); this.m = mat4.create(); this.iproj = mat4.create();
-    // V32 TAA: taaOn (the game's setting), the unjittered view-projection now and last frame (in doubles: the camera is
-    // kilometres out), the reprojection from this frame's clip space into the last one's, the frame counter
-    this.taaOn = false; this.noTaa = typeof location !== 'undefined' && /[?&]taa=0\b/.test(location.search); this.taaRun = false; this.frameNo = 0; this.taaReset = true;
-    this.vpU = mat4.create(); this.vpUP = mat4.create(); this.v64 = new Float64Array(16); this.p64 = new Float64Array(16); this.vp64 = new Float64Array(16); this.vp64P = new Float64Array(16); this.iv64 = new Float64Array(16); this.re64 = new Float64Array(16); this.re = new Float32Array(16);
-    this.taaCam = null; this.dyn = [];
     this.svp = mat4.create(); this.sv = mat4.create(); this.sp = mat4.create(); this.svpN = mat4.create(); this.svN = mat4.create(); this.spN = mat4.create(); this.shadowNOn = false;
     this.cfg = { ...PRESETS.high }; this.res = 1; this.w = 0; this.h = 0; this.time = 0;
     this.post = { radial: 0, vig: 0.6, flash: 0, flashCol: [1, 1, 1], bloom: 0.55, th: 1.4, expo: 1, grain: 0.035, ca: 0, sat: 1.05, contrast: 1.04, lift: [0, 0, 0], gain: [1, 1, 1], shafts: 1, flare: 1, streak: 0.45, dirt: 0.55, bars: 0 };
@@ -972,36 +900,20 @@ export class GFX {
     return true; }
   nearSphere(it, c, R) { const s = this.sphereOf(it); if (!s) return true; return Math.hypot(s.x - c.x, s.y - c.y, s.z - c.z) < R + s.r; }
 
-  // V32: a program is compiled and linked without waiting for the result (asking for it stalled the start for every one of
-  // them, one after another); the browser compiles them meanwhile (in parallel where it offers KHR_parallel_shader_compile).
-  // Its result and uniforms are read the first time it is used (prog.u), and at the latest when a load finishes
-  // (finishPrograms), so that a program that fails still fails while the loading screen is up, as before.
   prog(vs, fs) {
-    const gl = this.gl, p = gl.createProgram(), sh = [];
+    const gl = this.gl, p = gl.createProgram();
     for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
-      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); sh.push([s, src]);
+      const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s);
+      if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader error: ' + gl.getShaderInfoLog(s) + '\n' + src.split('\n').slice(0, 3).join(' '));
+      gl.attachShader(p, s);
     }
     gl.linkProgram(p);
-    const rec = { p, sh }, gfx = this; (this.unfinished || (this.unfinished = new Set())).add(rec);
-    Object.defineProperty(rec, 'u', { configurable: true, get() { return gfx.finishProgram(rec); } });
-    return rec;
-  }
-  // true once the browser has the program ready (without waiting: KHR_parallel_shader_compile), else true (unknown: use it)
-  programDone(rec) { const x = this.parallel; return !x || !rec.sh || !!this.gl.getProgramParameter(rec.p, x.COMPLETION_STATUS_KHR); }
-  get programsPending() { let n = 0; if (this.unfinished) for (const r of this.unfinished) if (!this.programDone(r)) n++; return n; }
-  finishPrograms() { if (this.unfinished) for (const r of [...this.unfinished]) this.finishProgram(r); }
-  finishProgram(rec) {
-    const gl = this.gl, p = rec.p;
-    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) {
-      for (const [s, src] of rec.sh) if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error('Shader error: ' + gl.getShaderInfoLog(s) + '\n' + src.split('\n').slice(0, 3).join(' '));
-      throw new Error('Link error: ' + gl.getProgramInfoLog(p));
-    }
+    if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error('Link error: ' + gl.getProgramInfoLog(p));
     const u = {}, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS);
     for (let i = 0; i < n; i++) { const info = gl.getActiveUniform(p, i), name = info.name.replace('[0]', ''); u[name] = gl.getUniformLocation(p, info.name); }
     u.PL = [0, 1, 2, 3].map(i => gl.getUniformLocation(p, `uPL[${i}]`)); u.PLc = [0, 1, 2, 3].map(i => gl.getUniformLocation(p, `uPLc[${i}]`));
     u.Hits = [0, 1, 2, 3].map(i => gl.getUniformLocation(p, `uHits[${i}]`)); u.Heat = [0, 1].map(i => gl.getUniformLocation(p, `uHeat[${i}]`));
-    Object.defineProperty(rec, 'u', { value: u, writable: true }); rec.sh = null; this.unfinished.delete(rec);
-    return u;
+    return { p, u };
   }
 
   texture(canvas, repeat = false) {
@@ -1134,11 +1046,6 @@ export class GFX {
     for (let k = 0; k < 5 && cw > 4 && ch > 4; k++) { chain.push(this.target(cw, ch)); cw >>= 1; ch >>= 1; }
     const ldr = gl.RGBA8;
     this.fb = { scene, ms, chain, shaft: this.target(w >> 2, h >> 2), st1: this.target(w >> 2, h >> 3), st2: this.target(w >> 2, h >> 3), ao: this.target(w >> 1, h >> 1, ldr), aob: this.target(w >> 1, h >> 1, ldr), haze: this.target(w >> 2, h >> 2) };
-    const oldTaa = this.fb && this.fb.taa && this.taaRun ? this.fb.taa[this.frameNo & 1] : null; // V32: the last result, read at its own size next frame
-    if (this.hdr) { // V32 TAA: two history targets (this frame's result and the last), the motion target (on the scene's depth)
-      this.fb.taa = [this.target(w, h), this.target(w, h)]; const vel = this.target(w, h); gl.bindFramebuffer(gl.FRAMEBUFFER, vel.f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, scene.d, 0);
-      this.fb.vel = gl.checkFramebufferStatus(gl.FRAMEBUFFER) === gl.FRAMEBUFFER_COMPLETE ? vel : null; }
-    this.taaPrev = oldTaa;
     if (c.shadow && (!this.sfb || this.sfb.size !== c.shadow)) {
       const d = gl.createTexture(); gl.bindTexture(gl.TEXTURE_2D, d); gl.texImage2D(gl.TEXTURE_2D, 0, gl.DEPTH_COMPONENT24, c.shadow, c.shadow, 0, gl.DEPTH_COMPONENT, gl.UNSIGNED_INT, null);
       for (const [k, v] of [[gl.TEXTURE_MIN_FILTER, gl.LINEAR], [gl.TEXTURE_MAG_FILTER, gl.LINEAR], [gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE], [gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE], [gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE], [gl.TEXTURE_COMPARE_FUNC, gl.LEQUAL]]) gl.texParameteri(gl.TEXTURE_2D, k, v);
@@ -1205,22 +1112,9 @@ export class GFX {
     const gl = this.gl, env = scene.env, c = this.cfg; this.time += dt;
     if (env.sunMul) { const k = env.sunMul, sc = this.sunC || (this.sunC = new Float32Array(3)); sc[0] = env.sunCol[0] * k; sc[1] = env.sunCol[1] * k; sc[2] = env.sunCol[2] * k; } // V30
     if (!this.fb) return;
-    const near = cam.near || 0.5, far = cam.far || 60000, fb = this.fb, F = ++this.frameNo;
-    const taa = this.taaRun = !!(this.taaOn && !this.noTaa && fb.taa && fb.vel);
-    this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far);
-    mat4.view(this.view, cam.pos, cam.fwd, cam.up);
-    if (taa) { // V32: the unjittered view-projection (doubles), the reprojection into the last frame, a cut (history dropped), the jitter
-      mat4.view(this.v64, cam.pos, cam.fwd, cam.up); this.persp(this.p64, cam.fov * Math.PI / 180, this.w / this.h, near, far); mat4.multiply(this.vp64, this.p64, this.v64);
-      const tc = this.taaCam || (this.taaCam = { x: 0, y: 0, z: 0, fx: 0, fy: 0, fz: 0, fov: 0, env: null, w: 0, h: 0, f: -9 });
-      this.taaCut = this.taaReset || tc.f !== F - 1 || tc.env !== env || (!this.taaPrev && (tc.w !== this.w || tc.h !== this.h)) || Math.hypot(cam.pos.x - tc.x, cam.pos.y - tc.y, cam.pos.z - tc.z) > 60
-        || cam.fwd.x * tc.fx + cam.fwd.y * tc.fy + cam.fwd.z * tc.fz < 0.9 || Math.abs(cam.fov - tc.fov) > 8;
-      Object.assign(tc, { x: cam.pos.x, y: cam.pos.y, z: cam.pos.z, fx: cam.fwd.x, fy: cam.fwd.y, fz: cam.fwd.z, fov: cam.fov, env, w: this.w, h: this.h, f: F }); this.taaReset = false;
-      mat4.invert(this.iv64, this.vp64); mat4.multiply(this.re64, this.vp64P, this.iv64); this.re.set(this.re64);
-      this.vpUP.set(this.vp64P); this.vpU.set(this.vp64); this.vp64P.set(this.vp64);
-      const j = HALTON[F % 8]; this.jit = j; this.proj[8] -= 2 * j[0] / this.w; this.proj[9] -= 2 * j[1] / this.h;
-    }
-    mat4.invert(this.iproj, this.proj); mat4.multiply(this.vp, this.proj, this.view); mat4.invert(this.ivp, this.vp); this.camRef = cam;
-    if (!taa) { this.vpU.set(this.vp); this.taaReset = true; }
+    const near = cam.near || 0.5, far = cam.far || 60000, fb = this.fb;
+    this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far); mat4.invert(this.iproj, this.proj);
+    mat4.view(this.view, cam.pos, cam.fwd, cam.up); mat4.multiply(this.vp, this.proj, this.view); mat4.invert(this.ivp, this.vp); this.camRef = cam;
     // shadow map fitted around the focus point (V31: over the scene's own shadowR when it sets one: the hangar's 14 m, which
     // until V30 was never read, so the ship's shadows there came out in blocks of 15 cm that crawled as it turned)
     this.stats.shadowDraws = 0;
@@ -1255,8 +1149,7 @@ export class GFX {
     this.shadowNOn = nearOn;
     if (this.rz) { this.clipExt.clipControlEXT(this.clipExt.LOWER_LEFT_EXT, this.clipExt.ZERO_TO_ONE_EXT); gl.clearDepth(0); } // V31: the scene in reversed depth (the shadow map and the bakes keep OpenGL's)
     gl.bindFramebuffer(gl.FRAMEBUFFER, fb.ms); gl.viewport(0, 0, this.w, this.h);
-    gl.depthMask(true); gl.clearColor(0, 0, 0, taa ? 0 : 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT); gl.clearColor(0, 0, 0, 1);
-    if (taa) gl.colorMask(true, true, true, false); // V32: alpha stays 0 except where particles and glowing effects mark it (TAA takes more of the new frame there)
+    gl.depthMask(true); gl.clearColor(0, 0, 0, 1); gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
     gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); if (env._ibl) this.envTex = env._ibl.pre;
     let P = this.P.sky; gl.useProgram(P.p); gl.uniformMatrix4fv(P.u.uInvVP, false, this.ivp); this.skyUniforms(P, env, cam.pos);
     { const nb = env._ibl && env._ibl.neb; gl.uniform1f(P.u.uNebBake, 0); gl.uniform1f(P.u.uUseCube, nb ? 1 : 0); gl.activeTexture(gl.TEXTURE3); gl.bindTexture(gl.TEXTURE_CUBE_MAP, nb || this.dummyCube.tex); gl.uniform1i(P.u.uNebCube, 3); }
@@ -1269,13 +1162,11 @@ export class GFX {
     trans.sort((a, b) => (a.layer || 0) - (b.layer || 0) || a._d - b._d);
     this.cur = null; this.scene = scene; this.shadowOn = shadowOn;
     gl.disable(gl.BLEND);
-    const dyn = this.dyn; dyn.length = 0;
-    for (const it of opaque) { this.draw(it); if (taa && it.pos) this.track(it, F); }
-    // resolve depth for soft particles, AO and shafts (V32: and TAA)
-    const needDepth = c.soft || c.ao || c.shafts || this.post.flare > 0 || taa;
+    for (const it of opaque) this.draw(it);
+    // resolve depth for soft particles, AO and shafts
+    const needDepth = c.soft || c.ao || c.shafts || this.post.flare > 0;
     if (needDepth) { gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb.scene.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.DEPTH_BUFFER_BIT, gl.NEAREST); gl.bindFramebuffer(gl.FRAMEBUFFER, fb.ms); }
     this.depthReady = needDepth;
-    if (taa) this.motionPass(scene, cam, dyn);
     // sky layers (planet atmosphere, rings) go down before the dust haze so that nearby clouds veil them
     let nf = 0; gl.enable(gl.BLEND); gl.depthMask(false);
     while (nf < trans.length && (trans[nf].layer || 0) < 0) { const it = trans[nf++]; gl.blendFunc(gl.ONE, it.blend === 'normal' || it.blend === 'ring' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); this.draw(it); }
@@ -1295,7 +1186,7 @@ export class GFX {
         const C = this.P.hazec; gl.useProgram(C.p); gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, fb.haze.t); gl.uniform1i(C.u.uTex, 0); gl.bindVertexArray(this.tri); gl.drawArrays(gl.TRIANGLES, 0, 3); }
       gl.enable(gl.DEPTH_TEST); this.cur = null; this.stats.haze = hz.n;
     } else this.stats.haze = 0;
-    gl.enable(gl.BLEND); gl.depthMask(false); if (taa) gl.colorMask(true, true, true, true);
+    gl.enable(gl.BLEND); gl.depthMask(false);
     for (let i = nf; i < trans.length; i++) { const it = trans[i]; gl.blendFunc(gl.ONE, it.blend === 'normal' ? gl.ONE_MINUS_SRC_ALPHA : it.blend === 'ring' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); this.draw(it); }
     // billboards (soft when the depth copy is a separate texture)
     gl.disable(gl.CULL_FACE); P = this.P.bb; gl.useProgram(P.p); this.cur = null;
@@ -1312,52 +1203,18 @@ export class GFX {
     }
     // overlay (cockpit) after a depth clear
     if (scene.overlay && scene.overlay.length) {
-      const saveVP = this.vp.slice(); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, 0.02, 60); this.jitter(this.proj); mat4.multiply(this.vp, this.proj, this.view);
-      gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); this.cur = null; if (taa) gl.colorMask(true, true, true, false);
+      const saveVP = this.vp.slice(); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, 0.02, 60); mat4.multiply(this.vp, this.proj, this.view);
+      gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT); gl.disable(gl.BLEND); this.cur = null;
       for (const it of scene.overlay) if (it.visible && !it.blend) this.draw(it);
-      gl.enable(gl.BLEND); gl.depthMask(false); if (taa) gl.colorMask(true, true, true, true); for (const it of scene.overlay) if (it.visible && it.blend) { gl.blendFunc(gl.ONE, it.blend === 'normal' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); this.draw(it); }
-      this.vp.set(saveVP); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far); this.jitter(this.proj);
+      gl.enable(gl.BLEND); gl.depthMask(false); for (const it of scene.overlay) if (it.visible && it.blend) { gl.blendFunc(gl.ONE, it.blend === 'normal' ? gl.ONE_MINUS_SRC_ALPHA : gl.ONE); this.draw(it); }
+      this.vp.set(saveVP); this.persp(this.proj, cam.fov * Math.PI / 180, this.w / this.h, near, far);
     }
-    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST); gl.colorMask(true, true, true, true);
+    gl.depthMask(true); gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
     if (this.rz) { this.clipExt.clipControlEXT(this.clipExt.LOWER_LEFT_EXT, this.clipExt.NEGATIVE_ONE_TO_ONE_EXT); gl.clearDepth(1); gl.depthFunc(gl.LEQUAL); }
     gl.bindFramebuffer(gl.READ_FRAMEBUFFER, fb.ms); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, fb.scene.f); gl.blitFramebuffer(0, 0, this.w, this.h, 0, 0, this.w, this.h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
     this.postProcess(cam, env, near, far);
   }
 
-  // V32 TAA: this frame's sub-pixel offset on a projection (none without TAA)
-  jitter(p) { if (this.taaRun && this.jit) { p[8] -= 2 * this.jit[0] / this.w; p[9] -= 2 * this.jit[1] / this.h; } return p; }
-  // V32 TAA: an item drawn with a different model matrix than in the last frame moved by itself: the motion pass draws it
-  track(it, F) {
-    const m = this.m, pm = it._pm;
-    if (pm && it._pf === F - 1) { for (let i = 0; i < 16; i++) if (pm[i] !== m[i]) { (it._pv || (it._pv = new Float32Array(16))).set(pm); this.dyn.push(it); break; } }
-    (pm || (it._pm = new Float32Array(16))).set(m); it._pf = F;
-  }
-  // V32 TAA: the screen motion of what moved by itself (against the scene's depth), and none for the cockpit (it moves with
-  // the camera); every other pixel takes the camera's motion from its depth in the TAA pass
-  motionPass(scene, cam, dyn) {
-    const gl = this.gl, fb = this.fb, V = this.P.vel, u = V.u, ov = scene.overlay && scene.overlay.length ? scene.overlay : null;
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb.vel.f); gl.viewport(0, 0, this.w, this.h); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); gl.clearColor(0, 0, 0, 1);
-    this.stats.moved = dyn.length;
-    if (dyn.length || ov) {
-      gl.useProgram(V.p); gl.disable(gl.BLEND); gl.disable(gl.CULL_FACE); gl.depthMask(false);
-      const draw = (it, model, prev) => { gl.uniformMatrix4fv(u.uModel, false, model); gl.uniformMatrix4fv(u.uPrevModel, false, prev); gl.bindVertexArray(it.mesh.vao);
-        if (it.mesh.inst) { if (it.mesh.n) gl.drawElementsInstanced(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_INT, 0, it.mesh.n); } else gl.drawElements(gl.TRIANGLES, it.mesh.count, gl.UNSIGNED_INT, 0); };
-      if (dyn.length) {
-        gl.uniformMatrix4fv(u.uVP, false, this.vp); gl.uniformMatrix4fv(u.uVPc, false, this.vpU); gl.uniformMatrix4fv(u.uVPp, false, this.vpUP);
-        gl.enable(gl.DEPTH_TEST); gl.depthFunc(this.zf); gl.enable(gl.POLYGON_OFFSET_FILL); if (this.rz) gl.polygonOffset(1, 4); else gl.polygonOffset(-1, -4);
-        for (const it of dyn) draw(it, it._pm, it._pv);
-        gl.disable(gl.POLYGON_OFFSET_FILL);
-      }
-      if (ov) { // the cockpit: no motion of its own on the screen
-        const P = this.persp(TMPM, cam.fov * Math.PI / 180, this.w / this.h, 0.02, 60); this.jitter(P); const vpO = mat4.multiply(TMPM2, P, this.view);
-        gl.uniformMatrix4fv(u.uVP, false, vpO); gl.uniformMatrix4fv(u.uVPc, false, vpO); gl.uniformMatrix4fv(u.uVPp, false, vpO); gl.disable(gl.DEPTH_TEST);
-        for (const it of ov) if (it.visible && !it.blend) { const m = it.pos ? mat4.compose(this.m, it.pos, it.quat, it.sx ?? it.scale ?? 1, it.sy ?? it.scale ?? 1, it.sz ?? it.scale ?? 1) : IDENT; draw(it, m, m); }
-        gl.enable(gl.DEPTH_TEST);
-      }
-      gl.depthFunc(this.zf); gl.depthMask(true);
-    }
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb.ms); gl.viewport(0, 0, this.w, this.h); gl.enable(gl.DEPTH_TEST); this.cur = null;
-  }
   postProcess(cam, env, near, far) {
     const gl = this.gl, fb = this.fb, c = this.cfg, po = this.post;
     gl.bindVertexArray(this.tri);
@@ -1365,14 +1222,8 @@ export class GFX {
       if (blend) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE); } else gl.disable(gl.BLEND); setup(prog.u); gl.drawArrays(gl.TRIANGLES, 0, 3); };
     const bind = (unit, t, loc) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.uniform1i(loc, unit); };
     const ch = fb.chain, bloomOn = c.bloom && po.bloom > 0 && ch.length > 2;
-    let src = fb.scene; // V32: with TAA, everything after reads its result
-    if (this.taaRun) { const out = fb.taa[this.frameNo & 1], hist = this.taaPrev || fb.taa[(this.frameNo & 1) ^ 1]; this.taaPrev = null;
-      pass(this.P.taa, out, u => { bind(0, fb.scene.t, u.uCur); bind(1, hist.t, u.uHist); bind(2, fb.scene.d, u.uDepth); bind(3, fb.vel.t, u.uVel); gl.uniformMatrix4fv(u.uRe, false, this.re);
-        gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h); gl.uniform2f(u.uJit, this.jit[0], this.jit[1]); gl.uniform1f(u.uNear, near); gl.uniform1f(u.uFar, far); gl.uniform1f(u.uRZ, this.rz ? 1 : 0); gl.uniform1f(u.uReset, this.taaCut ? 1 : 0); });
-      src = out; }
-    this.sceneOut = src;
     if (bloomOn) {
-      pass(this.P.bright, ch[0], u => { bind(0, src.t, u.uTex); gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h); gl.uniform1f(u.uTh, po.th); });
+      pass(this.P.bright, ch[0], u => { bind(0, fb.scene.t, u.uTex); gl.uniform2f(u.uTexel, 1 / this.w, 1 / this.h); gl.uniform1f(u.uTh, po.th); });
       for (let k = 1; k < ch.length; k++) pass(this.P.down, ch[k], u => { bind(0, ch[k - 1].t, u.uTex); gl.uniform2f(u.uTexel, 1 / ch[k - 1].w, 1 / ch[k - 1].h); });
       this.streakT = null;
       if (po.streak > 0) { // anamorphic streaks: the quarter-res bright pass smeared sideways in widening steps
@@ -1382,14 +1233,14 @@ export class GFX {
       for (let k = ch.length - 1; k > 0; k--) pass(this.P.up, ch[k - 1], u => { bind(0, ch[k].t, u.uTex); gl.uniform2f(u.uTexel, 1 / ch[k].w, 1 / ch[k].h); gl.uniform1f(u.uK, 0.8); }, true);
     }
     let shaftOn = false; this.flarePos = null;
-    { const s = new Vec3().copy(cam.pos).addScaled(env.sunDir, 1000), x = this.vpU, w = x[3] * s.x + x[7] * s.y + x[11] * s.z + x[15]; // V32: the sun without the TAA jitter
+    { const s = new Vec3().copy(cam.pos).addScaled(env.sunDir, 1000), x = this.vp, w = x[3] * s.x + x[7] * s.y + x[11] * s.z + x[15];
       if (w > 0) { const sx = ((x[0] * s.x + x[4] * s.y + x[8] * s.z + x[12]) / w) * 0.5 + 0.5, sy = ((x[1] * s.x + x[5] * s.y + x[9] * s.z + x[13]) / w) * 0.5 + 0.5;
         if (sx > -0.1 && sx < 1.1 && sy > -0.1 && sy < 1.1 && !env.studio) this.flarePos = [sx, sy, Math.max(0, 1 - Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) * 1.6)]; } }
     if (c.shafts && po.shafts > 0 && fb.scene.d) {
-      const s = new Vec3().copy(cam.pos).addScaled(env.sunDir, 1000), x = this.vpU, w = x[3] * s.x + x[7] * s.y + x[11] * s.z + x[15];
+      const s = new Vec3().copy(cam.pos).addScaled(env.sunDir, 1000), x = this.vp, w = x[3] * s.x + x[7] * s.y + x[11] * s.z + x[15];
       if (w > 0) { const sx = ((x[0] * s.x + x[4] * s.y + x[8] * s.z + x[12]) / w) * 0.5 + 0.5, sy = ((x[1] * s.x + x[5] * s.y + x[9] * s.z + x[13]) / w) * 0.5 + 0.5;
         const k = Math.max(0, 1 - Math.max(Math.abs(sx - 0.5), Math.abs(sy - 0.5)) * 1.2) * po.shafts * (env.shafts ?? 0.35);
-        if (k > 0.01) { shaftOn = true; pass(this.P.shaft, fb.shaft, u => { bind(0, src.t, u.uScene); bind(1, fb.scene.d, u.uDepth); gl.uniform1f(u.uRZ, this.rz ? 1 : 0); gl.uniform2f(u.uSun, sx, sy); gl.uniform1f(u.uK, k); }); } }
+        if (k > 0.01) { shaftOn = true; pass(this.P.shaft, fb.shaft, u => { bind(0, fb.scene.t, u.uScene); bind(1, fb.scene.d, u.uDepth); gl.uniform1f(u.uRZ, this.rz ? 1 : 0); gl.uniform2f(u.uSun, sx, sy); gl.uniform1f(u.uK, k); }); } }
     }
     const aoOn = c.ao && fb.scene.d;
     if (aoOn) {
@@ -1398,7 +1249,7 @@ export class GFX {
       pass(this.P.blur, fb.ao, u => { bind(0, fb.aob.t, u.uTex); gl.uniform2f(u.uDir, 0, 1.5 / fb.ao.h); });
     }
     pass(this.P.comp, null, u => {
-      bind(0, src.t, u.uScene); bind(1, bloomOn ? ch[0].t : this.white.tex, u.uBloom); bind(2, fb.shaft.t, u.uShaft); bind(3, fb.ao.t, u.uAO);
+      bind(0, fb.scene.t, u.uScene); bind(1, bloomOn ? ch[0].t : this.white.tex, u.uBloom); bind(2, fb.shaft.t, u.uShaft); bind(3, fb.ao.t, u.uAO);
       gl.uniform1f(u.uBloomK, bloomOn ? po.bloom : 0); const stOn = bloomOn && this.streakT; bind(5, stOn ? this.streakT : this.white.tex, u.uStreak); gl.uniform1f(u.uStreakK, stOn ? po.streak * (env.streak ?? 1) : 0);
       bind(6, this.dirt.tex, u.uDirt); gl.uniform1f(u.uDirtK, po.dirt * (env.dirt ?? 1)); gl.uniform1f(u.uBars, po.bars || 0); bind(4, this.depthReady ? fb.scene.d : this.white.tex, u.uDepthC); gl.uniform1f(u.uRZ, this.rz && this.depthReady ? 1 : 0); gl.uniform1f(u.uAspect, this.w / this.h);
       const fp = this.flarePos; gl.uniform4f(u.uFlare, fp ? fp[0] : 0, fp ? fp[1] : 0, fp && po.flare ? fp[2] * po.flare * (env.flare ?? 1) : 0, 0); gl.uniform3fv(u.uFlareCol, env.sunCol.map(c => c / 3)); gl.uniform1f(u.uShaftOn, shaftOn ? 1 : 0); gl.uniform1f(u.uAOOn, aoOn ? 1 : 0);
@@ -1462,7 +1313,5 @@ export class GFX {
     if (u.uShip && this.scene.hex) { const h = this.scene.hex; this.u3(u.uShip, h.ship); for (let i = 0; i < 4; i++) { const k = h.hits[i]; gl.uniform4f(u.Hits[i], k ? k.x : 0, k ? k.y : 0, k ? k.z : 0, k ? k.t : -9); } gl.uniform3fv(u.uTint, h.tint); }
   }
 }
-const TMPM = new Float32Array(16), TMPM2 = new Float32Array(16); // V32
 const IDENT = mat4.create(), WHITE = [1, 1, 1, 1], ZERO2 = [0, 0], ZERO3 = [0, 0, 0], ZERO4 = [0, 0, 0, 0], TMPS = { x: 0, y: 0, z: 0, r: 0 };
-export const TAA_OFFSETS = HALTON; // V32: the jitter offsets (tests)
 export { Vec3 };
